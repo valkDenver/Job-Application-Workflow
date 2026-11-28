@@ -9,7 +9,7 @@ formatting, and never overwrites a save made by someone else in the meantime).
 Only this computer can reach it (127.0.0.1), and every request needs the one-time token in the link it prints. Stop it with
 Ctrl+C. Without this helper the viewer still opens on its own as a read-only page.
 """
-import argparse, contextlib, io, json, os, re, secrets, sys, threading, time, webbrowser
+import argparse, contextlib, io, json, os, re, secrets, socket, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -201,6 +201,25 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ok": ok, "message": msg, "mtime": mt})
 
 
+class ExclusiveServer(ThreadingHTTPServer):
+    allow_reuse_address = False  # on Windows SO_REUSEADDR lets a second helper share the port and an old one answer instead
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows: no other socket may bind this port while this helper runs
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def open_server(first_port, tries=20, handler=None):
+    """Bind the first free port from first_port on (a port another helper still holds counts as busy). None if all are busy."""
+    for port in range(first_port, first_port + tries):
+        try:
+            return ExclusiveServer(("127.0.0.1", port), handler or Handler)
+        except OSError:
+            continue
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tracker")
@@ -213,13 +232,7 @@ def main():
     if not os.path.isfile(VIEWER):
         sys.exit(f"Could not find the viewer next to this script: {VIEWER}")
     STATE.update(path=path, token=secrets.token_urlsafe(16))
-    srv = None
-    for port in range(a.port, a.port + 20):
-        try:
-            srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-            break
-        except OSError:
-            continue
+    srv = open_server(a.port)
     if srv is None:
         sys.exit("Could not open a local port. Close other copies of the helper and try again.")
     url = f"http://127.0.0.1:{srv.server_address[1]}/?t={STATE['token']}"
