@@ -83,7 +83,7 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  re-added or re-researched.
   reopen <JOB-####> [--status REVIEW] [--note "text"]
                                  undo a skip: back to the status it had before (or --status), Skip Reason cleared, dated Notes line
-  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date and Submitted Date columns to the Master Tracker if they are missing (safe to repeat)
+  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date, Submitted Date and Resume Created Date columns to the Master Tracker if they are missing (safe to repeat)
   extend-ranges [--rows 100000]  raise the end row of the filters, dropdown lists and Dashboard formulas (older templates stop at
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
@@ -124,6 +124,7 @@ SETTABLE = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Pa
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
 SUBMIT_COL = "Submitted Date"  # the day a recruiter confirmed submitting me to the client for this job
+RESUME_DATE_COL = "Resume Created Date"  # the day the job's resume was created: filled the first time its Resume Path is set (set or edit)
 MILESTONE_FIELDS = ("Vendor Call Date", "Email Drafted Date", "Resume Filename", "Resume Path")
 
 
@@ -569,10 +570,13 @@ def activity(tracker, since, until):
             n["emails_with_resume" if "resume attached" in em_raw.lower() else "emails_without_resume"] += 1
         n["emails_sent"] += inside(_day(cell(r, SENT_COL)))
         n["submitted"] += inside(_day(cell(r, SUBMIT_COL)))
+        made = _day(cell(r, RESUME_DATE_COL))
+        if made is not None:
+            n["resumes_new"] += inside(made)
         for line in text(cell(r, "Notes")).splitlines():
             res = resume_note(line)
             if res:  # a resume note counts on its date wherever the date sits ("Resume generated 2026-10-16", "2026-11-12 Resume reused ...")
-                if inside(res[1]):
+                if made is None and inside(res[1]):
                     n["resumes_reused" if res[0] == "reused" else "resumes_new"] += 1
                 continue
             m = NOTE_LINE.match(line.strip())
@@ -874,6 +878,8 @@ def cmd_set(a):
         ensure_column(ws, EMAIL_COL, 28)
     for col in firsts:
         ensure_column(ws, col, 18)
+    if changes.get("Resume Path"):
+        ensure_column(ws, RESUME_DATE_COL, 18)
     head = [c.value for c in ws[1]]
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER) + 1
@@ -919,6 +925,8 @@ def cmd_set(a):
     if not changes and not notes and not want_email and not first_vals:
         out(f"{want}: no change needed (" + "; ".join(report) + "). File not saved.")
         return
+    if changes.get("Resume Path") and not text(ws.cell(r, need(hm, RESUME_DATE_COL, MASTER) + 1).value):
+        changes[RESUME_DATE_COL] = dt.date.today().isoformat()  # the resume's day, kept when the path changes later
     for f, v in changes.items():
         c = need(hm, f, MASTER) + 1
         ws.cell(r, c).value = v
@@ -1135,12 +1143,12 @@ def cmd_add_columns(a):
     wb = openpyxl.load_workbook(a.tracker)
     ws = sheet(wb, MASTER)
     done = []
-    for name, width in ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (SUBMIT_COL, 18)):
+    for name, width in ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18)):
         col, added = ensure_column(ws, name, width)
         if added:
             done.append(f'"{name}" (column {openpyxl.utils.get_column_letter(col)})')
     if not done:
-        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}" and "{SUBMIT_COL}" columns already exist. Nothing to change.')
+        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns already exist. Nothing to change.')
         return
     save_atomic(wb, a.tracker)
     out("Added to the Master Tracker: " + ", ".join(done) + ".")
@@ -1204,9 +1212,9 @@ def cmd_reopen(a):
     out(f"{want} reopened: Pipeline Status {new}, Skip Reason cleared.")
 
 
-USER_FIELDS = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", "Applied Date", "Follow-Up Date",
+USER_FIELDS = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", RESUME_DATE_COL, "Applied Date", "Follow-Up Date",
                "Email Drafted Date", SENT_COL, SUBMIT_COL, "Recruiter Name", "Recruiter Email", "Recruiter Phone"]
-DATE_FIELDS = {"Vendor Call Date", "Applied Date", "Follow-Up Date", SENT_COL, SUBMIT_COL}
+DATE_FIELDS = {"Vendor Call Date", "Applied Date", "Follow-Up Date", SENT_COL, SUBMIT_COL, RESUME_DATE_COL}
 
 
 def cmd_edit(a):
@@ -1264,9 +1272,11 @@ def cmd_edit(a):
     ws = sheet(wb, MASTER)
     if EMAIL_COL in changes or changes.get("Pipeline Status") == "EMAIL DRAFTED":
         ensure_column(ws, EMAIL_COL, 28)
-    for col in (SENT_COL, SUBMIT_COL):
+    for col in (SENT_COL, SUBMIT_COL, RESUME_DATE_COL):
         if col in changes:
             ensure_column(ws, col, 18)
+    if changes.get("Resume Path"):
+        ensure_column(ws, RESUME_DATE_COL, 18)
     hm = header_map([c.value for c in ws[1]])
     want = a.job.upper()
     row = find_job_row(ws, hm, want)
@@ -1313,6 +1323,8 @@ def cmd_edit(a):
         sfx = re.search(r"\s*\([^)]*\)\s*$", old_email)
         if sfx and "(" not in changes[EMAIL_COL]:
             changes[EMAIL_COL] = changes[EMAIL_COL] + " " + sfx.group(0).strip()
+    if changes.get("Resume Path") and RESUME_DATE_COL not in changes and not text(cell(RESUME_DATE_COL).value):
+        changes[RESUME_DATE_COL] = today  # the resume's day, kept when the path changes later
     for f in MILESTONE_FIELDS:
         if f in changes and not changes[f]:
             was = text(cell(f).value)

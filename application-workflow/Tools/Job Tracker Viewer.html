@@ -242,7 +242,7 @@ function render(){tipEl().style.display='none';dateCounts();const r=visible();$(
   c.onclick=()=>select(j);box.appendChild(c)})}
 const G={'Overview':['Job Title','Company','Staffing Company','Location / Work Arrangement','Hourly Rate','Rate Verified?','C2C Status','Seniority','Source Portal','Posted / Posting Age','Date Found','Run Timestamp','Applicants','Job URL'],
  'Recruiter':['Recruiter Name','Recruiter Email','Recruiter Phone'],'Assessment':['Tier Reason','Red Flags','Why Niche / Potentially Niche','Verification Notes'],
- 'Pipeline':['Priority','Pipeline Status','Skip Reason','Vendor Call Date','Email Drafted Date','Email Sent Date','Submitted Date','Resume Filename','Resume Path','Applied Date','Follow-Up Date','Notes']};
+ 'Pipeline':['Priority','Pipeline Status','Skip Reason','Vendor Call Date','Email Drafted Date','Email Sent Date','Submitted Date','Resume Filename','Resume Path','Resume Created Date','Applied Date','Follow-Up Date','Notes']};
 
 /* ---------- helpers: select/navigate, copy, contact links, saved filters, new-since-last-visit ---------- */
 const saveSeen=()=>{try{localStorage.setItem(fileKey,JSON.stringify([...seen]))}catch{}};
