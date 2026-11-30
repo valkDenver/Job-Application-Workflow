@@ -95,11 +95,12 @@ a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.em
  <div class="fg"><label class="f">Sort</label><select id="sort"><option value="id">Job ID</option><option value="rate">Rate</option><option value="date">Date found</option><option value="prio">Priority</option></select></div>
  <div class="fg"><label class="f">Unseen</label><div class="chips" id="fNew"></div></div>
  <div class="fg"><label class="f">Priority</label><div class="chips" id="fPriority"></div></div>
- <div class="fg"><label class="f" title="Worked out from Priority: Tier 1-4 = niche, Tier 5 = potential niche (uncertain), Tier 6 = not niche (the allowed roles such as Java, Workday, Software Engineer)">Niche</label><div class="chips" id="fNiche"></div></div>
+ <div class="fg"><label class="f" title="Worked out from Tier Reason and Why Niche: niche, potential niche (Tier Reason says niche uncertain), not niche (the allowed roles such as Java, Workday, Software Engineer). Older rows without a Tier Reason: Tier 1-4 = niche, Tier 5 = potential, Tier 6 = not niche">Niche</label><div class="chips" id="fNiche"></div></div>
  <div class="fg"><label class="f">Status</label><div class="chips" id="fStatus"></div></div>
  <div class="fg"><label class="f">Skipped</label><div class="chips" id="fSkip"></div></div>
  <div class="fg"><label class="f">Portal</label><div class="chips" id="fPortal"></div></div>
  <div class="fg"><label class="f">C2C</label><div class="chips" id="fC2c"></div></div>
+ <div class="fg"><label class="f" title="Rate Verified? column. Verified: an hourly rate is stated that reaches the feed's minimum (a range such as $50-60/hr with a $55 minimum counts too; confirm the rate with the recruiter). Unverified: no hourly rate stated.">Rate</label><div class="chips" id="fRate"></div></div>
  <div class="fg more"><label class="f">Work arrangement</label><div class="chips" id="fWork"></div></div>
  <div class="fg"><label class="f">Flags</label><div class="chips" id="fFlag"></div></div>
  <div class="fg"><label class="f">Recruiter has</label><div class="chips" id="fRec"></div></div>
@@ -129,7 +130,8 @@ const $=id=>document.getElementById(id);
 const API=window.TRACKER_API||null;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 let lastSig='',autoOn=true,polling=false,jobs=[],fields=[],selected=null,handle=null,seen=new Set(),newIds=new Set(),sessNew=new Set(),newOnly=false,fileKey='';const picked=new Set();
-const state={Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set()};
+const state={Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set(),Rate:new Set()};
+const rateCat=j=>{const s=String(j['Rate Verified?']||'').trim().toLowerCase();return s==='yes'||s==='partial'?'Verified':'Unverified'};
 const c2cCat=j=>{const s=String(j['C2C Status']||'').trim();return /^unverified/i.test(s)?'Unverified':/^verified/i.test(s)?'Verified':s?s.slice(0,24):'Unknown'};
 const work=j=>{const s=String(j['Location / Work Arrangement']||'').toLowerCase();return s.includes('hybrid')?'Hybrid':s.includes('remote')?'Remote':/on[\s-]?site/.test(s)?'Onsite':'Unspecified'};
 const rate=j=>{const m=String(j['Hourly Rate']||'').match(/\d+(\.\d+)?/g);return m?Math.max(...m.map(Number)):0};
@@ -139,9 +141,12 @@ const real=v=>{const s=String(v||'').trim();return s!==''&&!/^(not\b|n\/a|none\b
 const recChecks={'Name':j=>real(j['Recruiter Name']),'Email':j=>real(j['Recruiter Email'])&&/@/.test(String(j['Recruiter Email'])),'Phone':j=>real(j['Recruiter Phone'])&&(String(j['Recruiter Phone']).match(/\d/g)||[]).length>=7};
 const recSel=new Set();
 const skipCat=j=>String(j['Pipeline Status']||'').trim().toUpperCase()==='SKIPPED'?(/^manual/i.test(String(j['Skip Reason']||'').trim())?'Skipped by me':'Skipped automatically'):'Not skipped';
-const nicheCat=j=>{const n=prioN(j);return n>=1&&n<=4?'Niche':n===5?'Potential':n===6?'Not niche':'Unknown'};
-const facets={Priority:j=>j.Priority||'—',Portal:j=>j['Source Portal']||'—',Status:j=>j['Pipeline Status']||'—',C2c:c2cCat,Work:work,Flag:j=>hasFlag(j)?'Has flags':'None',Resume:j=>real(j['Resume Path'])?'Has resume path':'No resume path',Skip:skipCat,Niche:nicheCat};
-const ids={Priority:'fPriority',Portal:'fPortal',Status:'fStatus',C2c:'fC2c',Work:'fWork',Flag:'fFlag',Resume:'fResume',Skip:'fSkip',Niche:'fNiche'};
+// niche status from the row's own text (the tiers of 2026-11-29 no longer follow niche status): Tier Reason "niche uncertain" = potential, a Why Niche that
+// starts "Allowed non-niche" = not niche; a row without a Tier Reason (older feed rows) falls back to the old tier meaning (1-4 niche, 5 potential, 6 not niche)
+const nicheCat=j=>{const r=String(j['Tier Reason']||''),w=String(j['Why Niche / Potentially Niche']||'');if(/^\s*allowed non-niche/i.test(w))return 'Not niche';
+ if(real(r))return /niche uncertain|outside the profile/i.test(r)?'Potential':'Niche';const n=prioN(j);return n>=1&&n<=4?'Niche':n===5?'Potential':n===6?'Not niche':'Unknown'};
+const facets={Priority:j=>j.Priority||'—',Portal:j=>j['Source Portal']||'—',Status:j=>j['Pipeline Status']||'—',C2c:c2cCat,Work:work,Flag:j=>hasFlag(j)?'Has flags':'None',Resume:j=>real(j['Resume Path'])?'Has resume path':'No resume path',Skip:skipCat,Niche:nicheCat,Rate:rateCat};
+const ids={Priority:'fPriority',Portal:'fPortal',Status:'fStatus',C2c:'fC2c',Work:'fWork',Flag:'fFlag',Resume:'fResume',Skip:'fSkip',Niche:'fNiche',Rate:'fRate'};
 
 /* ---------- read the workbook (data stays in memory only) ---------- */
 const cellText=v=>v==null?'':v instanceof Date?v.toISOString().slice(0,10):String(v).trim();

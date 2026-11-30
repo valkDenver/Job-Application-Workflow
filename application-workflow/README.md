@@ -71,7 +71,7 @@ Good to know:
 - Pipeline Status, Notes and similar columns show the publisher's values when the job was added, not your progress.
 - Do not edit the shared file or save over it. If something looks wrong, tell the person who runs the feed.
 - What the feed looks for: contract jobs posted in the last 24 hours, up to Senior level, niche technologies first, pay of $55/hr or more (a job whose stated hourly maximum is below $55 is excluded). Excluded: W2-only, no C2C, US-citizen or green-card or clearance-only, full-time or permanent only, Canada or outside the U.S., Architect/Lead/Manager levels, AI-training gig listings, postings no longer accepting applications, more than 13 years of experience, face-to-face interviews. Workday, Software Engineer, AI/ML, Java and front or back end roles are also kept when the hourly rate is $55 or more and C2C is not ruled out (they rank last).
-- The Priority column shows the tier (Tier 1 is best). Tier 4 or 5 means something is unverified, usually rate or C2C: confirm it with the recruiter before spending time. The Tier Reason column says what is missing.
+- The Priority column shows the tier (Tier 1 is best). Jobs from 30 Nov 2026 on are tiered by what lets you act: Tier 1 = C2C verified and a recruiter email or phone; Tier 2 = a recruiter email or phone, C2C still to confirm with the recruiter; Tier 3 = C2C verified and a rate, no contact; Tier 4 and 5 = C2C verified, no contact and no rate (Tier 4 niche, Tier 5 not confirmed niche); Tier 6 = neither C2C nor a contact. Inside a tier, jobs with a phone come first. Older jobs keep the tier they arrived with (then Tier 4 or 5 meant the rate or C2C was unverified). The Tier Reason column says what is missing.
 
 ## How to run
 
