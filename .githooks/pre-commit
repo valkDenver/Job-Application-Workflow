@@ -1,0 +1,13 @@
+#!/bin/sh
+# Job-Application-Workflow: refuse commits made directly on main or master.
+# Work goes on its own branch and reaches main through a pull request.
+# Installed once per clone with:  git config core.hooksPath .githooks
+# A deliberate commit on main (for example resolving a merge there):  ALLOW_MAIN=1 git commit ...
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)
+if [ -z "$ALLOW_MAIN" ] && { [ "$branch" = "main" ] || [ "$branch" = "master" ]; }; then
+    echo "COMMIT REFUSED (pre-commit check: no commits directly on $branch)"
+    echo "  Move the work to its own branch first; uncommitted changes come along:  git switch -c <short-change-name>"
+    echo "  Then push the branch and open a pull request. A deliberate exception: ALLOW_MAIN=1 git commit ..."
+    exit 1
+fi
+exit 0
