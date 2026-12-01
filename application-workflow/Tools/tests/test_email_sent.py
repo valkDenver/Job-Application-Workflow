@@ -100,6 +100,57 @@ def test_older_tracker_and_viewer_edit():
         check("edit checks the date", rc == 2, o)
 
 
+def test_unsent_newest_first_and_days():
+    import datetime as dt
+    today = dt.date.today()
+    day = lambda n: (today - dt.timedelta(days=n)).isoformat()
+    rows = [
+        {"Job ID": "JOB-1001", "Job Title": "Old", "Pipeline Status": "EMAIL DRAFTED", "Recruiter Email": "a@old.com", "Email Drafted Date": day(40) + " (no resume)"},
+        {"Job ID": "JOB-1002", "Job Title": "Mid", "Pipeline Status": "EMAIL DRAFTED", "Recruiter Email": "b@mid.com", "Email Drafted Date": day(5) + " (no resume)"},
+        {"Job ID": "JOB-1003", "Job Title": "New", "Pipeline Status": "EMAIL DRAFTED", "Recruiter Email": "c@new.com", "Email Drafted Date": day(1) + " (no resume)"},
+        {"Job ID": "JOB-1004", "Job Title": "Mid older", "Pipeline Status": "EMAIL DRAFTED", "Recruiter Email": "b@mid.com", "Email Drafted Date": day(9) + " (no resume)"},
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        p = tracker(d, rows)
+        rc, o = run(d, "unsent", p, "--limit", "0")
+        ids = [ln.split("\t")[1] for ln in o.splitlines() if ln.count("\t") >= 3 and ln.split("\t")[1].startswith("JOB-")]
+        check("newest recruiter first, each recruiter's jobs oldest first", ids == ["JOB-1003", "JOB-1004", "JOB-1002", "JOB-1001"], o)
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "1")
+        check("--days drops old drafts; --limit keeps the newest recruiter",
+              "3 job(s) with an email drafted in the last 14 days" in o and "JOB-1003" in o and "JOB-1002" not in o and "JOB-1001" not in o, o)
+        check("a plain unsent writes no state file", not os.path.exists(os.path.splitext(p)[0] + ".sendcheck.json"))
+
+
+def test_unsent_rotate_takes_turns():
+    import datetime as dt
+    today = dt.date.today()
+    day = lambda n: (today - dt.timedelta(days=n)).isoformat()
+    rows = [{"Job ID": f"JOB-10{i:02d}", "Job Title": f"Role {i}", "Pipeline Status": "EMAIL DRAFTED", "Recruiter Email": f"r{i}@agency{i}.com",
+             "Email Drafted Date": day(i) + " (no resume)"} for i in range(0, 5)]  # JOB-1000 drafted today, the others 1-4 days ago
+    listed = lambda o: [ln.split("\t")[1] for ln in o.splitlines() if ln.count("\t") >= 3 and ln.split("\t")[1].startswith("JOB-")]
+    with tempfile.TemporaryDirectory() as d:
+        p = tracker(d, rows)
+        state = os.path.splitext(p)[0] + ".sendcheck.json"
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "2", "--rotate")
+        check("rotate: today's draft left out, newest first", listed(o) == ["JOB-1001", "JOB-1002"] and "4 job(s)" in o and "before today" in o, o)
+        check("rotate: listed jobs remembered", json.load(open(state, encoding="utf-8"))["checked"] == {"JOB-1001": today.isoformat(), "JOB-1002": today.isoformat()},
+              open(state, encoding="utf-8").read())
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "2", "--rotate")
+        check("rotate: the next run takes the next recruiters", listed(o) == ["JOB-1003", "JOB-1004"], o)
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "2", "--rotate")
+        check("rotate: all checked today, starts again from the newest", listed(o) == ["JOB-1001", "JOB-1002"], o)
+        run(d, "set", p, "JOB-1001", "--email-sent", day(1))
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "0", "--rotate")
+        check("rotate: a sent job drops out of the list and the state file", "JOB-1001" not in listed(o)
+              and "JOB-1001" not in json.load(open(state, encoding="utf-8"))["checked"], o)
+        with open(state, "w", encoding="utf-8") as f:
+            f.write("not json")
+        rc, o = run(d, "unsent", p, "--days", "14", "--limit", "1", "--rotate")
+        check("rotate: a damaged state file is ignored", rc == 0 and len(listed(o)) == 1, o)
+        rc, o = run(d, "unsent", p)
+        check("rotate never touches the tracker (4 unsent: only JOB-1001 was marked sent)", "4 job(s)" in o and "JOB-1000" in o, o)
+
+
 def test_reply_date_followups_sent_and_reply_check():
     import datetime as dt
     today = dt.date.today()

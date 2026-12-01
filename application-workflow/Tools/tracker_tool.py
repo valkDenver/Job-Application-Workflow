@@ -24,9 +24,13 @@ Read commands (never change the file):
                                  (Module 04 uses this to avoid repeating an earlier email style)
   last-run                       newest Run Timestamp (Master Tracker) and newest Date and Time of Run (Excluded Jobs)
   summary                        total jobs, first and last Job ID, count by Pipeline Status, and how many are skipped
-  unsent [--limit 10]            jobs with an Email Drafted Date but no Email Sent Date (not SKIPPED or CLOSED), grouped by recruiter
-                                 (--limit recruiters; 0 = all), with the Gmail thread of the first email when Notes records it.
-                                 Module 04's "Check my sent emails" uses it
+  unsent [--limit 10] [--days 0] [--rotate]
+                                 jobs with an Email Drafted Date but no Email Sent Date (not SKIPPED or CLOSED), grouped by recruiter
+                                 (--limit recruiters; 0 = all), recruiters with the newest drafts first, with the Gmail thread of the
+                                 first email when Notes records it. --days N: only drafts from the last N days (0 = all).
+                                 --rotate: no drafts from today, the recruiters checked least recently first, and the listed jobs are
+                                 recorded as checked today in "<tracker>.sendcheck.json" (the only file it writes; never the tracker).
+                                 Module 04's "Check my sent emails" and its automatic send check (Section 10D) use it
   reply-check [--days 30] [--limit 10]
                                  sent jobs to check in Gmail (not SKIPPED or CLOSED), grouped by recruiter: a first email sent in the
                                  last --days days with no Reply Date, or a follow-up drafted ("Follow-up #N") not recorded as sent.
@@ -674,11 +678,25 @@ THREAD = re.compile(r"Gmail thread\s+([A-Za-z0-9_-]+)")
 
 
 def cmd_unsent(a):
-    """Jobs whose email was drafted but whose send is not recorded yet, grouped by recruiter, for Module 04's send check."""
+    """Jobs whose email was drafted but whose send is not recorded yet, grouped by recruiter, for Module 04's send check. Recruiters
+    with the newest drafts come first (--limit keeps the ones most likely sent lately); --days N keeps drafts from the last N days.
+    --rotate (Module 04's automatic send check): leaves out today's drafts, lists first the recruiters checked least recently, and
+    records the listed jobs as checked today in "<tracker>.sendcheck.json" next to the tracker, so each run takes the next ones."""
     wb = open_read(a.tracker)
     head, it = rows_of(sheet(wb, MASTER))
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
+    today = dt.date.today()
+    since = today - dt.timedelta(days=a.days) if getattr(a, "days", 0) else None
+    rotate = getattr(a, "rotate", False)
+    state_path = os.path.splitext(a.tracker)[0] + ".sendcheck.json"
+    checked = {}
+    if rotate:
+        try:
+            import json
+            checked = json.load(open(state_path, encoding="utf-8")).get("checked", {})
+        except (OSError, ValueError, AttributeError):
+            checked = {}
 
     def cell(r, name):
         i = hm.get(norm(name))
@@ -689,19 +707,43 @@ def cmd_unsent(a):
         if job_no(r[idc] if idc < len(r) else None) is None:
             continue
         drafted = cell(r, EMAIL_COL)
-        if not _day(drafted) or cell(r, SENT_COL) or cell(r, "Pipeline Status").upper() in ("SKIPPED", "CLOSED"):
+        day = _day(drafted)
+        if not day or cell(r, SENT_COL) or cell(r, "Pipeline Status").upper() in ("SKIPPED", "CLOSED") or (since and day < since):
+            continue
+        if rotate and day >= today:  # drafted today: most are sent later today; the next day's check finds them
             continue
         threads = THREAD.findall(cell(r, "Notes"))
         jobs.append((cell(r, "Recruiter Email").lower(), cell(r, "Job ID"), cell(r, "Job Title"), drafted, threads[0] if threads else ""))
-    jobs.sort(key=lambda x: (x[0], x[3]))
-    recruiters = list(dict.fromkeys(j[0] for j in jobs))
-    shown = recruiters if not a.limit else recruiters[:a.limit]
-    out(f"{len(jobs)} job(s) with an email drafted and no Email Sent Date, {len(recruiters)} recruiter(s)"
-        + (f"; listing the first {len(shown)} recruiters" if len(shown) < len(recruiters) else ""))
-    out("Recruiter Email\tJob ID\tJob Title\tEmail Drafted Date\tGmail thread of the first email (blank: match by subject and date)")
+    newest = {}
     for j in jobs:
-        if j[0] in shown:
-            out("\t".join(j))
+        newest[j[0]] = max(newest.get(j[0], ""), j[3][:10])
+    jobs.sort(key=lambda x: (x[0], x[3]))
+    recruiters = sorted(newest, key=lambda e: (newest[e], e), reverse=True)  # newest draft first
+    if rotate:  # then least recently checked first ("" = never); sorted() is stable, so newest draft breaks ties
+        last = {e: min(checked.get(j[1], "") for j in jobs if j[0] == e) for e in recruiters}
+        recruiters = sorted(recruiters, key=lambda e: last[e])
+    order = {e: i for i, e in enumerate(recruiters)}
+    jobs.sort(key=lambda x: order[x[0]])  # stable: each recruiter's jobs stay oldest first
+    shown = recruiters if not a.limit else recruiters[:a.limit]
+    which = "checked least recently" if rotate else "with the newest drafts"
+    out(f"{len(jobs)} job(s) with an email drafted{f' in the last {a.days} days' if since else ''}{' before today' if rotate else ''} and no Email Sent Date,"
+        f" {len(recruiters)} recruiter(s)" + (f"; listing the {len(shown)} recruiters {which}" if len(shown) < len(recruiters) else ""))
+    out("Recruiter Email\tJob ID\tJob Title\tEmail Drafted Date\tGmail thread of the first email (blank: match by subject and date)")
+    listed = [j for j in jobs if j[0] in shown]
+    for j in listed:
+        out("\t".join(j))
+    if rotate and listed:
+        import json
+        keep = {j[1] for j in jobs}  # forget jobs no longer unsent, so the file stays small
+        state = {k: v for k, v in checked.items() if k in keep}
+        state.update({j[1]: today.isoformat() for j in listed})
+        try:
+            tmp = state_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"checked": state}, f, indent=0, sort_keys=True)
+            os.replace(tmp, state_path)
+        except OSError:
+            pass  # a read-only folder: the next run lists the same recruiters again, nothing else changes
 
 
 def cmd_reply_check(a):
@@ -1787,6 +1829,8 @@ def main(argv):
     add("summary", cmd_summary)
     s = add("unsent", cmd_unsent)
     s.add_argument("--limit", type=int, default=10)
+    s.add_argument("--days", type=int, default=0)
+    s.add_argument("--rotate", action="store_true")
     s = add("reply-check", cmd_reply_check)
     s.add_argument("--days", type=int, default=30)
     s.add_argument("--limit", type=int, default=10)
