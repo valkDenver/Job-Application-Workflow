@@ -27,6 +27,11 @@ Read commands (never change the file):
   unsent [--limit 10]            jobs with an Email Drafted Date but no Email Sent Date (not SKIPPED or CLOSED), grouped by recruiter
                                  (--limit recruiters; 0 = all), with the Gmail thread of the first email when Notes records it.
                                  Module 04's "Check my sent emails" uses it
+  reply-check [--days 30] [--limit 10]
+                                 sent jobs to check in Gmail (not SKIPPED or CLOSED), grouped by recruiter: a first email sent in the
+                                 last --days days with no Reply Date, or a follow-up drafted ("Follow-up #N") not recorded as sent.
+                                 Prints Email Sent Date, Reply Date, those follow-up numbers and the latest Gmail thread in Notes.
+                                 Module 04's "Check my sent emails" uses it after unsent
   report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days 7] [--json]
                                  what was done in a period (default: the last 7 days up to today): jobs received (Date Found),
                                  vendor calls (Vendor Call Date), resumes new and reused and follow-ups drafted (dated Notes lines),
@@ -48,7 +53,8 @@ Read commands (never change the file):
                                  status, Date Found); lists tracked jobs worth re-checking; --limit 0 lists all
 
 Write commands (refuse to run while the workbook is open in Excel):
-  set <JOB-####> [--set "Field=Value" ...] [--note "text"] [--confirmed-closed] [--email-drafted attached|none] [--email-sent YYYY-MM-DD] [--submitted YYYY-MM-DD]
+  set <JOB-####> [--set "Field=Value" ...] [--note "text"] [--confirmed-closed] [--email-drafted attached|none] [--email-sent YYYY-MM-DD]
+      [--replied YYYY-MM-DD] [--followup-sent N=YYYY-MM-DD] [--submitted YYYY-MM-DD]
                                  only these fields can be set: Pipeline Status, Vendor Call Date, Resume Filename, Resume Path,
                                  Follow-Up Date. Resume Path holds the resume's folder, not the file name: give the folder (it must hold
                                  a file named like the Resume Filename), or the full file path (checked, then its folder is stored), or a
@@ -56,6 +62,10 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  Documents/Job Application Workflow/Resumes and its folder is stored. A replaced path is noted.
                                  --email-sent records the day the first email for the job was actually sent, as Module 04 found
                                  it in Gmail sent mail (Email Sent Date, created if missing); an Email Sent Date already filled is kept.
+                                 --replied records the day the recruiter's side first replied by email (Reply Date, created if
+                                 missing; auto-replies and bounces do not count); a Reply Date already filled is kept.
+                                 --followup-sent N=YYYY-MM-DD (repeatable) records that follow-up #N went out that day, as a Notes
+                                 line "YYYY-MM-DD: Follow-up sent: #N"; a follow-up number already recorded is not written again.
                                  --submitted records the day the recruiter confirmed submitting me to the client (Submitted Date,
                                  created if missing); a Submitted Date already filled is kept.
                                  --note appends a paragraph to Notes (existing Notes are never replaced), starting with today's
@@ -83,7 +93,7 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  re-added or re-researched.
   reopen <JOB-####> [--status REVIEW] [--note "text"]
                                  undo a skip: back to the status it had before (or --status), Skip Reason cleared, dated Notes line
-  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date, Submitted Date and Resume Created Date columns to the Master Tracker if they are missing (safe to repeat)
+  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date, Reply Date, Submitted Date and Resume Created Date columns to the Master Tracker if they are missing (safe to repeat)
   extend-ranges [--rows 100000]  raise the end row of the filters, dropdown lists and Dashboard formulas (older templates stop at
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
@@ -123,6 +133,8 @@ RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "CALL READY": 2,
 SETTABLE = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", "Follow-Up Date"]
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
+REPLY_COL = "Reply Date"  # the day the recruiter's side first replied by email (Module 04 reads the Gmail thread; auto-replies do not count)
+FOLLOWUP_SENT = re.compile(r"Follow-up sent: #(\d+)\b")  # the Notes line set --followup-sent writes: "YYYY-MM-DD: Follow-up sent: #2"
 SUBMIT_COL = "Submitted Date"  # the day a recruiter confirmed submitting me to the client for this job
 RESUME_DATE_COL = "Resume Created Date"  # the day the job's resume was created: filled the first time its Resume Path is set (set or edit)
 MILESTONE_FIELDS = ("Vendor Call Date", "Email Drafted Date", "Resume Filename", "Resume Path")
@@ -604,7 +616,7 @@ def activity(tracker, since, until):
     return n
 
 
-MY_NOTE = re.compile(r"^(resume generated|resume reused|follow-up #|situation|no email drafted|.*\bby me\b)", re.I)  # notes the candidate's
+MY_NOTE = re.compile(r"^(resume generated|resume reused|follow-up #|follow-up sent|situation|no email drafted|.*\bby me\b)", re.I)  # notes the candidate's
 # own work writes (the feed's imported Notes lines never count as activity)
 ACTIVITY_COLS = ("Vendor Call Date", EMAIL_COL, SENT_COL, SUBMIT_COL, "Applied Date")
 
@@ -687,6 +699,50 @@ def cmd_unsent(a):
     out(f"{len(jobs)} job(s) with an email drafted and no Email Sent Date, {len(recruiters)} recruiter(s)"
         + (f"; listing the first {len(shown)} recruiters" if len(shown) < len(recruiters) else ""))
     out("Recruiter Email\tJob ID\tJob Title\tEmail Drafted Date\tGmail thread of the first email (blank: match by subject and date)")
+    for j in jobs:
+        if j[0] in shown:
+            out("\t".join(j))
+
+
+def cmd_reply_check(a):
+    """Sent jobs to check in Gmail, grouped by recruiter, for Module 04's send check: a first email sent in the last --days days with no
+    Reply Date yet, or any sent job with a follow-up drafted ("Follow-up #N" in Notes) that is not recorded as sent."""
+    wb = open_read(a.tracker)
+    head, it = rows_of(sheet(wb, MASTER))
+    hm = header_map(head)
+    idc = need(hm, "Job ID", MASTER)
+    if norm(SENT_COL) not in hm:
+        out(f'The tracker has no "{SENT_COL}" column yet: run "Check my sent emails" for the first emails first. Nothing to check.')
+        return
+    has_reply = norm(REPLY_COL) in hm
+    since = dt.date.today() - dt.timedelta(days=max(0, a.days))
+
+    def cell(r, name):
+        i = hm.get(norm(name))
+        return text(r[i]) if i is not None and i < len(r) else ""
+    jobs = []
+    for r in it:
+        if job_no(r[idc] if idc < len(r) else None) is None or cell(r, "Pipeline Status").upper() in ("SKIPPED", "CLOSED"):
+            continue
+        sent = _day(cell(r, SENT_COL))
+        if not sent:
+            continue
+        notes = cell(r, "Notes")
+        drafted = {int(n) for n in re.findall(r"Follow-up #(\d+)", notes)}
+        unsent_fu = sorted(drafted - {int(n) for n in FOLLOWUP_SENT.findall(notes)})
+        replied = cell(r, REPLY_COL)
+        if (replied or sent < since) and not unsent_fu:
+            continue
+        threads = THREAD.findall(notes)
+        jobs.append((cell(r, "Recruiter Email").lower(), cell(r, "Job ID"), cell(r, "Job Title"), sent.isoformat(), replied or "-",
+                     ",".join(f"#{n}" for n in unsent_fu) or "-", threads[-1] if threads else ""))
+    jobs.sort(key=lambda x: (x[0], x[3]))
+    recruiters = list(dict.fromkeys(j[0] for j in jobs))
+    shown = recruiters if not a.limit else recruiters[:a.limit]
+    out(f"{len(jobs)} sent job(s) to check (no Reply Date and sent in the last {a.days} days, or a follow-up drafted and not recorded as sent),"
+        f" {len(recruiters)} recruiter(s)" + (f"; listing the first {len(shown)} recruiters" if len(shown) < len(recruiters) else "")
+        + ("" if has_reply else f'. The "{REPLY_COL}" column is added the first time --replied is used'))
+    out("Recruiter Email\tJob ID\tJob Title\tEmail Sent Date\tReply Date\tFollow-ups drafted, not recorded as sent\tLatest Gmail thread in Notes")
     for j in jobs:
         if j[0] in shown:
             out("\t".join(j))
@@ -870,14 +926,24 @@ def cmd_set(a):
     email_flag = getattr(a, "email_drafted", None)
     want_email = email_flag is not None or changes.get("Pipeline Status", "").upper() == "EMAIL DRAFTED"
     firsts = {}  # date columns recorded once: the first send, the first submission
-    for col, val, flag in ((SENT_COL, getattr(a, "email_sent", None), "--email-sent"), (SUBMIT_COL, getattr(a, "submitted", None), "--submitted")):
+    for col, val, flag in ((SENT_COL, getattr(a, "email_sent", None), "--email-sent"), (SUBMIT_COL, getattr(a, "submitted", None), "--submitted"),
+                           (REPLY_COL, getattr(a, "replied", None), "--replied")):
         if val:
             try:
                 firsts[col] = dt.date.fromisoformat(val.strip()).isoformat()
             except ValueError:
                 raise Refused(f'{flag} needs a date like 2026-11-20, got "{val}".')
-    if not changes and not a.note and not want_email and not firsts:
-        raise Refused("Nothing to do: give --set, --note, --email-sent or --submitted.")
+    fu_sent = []  # [(follow-up number, date)] from --followup-sent N=YYYY-MM-DD
+    for item in getattr(a, "followup_sent", None) or []:
+        m = re.match(r"^\s*#?(\d+)\s*=\s*(\S+)\s*$", item)
+        try:
+            if not m or int(m.group(1)) < 1:
+                raise ValueError
+            fu_sent.append((int(m.group(1)), dt.date.fromisoformat(m.group(2)).isoformat()))
+        except ValueError:
+            raise Refused(f'--followup-sent needs "N=YYYY-MM-DD" (the follow-up number and the day it was sent), got "{item}".')
+    if not changes and not a.note and not want_email and not firsts and not fu_sent:
+        raise Refused("Nothing to do: give --set, --note, --email-sent, --replied, --followup-sent or --submitted.")
     wb = openpyxl.load_workbook(a.tracker)  # formula mode on purpose: keeps every formula
     ws = sheet(wb, MASTER)
     if want_email:
@@ -921,6 +987,14 @@ def cmd_set(a):
         notes += resume_path_change(ws, hm, r, want, changes, report)
     if a.note:
         notes.append(dated(a.note))
+    if fu_sent:
+        recorded = {int(n) for n in FOLLOWUP_SENT.findall(text(ws.cell(r, need(hm, "Notes", MASTER) + 1).value))}
+        for n, day in sorted(fu_sent):
+            if n in recorded:
+                report.append(f"Follow-up #{n} already recorded as sent")
+            else:
+                notes.append(f"{day}: Follow-up sent: #{n}")
+                recorded.add(n)
     first_vals = {}
     for col, val in firsts.items():
         have = text(ws.cell(r, need(hm, col, MASTER) + 1).value)
@@ -1149,12 +1223,12 @@ def cmd_add_columns(a):
     wb = openpyxl.load_workbook(a.tracker)
     ws = sheet(wb, MASTER)
     done = []
-    for name, width in ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18)):
+    for name, width in ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (REPLY_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18)):
         col, added = ensure_column(ws, name, width)
         if added:
             done.append(f'"{name}" (column {openpyxl.utils.get_column_letter(col)})')
     if not done:
-        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns already exist. Nothing to change.')
+        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{REPLY_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns already exist. Nothing to change.')
         return
     save_atomic(wb, a.tracker)
     out("Added to the Master Tracker: " + ", ".join(done) + ".")
@@ -1713,6 +1787,9 @@ def main(argv):
     add("summary", cmd_summary)
     s = add("unsent", cmd_unsent)
     s.add_argument("--limit", type=int, default=10)
+    s = add("reply-check", cmd_reply_check)
+    s.add_argument("--days", type=int, default=30)
+    s.add_argument("--limit", type=int, default=10)
     s = add("report", cmd_report)
     s.add_argument("--since")
     s.add_argument("--until")
@@ -1734,6 +1811,8 @@ def main(argv):
     s = add("set", cmd_set, True)
     s.add_argument("--email-drafted", choices=["attached", "none"], default=None)
     s.add_argument("--email-sent", dest="email_sent")
+    s.add_argument("--replied")
+    s.add_argument("--followup-sent", action="append", dest="followup_sent")
     s.add_argument("--submitted")
     s.add_argument("--set", action="append")
     s.add_argument("--note")

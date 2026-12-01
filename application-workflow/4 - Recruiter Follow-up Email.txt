@@ -254,6 +254,8 @@ After drafting:
 - Notes line for each job covered: "<date>: Follow-up #<n> (<no reply | resume sent | answered question>): Version <X>, <ask type>, Gmail thread <threadId>", where n counts my follow-ups in the thread.
 - Pipeline Status stays as it is (never set FOLLOW-UP in this mode). Email Drafted Date stays as it is, except when the follow-up attaches the resume: then add --email-drafted attached to the tool call.
 - Email Sent Date: whenever the job's thread holds my first email for this job as a SENT message (not a draft), add --email-sent <the date of that first sent message, YYYY-MM-DD in my time zone> to the tool call; the tool keeps a date already there. Do this also for a job where you draft nothing (cases 3a to 3e and the cap): run the tool with only --email-sent. Never for case 1 (still a draft) or case 2 (nothing sent found).
+- Reply Date: whenever the thread holds a message from the recruiter's side written after my first sent email (the recruiter, a colleague, or the company's applicant-tracking address at the same domain; cases 3a to 3d and 3f), add --replied <the date of the first such message, YYYY-MM-DD in my time zone> to the tool call; the tool keeps a date already there. An auto-reply, out of office or bounce (case 3e) is not a reply. Like --email-sent, this applies also to a job where you draft nothing.
+- Follow-ups already sent: when the thread shows that an earlier follow-up of mine went out (a SENT message from me after my first email) and Notes has its "Follow-up #<n>" line but no "Follow-up sent: #<n>" line, add --followup-sent <n>=<the date it was sent> for each such n.
 - Follow-Up Date: ask once for the whole batch (for example "set the next follow-up to <date>?") and fill it only after I agree.
 - Tool: python Tools/tracker_tool.py set "<tracker file>" JOB-#### --note "<the Notes line>" (add --set "Follow-Up Date=YYYY-MM-DD" only after I agree). If the job is SKIPPED or CLOSED the tool refuses; ask me first.
 - Finish with a short list, one line per job: what you drafted, or why you drafted nothing. Remind me to review and send from Gmail.
@@ -268,7 +270,7 @@ After drafting:
 - Search narrowly (Section 10A). Never repeat or summarize unrelated personal mail.
 
 10C. CHECK MY SENT EMAILS (when I ask "check my sent emails" or "which emails did I send?")
-Records which drafted emails I have actually sent. Drafts nothing; reads Gmail only.
+Records which drafted emails I have actually sent, when a recruiter first replied, and which follow-ups went out. Drafts nothing; reads Gmail only.
 1. Run python Tools/tracker_tool.py unsent "<tracker file>". It lists the jobs with an Email Drafted Date and no Email Sent Date, grouped by recruiter, with the Gmail thread of each job's first email when Notes records it. At most 10 recruiters per run; if there are more, say so.
 2. For each recruiter, ONE search: in:sent to:<recruiter email> after:<earliest Email Drafted Date of their listed jobs minus 1 day>, pageSize 10, metadata and snippets first. Follow Section 10A's reading rules (decide who wrote a message from its sender address, count only messages from me to the recruiter, dedupe by message ID). Skip my own addresses and shared inboxes as Section 10A says.
 3. Match each JOB on its own, never the recruiter as a whole (one recruiter can have emails about several jobs):
@@ -277,13 +279,17 @@ Records which drafted emails I have actually sent. Drafts nothing; reads Gmail o
    - A combined email that names several jobs (Section 10A, "Several jobs, one recruiter") counts for each job it names.
    - Only a draft, or nothing found: not sent.
 4. Record each sent job: python Tools/tracker_tool.py set "<tracker file>" JOB-#### --email-sent YYYY-MM-DD (my time zone). The tool keeps a date already there. If it says the workbook is open in Excel, ask me to close it, then repeat.
-5. Finish with two short lists: sent (Job ID, title, date) and still not sent (Job ID, title, drafted date, "still a draft" or "not found: maybe sent from another account"). Remind me that I send or delete drafts myself. Never send, edit or delete a draft.
+5. Replies and follow-up sends: run python Tools/tracker_tool.py reply-check "<tracker file>". It lists sent jobs with no Reply Date (first email sent in the last 30 days) or with a follow-up drafted ("Follow-up #N" in Notes) that is not recorded as sent, grouped by recruiter, with the latest Gmail thread in Notes. At most 10 recruiters per run; if there are more, say so. For each recruiter, read the job's thread (the listed one, checked as in Section 10A; if it cannot be read, search from:<recruiter email> after:<Email Sent Date minus 1 day> and, unless the domain is a free mail domain, from:@<recruiter domain> after:<same date>, pageSize 10, metadata and snippets first) and decide who wrote each message by its sender address, as Section 10A says:
+   - A reply: the first message from the recruiter's side (the recruiter, a colleague, or the company's applicant-tracking address at the same domain) written after my first sent email. An auto-reply, out of office or bounce is not a reply. Record it: python Tools/tracker_tool.py set "<tracker file>" JOB-#### --replied YYYY-MM-DD (the date of that message, my time zone; the tool keeps a date already there). Do not draft anything here: answering is follow-up mode's job.
+   - A follow-up sent: for each listed follow-up number, my SENT message in the thread that is that follow-up (my 2nd sent message is follow-up #1, my 3rd is #2, and so on; a combined email counts for each job it names). Record it: add --followup-sent <n>=YYYY-MM-DD (the date it was sent) to the same tool call. A follow-up that is still only a draft is not sent.
+   Never open message bodies beyond what is needed to tell a reply from an auto-reply.
+6. Finish with short lists: sent (Job ID, title, date), still not sent (Job ID, title, drafted date, "still a draft" or "not found: maybe sent from another account"), replies recorded (Job ID, title, reply date) and follow-ups recorded as sent (Job ID, #n, date). Remind me that I send or delete drafts myself, and suggest /email-follow-up for jobs whose recruiter replied and is waiting for my answer. Never send, edit or delete a draft.
 
 11. FINAL OPERATING PRINCIPLE
 The purpose of this module is:
 READ JOB ID → ASK THE SITUATION → CHECK → DRAFT EMAIL IN GMAIL (RESUME ONLY AFTER CONTACT) → UPDATE TRACKER → STOP
 In follow-up mode: FIND THE JOBS → READ THE THREAD → DECIDE WHO WROTE LAST → DRAFT ONE REPLY IN THE THREAD (OR EXPLAIN WHY NOT) → UPDATE NOTES AND THE SEND DATE → STOP
-Checking sent emails: LIST THE UNSENT JOBS → ONE SEARCH PER RECRUITER → MATCH EACH JOB BY ITS THREAD (OR TITLE AND DATE) → RECORD THE SEND DATES → STOP
+Checking sent emails: LIST THE UNSENT JOBS → ONE SEARCH PER RECRUITER → MATCH EACH JOB BY ITS THREAD (OR TITLE AND DATE) → RECORD THE SEND DATES → LIST THE SENT JOBS TO CHECK → READ EACH THREAD → RECORD REPLY DATES AND FOLLOW-UP SENDS → STOP
 I review and send the email myself.
 
 12. RUNNING OUTSIDE CLAUDE CODE (a chat tool with no files, Python or Gmail)
