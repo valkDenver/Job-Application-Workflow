@@ -611,7 +611,8 @@ ACTIVITY_COLS = ("Vendor Call Date", EMAIL_COL, SENT_COL, SUBMIT_COL, "Applied D
 
 def attention_facts(tracker, day=None):
     """For a daily status across candidates (publisher side, read only): {'last_active': date or None, 'drafts_not_sent': n (drafted
-    before `day`, no Email Sent Date), 'followups_due': n (Follow-Up Date on or before `day`, job not SKIPPED or CLOSED)}."""
+    before `day`, no Email Sent Date), 'followups_due': n (Follow-Up Date on or before `day`, job not SKIPPED or CLOSED, and not one of those unsent drafts
+    unless it has an Applied Date; a tracker without the Email Sent Date column keeps every such job)}."""
     day = day or dt.date.today()
     wb = open_read(tracker)
     try:
@@ -622,6 +623,7 @@ def attention_facts(tracker, day=None):
         def cell(r, name):
             i = hm.get(norm(name))
             return r[i] if i is not None and i < len(r) else None
+        has_sent = norm(SENT_COL) in hm
         last, unsent, due = None, 0, 0
         for r in it:
             if job_no(r[idc] if idc < len(r) else None) is None:
@@ -642,9 +644,13 @@ def attention_facts(tracker, day=None):
             if status in ("SKIPPED", "CLOSED"):
                 continue
             drafted = _day(cell(r, EMAIL_COL))
-            if drafted and drafted < day and not text(cell(r, SENT_COL)):
-                unsent += 1
+            unsent_draft = bool(drafted and drafted < day and not text(cell(r, SENT_COL)))
+            unsent += unsent_draft
             fu = _day(cell(r, "Follow-Up Date"))
+            # An email never recorded as sent is counted above as unsent, not as a follow-up (it needs sending or recording first).
+            # Without an Email Sent Date column every draft looks unsent, so the old rule stays there; an applied job still counts.
+            if unsent_draft and has_sent and not text(cell(r, "Applied Date")):
+                continue
             if fu and fu <= day:
                 due += 1
         return {"last_active": last, "drafts_not_sent": unsent, "followups_due": due}
