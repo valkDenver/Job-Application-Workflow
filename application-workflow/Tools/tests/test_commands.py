@@ -89,7 +89,7 @@ SAFE_WRITES = {"tracker_tool.py": {"set", "import-feed"}, "resume_render.py": {"
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "skip", "reopen", "prune-excluded", "init", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
-READS = {"tracker_tool.py": {"get", "list", "related", "followups", "drafted-notes", "summary", "report", "unsent", "skipped",
+READS = {"tracker_tool.py": {"get", "list", "related", "followups", "drafted-notes", "summary", "report", "unsent", "reply-check", "skipped",
                              "check-contacts", "next-id", "last-run", "recheck-list"},
          "setup_check.py": {""}, "profile_check.py": {""}, "resume_check.py": {""}, "email_check.py": {"brief", "check", "batch"},
          "resume_render.py": {"templates"}, "resume_path.py": {"categories", "find", "evidence get", "evidence list"}}
