@@ -204,6 +204,25 @@ def test_reply_date_followups_sent_and_reply_check():
         check("no Email Sent Date column: nothing to check", rc == 0 and "no \"Email Sent Date\" column" in o, o)
 
 
+def test_edit_fills_applied_date_for_applied_and_follow_up():
+    import datetime as dt
+    today = dt.date.today().isoformat()
+    rows = [{"Job ID": "JOB-1001", "Job Title": "A", "Pipeline Status": "EMAIL DRAFTED"},
+            {"Job ID": "JOB-1002", "Job Title": "B", "Pipeline Status": "EMAIL DRAFTED"},
+            {"Job ID": "JOB-1003", "Job Title": "C", "Pipeline Status": "APPLIED"},  # applied before, never dated
+            {"Job ID": "JOB-1004", "Job Title": "D", "Pipeline Status": "EMAIL DRAFTED", "Applied Date": "2026-11-20"}]
+    with tempfile.TemporaryDirectory() as d:
+        p = tracker(d, rows)
+        run(d, "edit", p, "JOB-1001", "--set", "Pipeline Status=APPLIED")
+        check("APPLIED fills today", value(p, "JOB-1001", "Applied Date") == today, value(p, "JOB-1001", "Applied Date"))
+        run(d, "edit", p, "JOB-1002", "--set", "Pipeline Status=FOLLOW-UP")
+        check("FOLLOW-UP from an earlier status fills today", value(p, "JOB-1002", "Applied Date") == today, value(p, "JOB-1002", "Applied Date"))
+        run(d, "edit", p, "JOB-1003", "--set", "Pipeline Status=FOLLOW-UP")
+        check("an APPLIED job moved to FOLLOW-UP gets no guessed date", not value(p, "JOB-1003", "Applied Date"), value(p, "JOB-1003", "Applied Date"))
+        run(d, "edit", p, "JOB-1004", "--set", "Pipeline Status=FOLLOW-UP")
+        check("an Applied Date already there is kept", str(value(p, "JOB-1004", "Applied Date"))[:10] == "2026-11-20", value(p, "JOB-1004", "Applied Date"))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
