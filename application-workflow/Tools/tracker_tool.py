@@ -88,7 +88,8 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  when it is empty (never overwrites). Clearing a call date, email date, resume filename or path
                                  writes a dated Notes line. Editing the Email Drafted Date keeps its "(resume attached)" tag.
                                  Writes the dated Notes lines the modules rely on (status change, skipped/reopened, "recruiter email
-                                 supplied by me"). Setting APPLIED fills Applied Date with today when it is empty.
+                                 supplied by me"). Setting APPLIED, or FOLLOW-UP on a job not yet APPLIED, fills Applied Date with
+                                 today when it is empty (an APPLIED job moved to FOLLOW-UP keeps its Applied Date as it is).
                                  --if-unchanged-since refuses when the file was saved by someone else after that time.
   skip <JOB-####> --reason "text" [--force]
                                  the user decided not to pursue this job: Pipeline Status = SKIPPED, Skip Reason = "Manual: <text>",
@@ -1429,7 +1430,10 @@ def cmd_edit(a):
             notes.append(f"{today}: Reopened by me (was skipped" + (": " + strip_manual(old) if old else "") + f"); Pipeline Status set to {new}")
         else:
             notes.append(f"{today}: Pipeline Status set to {new} by me (was {cur or 'blank'})")
-        if new == "APPLIED" and "Applied Date" not in changes and not text(cell("Applied Date").value):
+        # Applying is APPLIED, or FOLLOW-UP straight from an earlier status. An APPLIED job moved on to FOLLOW-UP was applied to before:
+        # its day is unknown, so no date is guessed (the status page lists such jobs as having no Applied Date).
+        applying = new == "APPLIED" or (new == "FOLLOW-UP" and cur not in ("APPLIED", "FOLLOW-UP"))
+        if applying and "Applied Date" not in changes and not text(cell("Applied Date").value):
             changes["Applied Date"] = today
         if new != cur and new == "VENDOR CALLED" and "Vendor Call Date" not in changes and not text(cell("Vendor Call Date").value):
             changes["Vendor Call Date"] = today
