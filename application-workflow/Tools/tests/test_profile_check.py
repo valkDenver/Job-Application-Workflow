@@ -126,6 +126,35 @@ def test_call_level():
     check("missing confirmation date", any("missing" in x for x in stale), stale)
 
 
+OLD_EOR = """4. MY EMPLOYER OF RECORD (the employer I work through; spoken only; write N/A if you contract directly)
+Employer name: Valk Technologies Inc
+Relationship: W-2 employee
+Contract structure: Yes
+Employer contact for vendors: Gowtham K
+Who negotiates rate and signs: Employer
+What may be said before an offer: relationship Yes
+
+"""
+
+
+def test_employer_of_record_layout():
+    check("template layout passes", P.check_employer_of_record(P.parse(TEMPLATE)) == [], P.check_employer_of_record(P.parse(TEMPLATE)))
+    new_eor = re.search(r"4\. MY EMPLOYER OF RECORD.*?\n\n", TEMPLATE, re.S).group(0)
+    old = TEMPLATE.replace(new_eor, OLD_EOR, 1)
+    probs = P.check_employer_of_record(P.parse(old))
+    check("old layout reported", len(probs) == 1 and "old layout" in probs[0] and "Relationship" in probs[0]
+          and "Employer contact name" in probs[0], probs)
+    _, stale = P.check_call(P.parse(old), TODAY)
+    check("old layout is a STALE line at call level", any(x.startswith("Employer of Record: old layout") for x in stale), stale)
+    check("resume level ignores it", not any("Employer of Record" in x for x in P.check_resume(P.parse(old), TODAY)))
+    other = new_eor.replace("Valk Technologies Inc", "Other Corp").replace("Gowtham K", "Someone Else")
+    check("a different employer with the template's fields passes", P.check_employer_of_record(P.parse(TEMPLATE.replace(new_eor, other, 1))) == [])
+    unnumbered = P.check_employer_of_record(P.parse(TEMPLATE.replace(new_eor, OLD_EOR[3:], 1)))
+    check("older unnumbered heading is still read", len(unnumbered) == 1 and "old layout" in unnumbered[0], unnumbered)
+    gone = P.check_employer_of_record(P.parse(TEMPLATE.replace(new_eor, "", 1)))
+    check("missing section reported", len(gone) == 1 and "missing" in gone[0], gone)
+
+
 def test_multi_line_values_and_date_forms():
     txt = clean_unused(fill(TEMPLATE, three_employers()))
     # Domain guidance written one area per line (the template invites it), and a dash-list under Where each job was worked

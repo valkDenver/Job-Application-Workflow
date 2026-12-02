@@ -3,7 +3,7 @@ BUILD MY CANDIDATE PROFILE
 I say: "Build my profile" (setup offers it too), or "Update my profile". You are Claude Code, opened in the application-workflow folder. The profile is the one file every module treats as fact about me, so be careful: copy facts exactly, never improve, round, guess or invent anything, and ask when something is unclear. Use plain words and do one section at a time.
 
 1. START. Look for my profile: a "Candidate Profile - <name>.txt" in this folder other than the TEMPLATE and TestSample files.
-   - If there is one, ask what I want to update (a section, an employer, my resume changed) and do only that, with the same rules and the same step 5 check.
+   - If there is one, first run python Tools/profile_check.py "<my profile>" --level call. If it lists "Employer of Record: old layout" (or the section is missing), tell me in one line and offer to replace section 4 with the template's "4. MY EMPLOYER OF RECORD" section, exactly as the template has it; show me the new section and write it only after my yes (if I say my employer is different, keep the template's field names and fill in my employer's values with me). Then ask what else I want to update (a section, an employer, my resume changed) and do only that, with the same rules and the same step 5 check.
    - If there is none, you will create "Candidate Profile - <My_Name>.txt" from "Candidate Profile - TEMPLATE.txt" (the template stays unchanged): my name with underscores instead of spaces and plain letters, as in tracker file names. Keep every heading, label and line of the template; only fill in the values.
 
 2. RESUME (optional). Ask whether I have a current resume to start from, and its file name or path (.docx or .pdf). Never insist: many candidates do not have one ready.
