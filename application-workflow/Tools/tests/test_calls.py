@@ -82,7 +82,9 @@ def test_call_logs_an_event_and_never_a_status():
 def test_call_statuses_are_retired():
     with tempfile.TemporaryDirectory() as d:
         p = tracker(d, [{"Job ID": "JOB-1001", "Job Title": "A", "Pipeline Status": "REVIEW"},
-                        {"Job ID": "JOB-1002", "Job Title": "B", "Pipeline Status": "REVIEW", "Vendor Call Date": "2026-11-20"}])
+                        {"Job ID": "JOB-1002", "Job Title": "B", "Pipeline Status": "REVIEW", "Vendor Call Date": "2026-11-20",
+                         "Notes": "2026-11-20: Call claims: 8 years SAP FICO"},  # Module 02's older record of a call
+                        {"Job ID": "JOB-1003", "Job Title": "C", "Pipeline Status": "REVIEW", "Vendor Call Date": "2026-11-20"}])  # typed in Excel
         for st in ("VENDOR CALLED", "CALL READY"):
             rc, o = run(d, "set", p, "JOB-1001", "--set", f"Pipeline Status={st}")
             check(f"set refuses {st}", rc == 2 and "not a Pipeline Status" in o, o)
@@ -93,7 +95,7 @@ def test_call_statuses_are_retired():
         rc, o = run(d, "edit", p, "JOB-1001", "--set", "Vendor Call Date=2026-11-20")
         check("edit cannot write a call date", rc == 2 and "cannot be edited" in o, o)
         rc, o = run(d, "report", p, "--since", "2026-11-20", "--until", "2026-11-20", "--json")
-        check("an older row with only a Vendor Call Date still counts once", json.loads(o)["vendor_calls"] == 1, o)
+        check("an older recorded call counts once; a typed Vendor Call Date does not", json.loads(o)["vendor_calls"] == 1, o)
 
 
 def test_extend_ranges_retires_the_call_statuses():
@@ -116,6 +118,10 @@ def test_extend_ranges_retires_the_call_statuses():
                     c.value = "REVIEW (new jobs) > SHORTLIST (optional, kept for later) > CALL READY > VENDOR CALLED > RESUME NEEDED > CLOSED."
         wb.save(p)
         check("setup sees the old Dashboard rows", len(T.old_dashboard_rows(openpyxl.load_workbook(p, read_only=True))) == 2)
+        import setup_check
+        msg = setup_check.check_tracker(p)
+        check("setup says what the update will do to statuses", "CALL READY" in msg and "back to REVIEW" in msg and "extend-ranges" in msg
+              and "Applied shrinks" not in msg, msg)
         rc, o = run(d, "extend-ranges", p)
         check("extend-ranges reports it", rc == 0 and "moved back to REVIEW" in o and "Jobs with a vendor call" in o, o)
         check("rows back to REVIEW with a note; others untouched", value(p, "JOB-1001", "Pipeline Status") == "REVIEW"

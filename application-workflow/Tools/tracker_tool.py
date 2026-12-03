@@ -38,7 +38,7 @@ Read commands (never change the file):
                                  Module 04's "Check my sent emails" uses it after unsent
   report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days 7] [--json]
                                  what was done in a period (default: the last 7 days up to today): jobs received (Date Found),
-                                 vendor calls (each "Vendor call" note; Vendor Call Date on older rows), resumes new and reused and follow-ups drafted (dated Notes lines),
+                                 vendor calls (each "Vendor call" note; on older rows a Vendor Call Date recorded by Module 02 or the viewer), resumes new and reused and follow-ups drafted (dated Notes lines),
                                  emails sent (Email Sent Date), submitted (Submitted Date),
                                  emails drafted with and without a resume (Email Drafted Date; drafts, not sends), applied (Applied
                                  Date), skipped by me (dated Notes lines), and days from Date Found to first contact for the jobs first
@@ -154,6 +154,18 @@ SETTABLE = ["Pipeline Status", "Resume Filename", "Resume Path", "Follow-Up Date
 RETIRED_STATUSES = ("CALL READY", "VENDOR CALLED")  # extend-ranges moves rows still in them back to REVIEW
 CALL_NOTE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})[:,]?\s*Vendor call \((recruiter called|I called)\)", re.I)
 CALL_BY = {"recruiter": "recruiter called", "me": "I called"}
+LEGACY_CALL_MARK = re.compile(r"set to VENDOR CALLED|Call claims:|Rate and terms:", re.I)  # how a call was recorded before `call` existed
+
+
+def recorded_calls(notes, first_call):
+    """The days of a job's vendor calls: one per "Vendor call (...)" Notes line; an older row with only a Vendor Call Date counts once
+    when Module 02 or the viewer recorded it (LEGACY_CALL_MARK). A Vendor Call Date with neither was typed in Excel and is not a call.
+    The publisher's status page uses the same rule (candidate_status.call_events)."""
+    days = [_day(m.group(1)) for m in (CALL_NOTE.match(line) for line in notes.splitlines()) if m]
+    days = [d for d in days if d]
+    if days:
+        return days
+    return [first_call] if first_call and LEGACY_CALL_MARK.search(notes) else []
 CANDIDATE_ONLY_STATUSES = ("APPLIED", "FOLLOW-UP")  # set never writes these: the candidate in the viewer, or dice-auto-apply (its own writer)
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
@@ -598,8 +610,7 @@ def activity(tracker, since, until):
         found = _day(cell(r, "Date Found"))
         n["jobs_received"] += inside(found)
         call, applied = _day(cell(r, "Vendor Call Date")), _day(cell(r, "Applied Date"))
-        logged = [_day(m.group(1)) for m in (CALL_NOTE.match(line) for line in text(cell(r, "Notes")).splitlines()) if m]
-        n["vendor_calls"] += sum(inside(d) for d in logged) if logged else inside(call)
+        n["vendor_calls"] += sum(inside(d) for d in recorded_calls(text(cell(r, "Notes")), call))
         n["applied"] += inside(applied)
         em_raw = text(cell(r, EMAIL_COL))
         em = _day(em_raw)
