@@ -10,7 +10,8 @@ Usage (from the application-workflow folder; python3 on a Mac):
       unused employer blocks are left completely empty (they are ignored); Resume template is blank or a known template.
   --level call: everything above, plus the Vendor Call Facts Module 02 needs before a vendor call (the same rules as its
       FACT CHECK): each blank fact (N/A counts as answered), "Facts last confirmed on" missing or older than 14 days, and a
-      date in the facts that has passed or is within 14 days.
+      date in the facts that has passed or is within 14 days; and an Employer of Record section whose fields are not the
+      template's (a profile made before 2026-11-24; values are not compared, since an employer may differ).
 
 Without a file it uses the one "Candidate Profile - <name>.txt" in the application-workflow folder.
 Prints one FIX line per problem (call level also BLANK and STALE lines), then a summary. Never changes the file.
@@ -61,7 +62,8 @@ def parse(txt):
             block, target = {}, None
             employers.append(block)
             continue
-        if in_call and (re.match(r"^\d+\.\s+[A-Z]", line) or line.startswith("REFERENCES FOR")):
+        if in_call and (re.match(r"^\d+\.\s+[A-Z]", line) or line.startswith("REFERENCES FOR")
+                        or re.match(r"^[A-Z][A-Z ,&/-]{5,}(\s*\(|$)", line)):  # older profiles: "MY EMPLOYER OF RECORD (...)", unnumbered
             section, target = line.split("(")[0].strip(), None
             continue
         if line.isupper() or line.startswith("CANDIDATE PROFILE"):  # PERSONAL DETAILS, RESUME LAYOUT, OPTIONAL...
@@ -201,11 +203,50 @@ def check_call(p, today=None):
                 stale.append(f"{label}: {m.group(0)} has passed; update it")
             elif (d - today).days <= STALE_DAYS:
                 stale.append(f"{label}: {m.group(0)} is {(d - today).days} day(s) away")
+    stale[:0] = check_employer_of_record(p)
     if confirmed is None:
         stale.insert(0, "Facts last confirmed on: missing; review the Vendor Call Facts and set today's date")
     elif (today - confirmed).days > STALE_DAYS:
         stale.insert(0, f"Facts last confirmed on: {confirmed.isoformat()} is {(today - confirmed).days} days old; review the facts and set today's date")
     return blank, stale
+
+
+EOR_SECTION = "MY EMPLOYER OF RECORD"
+EOR_LABELS = ("Employer name", "Employer contact name", "Employer contact email", "Employer contact phone",
+              "Who negotiates rate and signs")  # used only when the template cannot be read
+
+
+def eor_labels(p):
+    """[label] of the Employer of Record section, as listed in the template's Vendor Call Facts (EOR_LABELS when it can't be read)."""
+    if p is None:
+        try:
+            with open(os.path.join(os.path.dirname(HERE), "Candidate Profile - TEMPLATE.txt"), encoding="utf-8-sig") as f:
+                p = parse(f.read())
+        except OSError:
+            return list(EOR_LABELS)
+    labels = [lbl for sec, lbl, _ in p["call"] if EOR_SECTION in sec]
+    return labels or list(EOR_LABELS)
+
+
+def check_employer_of_record(p, template=None):
+    """[problem] when the profile's Employer of Record section is not laid out like the template's (profiles made before
+    2026-11-24 have Relationship, Contract structure and the like instead of the employer's contact details). Values are not
+    compared: a candidate may have a different employer."""
+    want = eor_labels(template)
+    have = [lbl for sec, lbl, _ in p["call"] if EOR_SECTION in sec]
+    if not have:
+        return ["Employer of Record: the section \"4. MY EMPLOYER OF RECORD\" is missing; copy it from Candidate Profile - TEMPLATE.txt"]
+    missing = [x for x in want if x not in have]
+    extra = [x for x in have if x not in want]
+    if not missing and not extra:
+        return []
+    parts = []
+    if extra:
+        parts.append("old fields " + ", ".join(extra))
+    if missing:
+        parts.append("missing " + ", ".join(missing))
+    return ["Employer of Record: old layout (%s); replace section 4 with the one in Candidate Profile - TEMPLATE.txt, "
+            "or say \"Update my profile\"" % "; ".join(parts)]
 
 
 def find_profile():
