@@ -125,12 +125,12 @@ Type these starters in Claude Code's Code tab, opened in this folder. The files 
 **Email (Module 04)**: `Run Module 04 for JOB-1014.` [your tracker and Candidate Profile]. It asks what happened with the recruiter and writes a different email for each case. The resume is attached only after you have actually reached the recruiter.
 1. Called and they picked up: call follow-up email, resume attached.
 2. Called and no answer: "tried reaching you" email, no resume.
-3. No phone number: short introduction email, no resume.
+3. No call logged (also when a phone number is listed): short introduction email, no resume. Module 04 picks this one itself unless a call is logged or you say you called.
 4. They replied or asked for your resume: reply email, resume attached.
 
-- Before drafting a new email it searches your Gmail sent mail for that recruiter's address. A similar earlier role is just mentioned; a different technology gets a warning and a question. Unsent drafts never count as sent.
-- When a run covers several jobs and some get no draft: a job that does not fit your profile is listed with the reason and marked SKIPPED only after you confirm. Fixable ones (no email, no resume, same recruiter already emailed) are never skipped; they get a dated Notes line with the reason.
-- If a phone number is listed, call first, then run Module 04 and tell it what happened. Each run gives 3 differently worded versions; pick one and a Gmail draft is created. Attach the resume if the connector could not (cases 1 and 4), review, and send it yourself.
+- Before drafting a new email it searches your Gmail sent mail for that recruiter's address. Every email still reads as a first email; a 2nd or 3rd one to the same recruiter is shorter (60 to 90 words: the role, why it interests you, one skill line). It asks first when the recruiter has written to you, when your earlier email followed a call, or when your resume went to them about a different technology. At most 3 intro emails per recruiter in 60 days while they have not replied. Shared inboxes (careers@, jobs@) are emailed too, with the same limit; noreply@ never.
+- When a run covers several jobs and some get no draft: a job that does not fit your profile is listed with the reason and marked SKIPPED only after you confirm. Fixable ones (no email, no resume, the 3-email limit) are never skipped; they get a dated Notes line with the reason. Several jobs of one recruiter in one run: only the best one is emailed (tier, then rate, then fewer years asked; the next one if the best cannot be drafted), and the others never are.
+- If a phone number is listed you can still call; the email does not wait for it. If the recruiter picks up, log the call and run Module 04 again for case 1 (resume attached). Each run gives 3 differently worded versions; pick one and a Gmail draft is created. Attach the resume if the connector could not (cases 1 and 4), review, and send it yourself.
 - Every first email has a short friendly intro line, states your years of experience matched to the job description, names 2 or 3 of the job's required tools, and gives one plain reason the role interests you, in 90 to 120 words. `Tools/email_check.py` checks each email before the draft is created.
 - Emails end with your first name and email only. Say "include my phone" (or LinkedIn) to add them.
 
