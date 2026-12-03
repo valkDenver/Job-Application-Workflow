@@ -1,13 +1,13 @@
 MODULE 04 — RECRUITER EMAIL DRAFT
 
 HOW TO RUN THIS MODULE (read first)
-Ask me for anything that is missing: the Job ID, the Master Job Tracker file, my Candidate Profile file, and what happened with the recruiter (see Section 3). My Gmail connector must be connected. Create a draft only; never send. Before you start, check the job's Pipeline Status in the tracker. If it is SKIPPED or CLOSED, tell me the job was dropped or found closed, show the reason from Notes, and ask whether to continue. If I ask for a follow-up on an email I already drafted or sent (for example "follow up on JOB-0003", "follow up on the emails from 2026-10-22", or "what needs a follow-up"), use FOLLOW-UP MODE (Section 10A) instead of Situations 1 to 4. The safety rules in Section 10B apply in every mode. The must-haves block below and the fact sheet and check in Section 6B apply to every initial email (Situations 1 to 3). If you cannot use files, Python or Gmail, follow Section 12.
+Ask me for anything that is missing: the Job ID, the Master Job Tracker file, and my Candidate Profile file. Pick the situation from the tracker as Section 3 says, and ask me about it only when the tracker cannot tell. My Gmail connector must be connected. Create a draft only; never send. Before you start, check the job's Pipeline Status in the tracker. If it is SKIPPED or CLOSED, tell me the job was dropped or found closed, show the reason from Notes, and ask whether to continue. If I ask for a follow-up on an email I already drafted or sent (for example "follow up on JOB-0003", "follow up on the emails from 2026-10-22", or "what needs a follow-up"), use FOLLOW-UP MODE (Section 10A) instead of Situations 1 to 4. The safety rules in Section 10B apply in every mode. The must-haves block below and the fact sheet and check in Section 6B apply to every initial email (Situations 1 to 3). If you cannot use files, Python or Gmail, follow Section 12.
 
 MUST-HAVES AT A GLANCE (initial emails; every AI model follows these)
 1. The email contains the YEARS claim from Section 6A, in the exact words of the fact sheet (for example "8+ years of PeopleSoft HCM"), unless the JD gives no years and no total fits.
 2. The email names 2 or 3 REQUIRED tools from the JD, word for word, never more than 3, as a short phrase.
 3. It has a short friendly intro line, one plain sentence on why the role interests me, and no copy of the JD's duties list.
-4. It fits the word range of the situation (Situations 2 and 3: 90 to 120 words), in 2 to 4 short paragraphs, in a plain voice with contractions, like a quick note typed on a phone. No corporate or flowery wording, and none of the banned phrases in Section 8 or Section 6B.
+4. It fits the word range of the situation (Situations 2 and 3: 90 to 120 words; a 2nd or 3rd email to the same recruiter, Section 5C: 60 to 90 words), in 2 to 4 short paragraphs, in a plain voice with contractions, like a quick note typed on a phone. No corporate or flowery wording, and none of the banned phrases in Section 8 or Section 6B.
 5. The wording differs from the other emails in the same run (intro, sign-off, ask, shape).
 6. Draft only. Never send.
 An email without the years claim or the tools is not finished: fix it before creating the draft. If your AI tool lets you set the temperature, use a medium setting, not high; if it does not, ignore this line.
@@ -26,16 +26,17 @@ This module must NOT:
 2. INPUT
 JOB ID
 [JOB-#### — the job I am contacting the recruiter about]
-SITUATION (tell me which one; if I do not say, ask — see Section 3)
+SITUATION (I may name it; if I do not, pick it from the tracker as Section 3 says)
 
 3. THE FOUR SITUATIONS
 Resume rule: the resume is attached ONLY in Situation 1 and Situation 4. In Situations 2 and 3 the email has nothing to do with a resume: do not attach it, do not mention it at all (not "attached", not "I can send my resume", not "happy to share my resume"), and do not open or use the resume file as a source. The only sources for these two emails are the job description (and tracker details for the job) and my Candidate Profile (my experience). The resume goes out later, after the recruiter responds.
 
-Ask me which situation applies. Do not assume a call happened or that the recruiter picked up.
+Pick the situation from the tracker; ask me only when it cannot tell. Never assume a call happened or that the recruiter picked up.
+- A call is logged for this job (a Vendor Call Date, or a "Vendor call" line in Notes): Situation 1.
+- I tell you I called and nobody picked up: Situation 2.
+- Otherwise: Situation 3, even when a phone number is listed. Do not ask whether I called and do not wait for a call. In the result, add one line that the job has a phone number, so I can still call; if the recruiter picks up later, I can run Module 04 again for Situation 1.
 - If the job posting (in the JD or Notes) says no calls, email only, or similar (for example "No calls, please"), do not ask me whether I called, do not suggest calling first, and never ask for a call or mention calling in the email. Use Situation 3 even when a phone number is listed, and close by asking what the next step is by email.
 - If the posting itself asks candidates to send a resume to that address (for example "send your updated resume to ..."), do not decide for me: tell me, and ask whether I want Situation 3 (no resume, as usual) or Situation 4 (resume attached, because the posting asks for it).
-- If the tracker shows a Recruiter Phone (or a phone number in Notes) and I have not told you the outcome, ask: "Did you call, and did they pick up?" Remind me that with a phone number, the usual order is to call first and email after.
-- If there is no phone number anywhere, use Situation 3 (after confirming with me).
 
 SITUATION 1 — I CALLED AND THE RECRUITER PICKED UP (call follow-up, resume attached)
 - Needs a recorded Vendor Call Date, or I tell you the call just happened.
@@ -47,12 +48,12 @@ SITUATION 1 — I CALLED AND THE RECRUITER PICKED UP (call follow-up, resume att
 SITUATION 2 — I CALLED AND NOBODY PICKED UP (tried calling, no resume)
 - Subject: Tried reaching you — [Job Title]
 - No attachment. No mention of a resume in any form.
-- Body, 90 to 120 words. 90 is a hard minimum: count the words from the greeting to the line before the sign-off, and if a version is under 90, add one human sentence about why the role interests me (Section 6A) from the job description, the tool-stack clause or one honest fit sentence from Section 6A (never filler). Parts: greeting; say I tried calling about the [Job Title] role (say "earlier today" or "yesterday" only if I tell you when; otherwise say "I just tried calling you"); do not claim I left a voicemail unless I tell you I did; one short sentence on why I am interested or a fit; say I would be glad to talk whenever works for them; ask what time is best to reach them; closing block (my first name and email; add my phone number only if I ask for it).
+- Body, 90 to 120 words (60 to 90 for a 2nd or 3rd email to the same recruiter, Section 5C). 90 is a hard minimum for a first email: count the words from the greeting to the line before the sign-off, and if a version is under 90, add one human sentence about why the role interests me (Section 6A) from the job description, the tool-stack clause or one honest fit sentence from Section 6A (never filler). Parts: greeting; say I tried calling about the [Job Title] role (say "earlier today" or "yesterday" only if I tell you when; otherwise say "I just tried calling you"); do not claim I left a voicemail unless I tell you I did; one short sentence on why I am interested or a fit; say I would be glad to talk whenever works for them; ask what time is best to reach them; closing block (my first name and email; add my phone number only if I ask for it).
 
-SITUATION 3 — NO PHONE NUMBER, FIRST EMAIL (introduction, no resume)
+SITUATION 3 — NO CALL LOGGED, FIRST EMAIL (introduction, no resume; also when a phone number is listed)
 - Subject: Interested in [Job Title]
 - No attachment. No mention of a resume in any form.
-- Body, 90 to 120 words. 90 is a hard minimum: count the words from the greeting to the line before the sign-off, and if a version is under 90, add one human sentence about why the role interests me (Section 6A) from the job description or one honest fit sentence (never filler). Parts: greeting; say I came across the [Job Title] role (mention where only if the tracker's Source Portal shows it, for example Dice or LinkedIn; when the Source Portal is "LinkedIn Post", the recruiter wrote a post about the role, so say "saw your LinkedIn post about the [Job Title] role" and never write "LinkedIn Post" as a site name); a specific fit line built as in Section 6A, with the experience-years line when 6A allows it; ask whether they would be open to a quick call, or whether there is a better way to connect (if the posting says no calls, ask what the next step is by email instead and do not mention a call); closing block.
+- Body, 90 to 120 words (60 to 90 for a 2nd or 3rd email to the same recruiter, Section 5C). 90 is a hard minimum for a first email: count the words from the greeting to the line before the sign-off, and if a version is under 90, add one human sentence about why the role interests me (Section 6A) from the job description or one honest fit sentence (never filler). Parts: greeting; say I came across the [Job Title] role (mention where only if the tracker's Source Portal shows it, for example Dice or LinkedIn; when the Source Portal is "LinkedIn Post", the recruiter wrote a post about the role, so say "saw your LinkedIn post about the [Job Title] role" and never write "LinkedIn Post" as a site name); a specific fit line built as in Section 6A, with the experience-years line when 6A allows it; ask whether they would be open to a quick call, or whether there is a better way to connect (if the posting says no calls, ask what the next step is by email instead and do not mention a call); closing block.
 
 SITUATION 4 — THE RECRUITER REPLIED OR ASKED FOR MY RESUME (reply with resume attached)
 - Needs the Resume Filename. If I paste their reply, answer what they actually asked (for example a rate, availability, location, or a call time) using only facts in my Candidate Profile or the recorded call claims; if they asked something I have no recorded answer for, tell me instead of answering.
@@ -86,28 +87,43 @@ Stop and tell me what is missing if any of these is true. Do not guess.
 3. Situation 1: the vendor call has not been recorded (no Vendor Call Date) and I have not said it just happened.
 4. Pipeline Status already shows EMAIL DRAFTED, or the Email Drafted Date is filled (the status may have moved on to APPLIED since). Look at Notes for which situation was used. If it is the same situation, ask me before creating another. If it is a later situation (for example the no-answer email was drafted earlier and now the recruiter picked up), go ahead and say so. Follow-up mode (Section 10A) skips this check.
 5. Pipeline Status shows SKIPPED or CLOSED. Tell me why (from Notes) and ask before continuing.
+6. Notes hold "no email drafted: same recruiter as JOB-####" (Section 5B): another job of this recruiter was emailed instead. Draft nothing and list it; draft only if I named this job and confirm.
 Never guess or construct an email address.
 
-5A. EARLIER EMAILS TO THIS RECRUITER (A SOFT WARNING, NEVER A BLOCKER)
+5A. EARLIER EMAILS TO THIS RECRUITER AND THE 3-EMAIL LIMIT
 Run this for Situations 1, 2 and 3 only (a new email to the recruiter). Skip it in Situation 4, where the recruiter has already written to me, and in follow-up mode (Section 10A).
-Use the Gmail connector, read-only, with the Recruiter Email from the tracker. Skip it for a generic inbox (for example us@, info@, hr@, careers@, jobs@, recruiting@). There is no date limit: older emails count too.
+Use the Gmail connector, read-only, with the Recruiter Email from the tracker. Skip it for a generic inbox (for example us@, info@, hr@, careers@, jobs@, recruiting@): many people read those, so neither the warnings nor the limit apply. For the warnings there is no date limit: older emails count too. The limit (step 7) counts only the last 60 days.
+Every email I start with a recruiter reads as a first email: never mention or hint at an earlier email inside the draft unless I ask.
 1. Search my sent mail for that address with the query: in:sent to:<Recruiter Email> (up to 10 threads, subject and snippet only; open a thread only if the subject and snippet are not enough to tell what it was about). Then list my drafts to that address (to:<Recruiter Email>). A draft that was never sent is not an email I sent.
-2. If the search is not available or fails, say so in one line and carry on as normal.
-3. Nothing found: carry on silently.
-4. Compare technology: this job's title and JD against the subject and snippet of each earlier email. An earlier email about a similar role (the same technology or role family): carry on and write the draft as normal, and add one line to the result you show me, for example "You already emailed this recruiter on 2026-10-07 (Senior Profile for JMeter Performance Test Engineer); drafting this one anyway because the role is similar." Do not mention the earlier email inside the draft unless I ask.
-5. An earlier SENT email about a different technology: do not create the draft yet. Warn me in a short note and ask: who it was sent to, the date, the earlier subject, and that this job is a different technology, so they may see two different pitches. Example: "Heads-up: you emailed this recruiter on 2026-10-07 about a JMeter Performance Test Engineer role. This job is Identity Management. Draft this one anyway?" If I say yes, create the draft; if I say no, stop. If the recruiter replied in that thread, say so.
-6. Only unsent drafts to this address (nothing sent) about a different technology: mention it in one line and carry on; do not stop.
-7. Ask at most once per run. Never send, delete, label or change any email because of this check, never change the tracker because of it, and never mention anyone's ethnicity or nationality.
+2. If the search is not available or fails, say so in one line and carry on as normal (a normal first email, no limit check).
+3. Nothing sent and no drafts: carry on silently with a normal first email.
+4. An earlier SENT email exists. Run two more searches (same limits): from:<Recruiter Email> (has the recruiter ever written to me?) and in:sent to:<Recruiter Email> has:attachment (did my resume go to them? The resume is the only attachment this workflow sends). Then, in Situations 2 and 3:
+   a. The recruiter has written to me (not an auto-reply, out of office or bounce), or my earlier email followed a call (its subject starts "Follow-up on our call"): they know me, so do not draft a first-contact email. Tell me what you found (date and subject) and ask how to go on.
+   b. My resume went to them and this job is a different technology than that email (compare this job's title and JD with its subject and snippet): do not create the draft yet. Warn me in a short note and ask: who it was sent to, the date, the earlier subject, and that this job is a different technology, so they may see two different pitches. Example: "Heads-up: you emailed this recruiter on 2026-10-07 about a JMeter Performance Test Engineer role, with your resume. This job is Identity Management. Draft this one anyway?" If I say yes, create the draft; if I say no, stop.
+   c. Otherwise (no resume went to them, or it went about a similar role): carry on, subject to the limit in step 7. Draft a fresh email in a new thread using Section 5C, and read my last sent email to this address once (one message) so the new one does not repeat its wording. Add one line to the result, for example "You emailed this recruiter on 2026-10-07 (JMeter Performance Test Engineer, no resume); drafted this one as a fresh email."
+   In Situation 1 (a call just happened), only case b applies; otherwise carry on as normal and add the one line to the result.
+5. Only unsent drafts to this address (nothing sent): mention them in one line and carry on. They count toward the limit, and the new email follows Section 5C.
+6. Ask at most once per run. Never send, delete, label or change any email because of this check, and never mention anyone's ethnicity or nationality. The only tracker change it makes is the limit's Notes line (step 7).
+7. Limit (Situations 2 and 3): count the separate email threads I started with this address in the last 60 days: sent threads whose first message is mine (in:sent to:<Recruiter Email> after:<today minus 60 days>), plus unsent drafts to this address that start a new thread. Follow-ups inside a thread do not count, and neither does anything from before the recruiter's last reply to me. If the count is already 3, draft nothing: add the Notes line with python Tools/tracker_tool.py set "<tracker file>" JOB-#### --note "<date>: no email drafted: 3 intros to this recruiter in 60 days, no reply", list the job in the result, and suggest calling them instead when a phone number is listed. If the count is 1 or 2, the new email follows Section 5C. Situations 1 and 4 are not limited.
 
 5B. JOBS WITH NO DRAFT (SKIP ONLY WITH MY OK)
 When a run covers several jobs and some get no draft, sort each one into one of two groups and list them with the reason. Never set SKIPPED on your own.
 - MY DECISION: the job does not fit (the industry or technology is not relatable to my profile, or the JD is clearly outside my work). Say why in one line and ask me. Only after I confirm, run: python Tools/tracker_tool.py skip "<tracker file>" JOB-#### --reason "<reason>" (a job already APPLIED or in FOLLOW-UP also needs --force, so ask me first). If I do not confirm, leave it as it is.
-- FIXABLE OR OTHER: no Recruiter Email, no Resume Filename, an email already drafted for this recruiter, a generic inbox, a Gmail problem, a job still waiting on a call. Do NOT skip these. Leave Pipeline Status alone and add a dated Notes line with the reason: python Tools/tracker_tool.py set "<tracker file>" JOB-#### --note "<date>: no email drafted: <reason>". If the job is SKIPPED or CLOSED the tool refuses; that is already a dropped job, so just report it.
-An email already drafted for the same recruiter is not a reason to skip: draft one combined email naming both roles (as in Section 10A, "Several jobs, one recruiter") or ask me. Finish the run with one line per undrafted job: the Job ID, the group, the reason, and what I can do next.
+- FIXABLE OR OTHER: no Recruiter Email, no Resume Filename, a Gmail problem, the 3-email limit (Section 5A step 7), another job of the same recruiter picked in this run (below), a question you asked me under Section 5A. Do NOT skip these. Leave Pipeline Status alone and add a dated Notes line with the reason: python Tools/tracker_tool.py set "<tracker file>" JOB-#### --note "<date>: no email drafted: <reason>". If the job is SKIPPED or CLOSED the tool refuses; that is already a dropped job, so just report it.
+Several jobs of one recruiter in the same run (the same Recruiter Email): draft ONE email, for the job that ranks first by: (1) the best tier in Priority (Tier 1 first); (2) the higher hourly rate (the stated maximum of the range; "Not displayed" ranks last); (3) the fewer years of experience the JD asks for (no years stated counts as fewest); (4) still tied: the newer Job ID. Never email the others: add the Notes line "<date>: no email drafted: same recruiter as JOB-####, picked by tier/rate/experience" (JOB-#### is the job that got the email) and leave their status alone. An earlier email to the same recruiter in an earlier run is not a reason to skip: Section 5A decides.
+Finish the run with one line per undrafted job: the Job ID, the group, the reason, and what I can do next.
+
+5C. 2ND AND 3RD FRESH EMAIL TO THE SAME RECRUITER (Situations 2 and 3)
+Used when Section 5A finds 1 or 2 earlier emails I started with this address (step 4c, step 5 or step 7). The email still reads as a first email: never mention or hint at the earlier ones. It is shorter and centred on the role. Everything in Sections 6 to 8 applies, except:
+- 60 to 90 words, 2 short paragraphs. Script check: --min 60 --max 90.
+- Parts: greeting and friendly intro line; the role, and one specific thing about it that interests me (from the JD); ONE skill clause; the ask of the situation (a quick call, or the next step by email when the posting says no calls); closing block.
+- The skill clause holds the years claim (Section 6A) and 2 required tools from this JD, word for word, for example "I've got 8+ years on PeopleSoft HCM, mostly PeopleTools and Application Engine". No other fit line, no JD duty, no employers or projects.
+- The opener, interest sentence, ask and sign-off must differ from my last email to this address (Section 5A step 4c reads it).
+- Situation 2 keeps its call line ("I just tried calling you" and so on) inside the same word range.
 
 6. EMAIL REQUIREMENTS (all situations)
 Create a Gmail draft with:
-- To: the recruiter's email from the tracker
+- To: the recruiter's email from the tracker. A shared inbox (us@, info@, hr@, careers@, jobs@, recruiting@) is a valid address: draft as normal, greet with "Hi,", and note in the result that it goes to a shared inbox. Never draft to a noreply@ address.
 - Format: plain text, no images or fancy formatting
 - Greeting using the recruiter's first name ("Hi [First Name],"). Use "Hi," instead when the Recruiter Name cell has no usable name: it says "Not in scraped data", "Not in posting text", "Not publicly verified", "Not stated", or similar text; or the tracker or Notes show that the email address was supplied by me, or the name does not match the email address (for example the name is Puja but the address starts with harsh@); or the name is a company, team or job-board name and not a person (for example "IT Vision Group LLC (post author, LinkedIn)", "Talent Acquisition Team", or a name ending in LLC, Inc, Corp, Group, Solutions, Technologies, Staffing, Consulting or Team); or the name is not confirmed to belong to that address. Ignore any bracketed text after a name (for example "Rashi G. (LinkedIn profile only)" gives "Rashi", unless the rule above applies).
 - Closing with my first name on its own line (use my full name only if the recruiter's own messages are formal), then my email address. Do not include my phone number or my LinkedIn link in any email unless I ask for them in this run (for example "include my phone").
@@ -155,7 +171,7 @@ Step 3. Write the email from the fact sheet. The years claim and the tools MUST 
 Step 4. Self-check, then script check. Count real values, do not just say "yes":
 - years claim present: write the sentence that contains it
 - tools named: list them (2 or 3, none beyond the 3)
-- words: the count (Situations 2 and 3: 90 to 120)
+- words: the count (Situations 2 and 3: 90 to 120; Section 5C: 60 to 90)
 - paragraphs: 2 to 4
 - intro line is a wish, not "I hope this finds you well"
 - banned phrases: none (the Section 8 list, plus "trust everything is going well", "thank you for reading", "thanks for the introduction", "learn more")
@@ -297,7 +313,7 @@ A small, quiet version of Section 10C, so my send dates stay current without me 
 
 11. FINAL OPERATING PRINCIPLE
 The purpose of this module is:
-READ JOB ID → ASK THE SITUATION → CHECK → DRAFT EMAIL IN GMAIL (RESUME ONLY AFTER CONTACT) → UPDATE TRACKER → AUTOMATIC SEND CHECK → STOP
+READ JOB ID → PICK THE SITUATION → CHECK → DRAFT EMAIL IN GMAIL (RESUME ONLY AFTER CONTACT) → UPDATE TRACKER → AUTOMATIC SEND CHECK → STOP
 In follow-up mode: FIND THE JOBS → READ THE THREAD → DECIDE WHO WROTE LAST → DRAFT ONE REPLY IN THE THREAD (OR EXPLAIN WHY NOT) → UPDATE NOTES AND THE SEND DATE → AUTOMATIC SEND CHECK → STOP
 Checking sent emails: LIST THE UNSENT JOBS → ONE SEARCH PER RECRUITER → MATCH EACH JOB BY ITS THREAD (OR TITLE AND DATE) → RECORD THE SEND DATES → LIST THE SENT JOBS TO CHECK → READ EACH THREAD → RECORD REPLY DATES AND FOLLOW-UP SENDS → STOP
 I review and send the email myself.
