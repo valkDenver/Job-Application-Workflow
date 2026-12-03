@@ -38,7 +38,7 @@ Read commands (never change the file):
                                  Module 04's "Check my sent emails" uses it after unsent
   report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days 7] [--json]
                                  what was done in a period (default: the last 7 days up to today): jobs received (Date Found),
-                                 vendor calls (Vendor Call Date), resumes new and reused and follow-ups drafted (dated Notes lines),
+                                 vendor calls (each "Vendor call" note; Vendor Call Date on older rows), resumes new and reused and follow-ups drafted (dated Notes lines),
                                  emails sent (Email Sent Date), submitted (Submitted Date),
                                  emails drafted with and without a resume (Email Drafted Date; drafts, not sends), applied (Applied
                                  Date), skipped by me (dated Notes lines), and days from Date Found to first contact for the jobs first
@@ -59,7 +59,7 @@ Read commands (never change the file):
 Write commands (refuse to run while the workbook is open in Excel):
   set <JOB-####> [--set "Field=Value" ...] [--note "text"] [--confirmed-closed] [--email-drafted attached|none] [--email-sent YYYY-MM-DD]
       [--replied YYYY-MM-DD] [--followup-sent N=YYYY-MM-DD] [--submitted YYYY-MM-DD]
-                                 only these fields can be set: Pipeline Status, Vendor Call Date, Resume Filename, Resume Path,
+                                 only these fields can be set: Pipeline Status, Resume Filename, Resume Path,
                                  Follow-Up Date. Resume Path holds the resume's folder, not the file name: give the folder (it must hold
                                  a file named like the Resume Filename), or the full file path (checked, then its folder is stored), or a
                                  link. When only Resume Filename is given, the file is looked up in that job's folder under
@@ -84,13 +84,18 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  Never APPLIED or FOLLOW-UP: only the candidate marks those, in the tracker viewer (edit), after
                                  applying; dice-auto-apply records its own. Every status change writes a dated Notes line
                                  "Pipeline Status set to <status> by Claude (tracker_tool set) (was <old status>)".
+  call <JOB-####> --by recruiter|me --note "what was discussed" [--date YYYY-MM-DD]
+                                 log a vendor call (the tracker viewer's "Log a vendor call" button and Module 02 use it): adds the
+                                 Notes line "YYYY-MM-DD: Vendor call (recruiter called|I called): <discussion>" and fills Vendor Call
+                                 Date with the first call's day. The discussion note is required. Pipeline Status is never changed:
+                                 a call is an event, not a stage, and can happen at any stage and more than once.
   prune-excluded [--days 14]     delete Excluded Jobs rows older than N days, always keeping every row of the most recent run
   edit <JOB-####> [--set "Field=Value" ...] [--note "text"] [--reason "text"] [--if-unchanged-since EPOCH]
                                  what the user does by hand (used by the tracker viewer's edit panel). Fields: Pipeline Status (any
-                                 value; SKIPPED needs --reason), Vendor Call Date, Resume Filename, Resume Path, Applied Date,
+                                 value; SKIPPED needs --reason), Resume Filename, Resume Path, Applied Date,
                                  Follow-Up Date, Email Drafted Date, Email Sent Date, Submitted Date, Recruiter Name, Recruiter Email, Recruiter Phone. An empty value clears a field.
-                                 Setting VENDOR CALLED or EMAIL DRAFTED fills Vendor Call Date or Email Drafted Date with today
-                                 when it is empty (never overwrites). Clearing a call date, email date, resume filename or path
+                                 Setting EMAIL DRAFTED fills Email Drafted Date with today when it is empty (never overwrites).
+                                 Calls are not edited here: use call. Clearing an email date, resume filename or path
                                  writes a dated Notes line. Editing the Email Drafted Date keeps its "(resume attached)" tag.
                                  Writes the dated Notes lines the modules rely on (status change, skipped/reopened, "recruiter email
                                  supplied by me"). Setting APPLIED, or FOLLOW-UP on a job not yet APPLIED, fills Applied Date with
@@ -107,7 +112,10 @@ Write commands (refuse to run while the workbook is open in Excel):
   extend-ranges [--rows 100000]  raise the end row of the filters, dropdown lists and Dashboard formulas (older templates stop at
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
-                                 "Excluded Jobs (last 14 days)" row becomes Skipped). Safe to repeat; changes nothing if already up to date.
+                                 "Excluded Jobs (last 14 days)" row becomes Skipped; the retired CALL READY and VENDOR CALLED
+                                 statuses leave the dropdown and the Read Me, jobs still in them go back to REVIEW with a note, and
+                                 the Dashboard's Call Ready / Vendor Called rows become "Jobs with a vendor call" and "Calls started
+                                 by the recruiter"). Safe to repeat; changes nothing if already up to date.
 
 Setup command (no tracker argument; candidate-only, not in the publisher's copy of this file):
   init --name "<your name>" [--folder <folder>]
@@ -138,9 +146,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import contact_clean as cc
 
 MASTER, JDS, EXCL = "Master Tracker", "JD Store", "Excluded Jobs"
-RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "CALL READY": 2, "VENDOR CALLED": 3, "RESUME NEEDED": 4,
+RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "FOLLOW-UP": 8, "CLOSED": 9}  # SKIPPED is handled separately
-SETTABLE = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", "Follow-Up Date"]
+SETTABLE = ["Pipeline Status", "Resume Filename", "Resume Path", "Follow-Up Date"]
+# A vendor call is an event, not a Pipeline Status (owner, 2026-12-02): it can happen at any stage and more than once. `call` records it as
+# a Notes line "YYYY-MM-DD: Vendor call (recruiter called|I called): <discussion>" and fills Vendor Call Date with the first call's day.
+RETIRED_STATUSES = ("CALL READY", "VENDOR CALLED")  # extend-ranges moves rows still in them back to REVIEW
+CALL_NOTE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})[:,]?\s*Vendor call \((recruiter called|I called)\)", re.I)
+CALL_BY = {"recruiter": "recruiter called", "me": "I called"}
 CANDIDATE_ONLY_STATUSES = ("APPLIED", "FOLLOW-UP")  # set never writes these: the candidate in the viewer, or dice-auto-apply (its own writer)
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
@@ -148,7 +161,7 @@ REPLY_COL = "Reply Date"  # the day the recruiter's side first replied by email 
 FOLLOWUP_SENT = re.compile(r"Follow-up sent: #(\d+)\b")  # the Notes line set --followup-sent writes: "YYYY-MM-DD: Follow-up sent: #2"
 SUBMIT_COL = "Submitted Date"  # the day a recruiter confirmed submitting me to the client for this job
 RESUME_DATE_COL = "Resume Created Date"  # the day the job's resume was created: filled the first time its Resume Path is set (set or edit)
-MILESTONE_FIELDS = ("Vendor Call Date", "Email Drafted Date", "Resume Filename", "Resume Path")
+MILESTONE_FIELDS = ("Email Drafted Date", "Resume Filename", "Resume Path")
 
 
 class Refused(Exception):
@@ -585,7 +598,8 @@ def activity(tracker, since, until):
         found = _day(cell(r, "Date Found"))
         n["jobs_received"] += inside(found)
         call, applied = _day(cell(r, "Vendor Call Date")), _day(cell(r, "Applied Date"))
-        n["vendor_calls"] += inside(call)
+        logged = [_day(m.group(1)) for m in (CALL_NOTE.match(line) for line in text(cell(r, "Notes")).splitlines()) if m]
+        n["vendor_calls"] += sum(inside(d) for d in logged) if logged else inside(call)
         n["applied"] += inside(applied)
         em_raw = text(cell(r, EMAIL_COL))
         em = _day(em_raw)
@@ -627,7 +641,7 @@ def activity(tracker, since, until):
     return n
 
 
-MY_NOTE = re.compile(r"^(resume generated|resume reused|follow-up #|follow-up sent|situation|no email drafted|.*\bby me\b)", re.I)  # notes the candidate's
+MY_NOTE = re.compile(r"^(resume generated|resume reused|follow-up #|follow-up sent|vendor call|situation|no email drafted|.*\bby me\b)", re.I)  # notes the candidate's
 # own work writes (the feed's imported Notes lines never count as activity)
 ACTIVITY_COLS = ("Vendor Call Date", EMAIL_COL, SENT_COL, SUBMIT_COL, "Applied Date")
 
@@ -795,6 +809,42 @@ def cmd_reply_check(a):
     for j in jobs:
         if j[0] in shown:
             out("\t".join(j))
+
+
+def cmd_call(a):
+    """Log one vendor call: a dated Notes line with who called and what was discussed; Vendor Call Date keeps the first call's day."""
+    guard_writable(a.tracker)
+    by = CALL_BY.get((a.by or "").strip().lower())
+    if not by:
+        raise Refused('Say who called: --by recruiter or --by me.')
+    note = " ".join((a.note or "").split())
+    if len(note) < 10:
+        raise Refused('Add what was discussed (a sentence or two) with --note "...". A call is logged only with its discussion.')
+    try:
+        day = dt.date.fromisoformat(a.date.strip()) if a.date else dt.date.today()
+    except ValueError:
+        raise Refused(f'--date needs a date like 2026-11-20, got "{a.date}".')
+    if day > dt.date.today():
+        raise Refused("A call cannot be logged for a day that has not come yet.")
+    wb = openpyxl.load_workbook(a.tracker)  # formula mode on purpose: keeps every formula
+    ws = sheet(wb, MASTER)
+    ensure_column(ws, "Vendor Call Date", 18)
+    hm = header_map([c.value for c in ws[1]])
+    want = a.job.upper()
+    row = find_job_row(ws, hm, want)
+    line = f"{day.isoformat()}: Vendor call ({by}): {note}"
+    nc = need(hm, "Notes", MASTER) + 1
+    if line in text(ws.cell(row, nc).value):
+        out(f"{want}: this call is already logged. File not saved.")
+        return
+    cc_ = ws.cell(row, need(hm, "Vendor Call Date", MASTER) + 1)
+    first = _day(cc_.value)
+    if first is None or day < first:
+        cc_.value = day.isoformat()
+    append_note(ws, row, hm, line)
+    save_atomic(wb, a.tracker)
+    st = text(ws.cell(row, need(hm, "Pipeline Status", MASTER) + 1).value) or "blank"
+    out(f"{want}: call logged ({by}, {day.isoformat()}); Vendor Call Date {text(cc_.value)}; Pipeline Status left at {st}.")
 
 
 def cmd_report(a):
@@ -1353,9 +1403,9 @@ def cmd_reopen(a):
     out(f"{want} reopened: Pipeline Status {new}, Skip Reason cleared.")
 
 
-USER_FIELDS = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", RESUME_DATE_COL, "Applied Date", "Follow-Up Date",
+USER_FIELDS = ["Pipeline Status", "Resume Filename", "Resume Path", RESUME_DATE_COL, "Applied Date", "Follow-Up Date",
                "Email Drafted Date", SENT_COL, SUBMIT_COL, "Recruiter Name", "Recruiter Email", "Recruiter Phone"]
-DATE_FIELDS = {"Vendor Call Date", "Applied Date", "Follow-Up Date", SENT_COL, SUBMIT_COL, RESUME_DATE_COL}
+DATE_FIELDS = {"Applied Date", "Follow-Up Date", SENT_COL, SUBMIT_COL, RESUME_DATE_COL}
 
 
 def cmd_edit(a):
@@ -1453,8 +1503,6 @@ def cmd_edit(a):
         applying = new == "APPLIED" or (new == "FOLLOW-UP" and cur not in ("APPLIED", "FOLLOW-UP"))
         if applying and "Applied Date" not in changes and not text(cell("Applied Date").value):
             changes["Applied Date"] = today
-        if new != cur and new == "VENDOR CALLED" and "Vendor Call Date" not in changes and not text(cell("Vendor Call Date").value):
-            changes["Vendor Call Date"] = today
         if new != cur and new == "EMAIL DRAFTED" and EMAIL_COL not in changes and not text(cell(EMAIL_COL).value):
             changes[EMAIL_COL] = today
     if changes.get("Recruiter Email"):
@@ -1523,8 +1571,60 @@ def skipped_formula(wb, end=100000):
     return f"=COUNTIFS('{MASTER}'!${idc}$2:${idc}${end},\"JOB-*\",'{MASTER}'!${st}$2:${st}${end},\"SKIPPED\")"
 
 
+CALLS_LABEL, RECRUITER_CALLS_LABEL = "Jobs with a vendor call", "Calls started by the recruiter"
+
+
+def calls_formula(wb, end=100000, recruiter=False):
+    """Dashboard: jobs with a Vendor Call Date, or jobs whose Notes log a call the recruiter started."""
+    from openpyxl.utils import get_column_letter as col
+    hm = header_map([c.value for c in wb[MASTER][1]]) if MASTER in wb.sheetnames else {}
+    idc, vc, nc = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Vendor Call Date", 17), ("Notes", 22)))
+    rng = lambda c: f"'{MASTER}'!${c}$2:${c}${end}"
+    if recruiter:
+        return f'=COUNTIFS({rng(idc)},"JOB-*",{rng(nc)},"*Vendor call (recruiter called)*")'
+    return f'=COUNTIFS({rng(idc)},"JOB-*",{rng(vc)},"<>")'
+
+
+def retire_call_statuses(wb):
+    """The retired CALL READY / VENDOR CALLED statuses: rows still in them go back to REVIEW (with a note), and they leave the status
+    dropdown and the Read Me. Returns what changed."""
+    done = []
+    if MASTER in wb.sheetnames:
+        ws = wb[MASTER]
+        hm = header_map([c.value for c in ws[1]])
+        st, idc = hm.get(norm("Pipeline Status")), hm.get(norm("Job ID"))
+        if st is not None and idc is not None:
+            today = dt.date.today().isoformat()
+            moved = 0
+            for r in range(2, ws.max_row + 1):
+                old = text(ws.cell(r, st + 1).value).upper()
+                if old in RETIRED_STATUSES and job_no(ws.cell(r, idc + 1).value) is not None:
+                    ws.cell(r, st + 1).value = "REVIEW"
+                    append_note(ws, r, hm, f"{today}: Pipeline Status {old} retired (vendor calls are logged as events now); "
+                                           f"Pipeline Status set to REVIEW")
+                    moved += 1
+            if moved:
+                done.append(f"{moved} job(s) in CALL READY or VENDOR CALLED moved back to REVIEW (calls are logged as events now)")
+    for ws in wb:
+        if ws.data_validations:
+            for dv in ws.data_validations.dataValidation:
+                f1 = dv.formula1 or ""
+                if any(x in f1 for x in RETIRED_STATUSES):
+                    items = [x for x in f1.strip('"').split(",") if x.strip().upper() not in RETIRED_STATUSES]
+                    dv.formula1 = '"' + ",".join(items) + '"'
+                    done.append(f"{ws.title}: status dropdown without CALL READY and VENDOR CALLED")
+    if "Read Me" in wb.sheetnames:
+        for row in wb["Read Me"].iter_rows():
+            for c in row:
+                v = c.value
+                if isinstance(v, str) and "CALL READY > VENDOR CALLED > " in v:
+                    c.value = v.replace("CALL READY > VENDOR CALLED > ", "") + " Vendor calls are logged with Log a vendor call, not as a status."
+                    done.append("Read Me: status list updated")
+    return done
+
+
 def old_dashboard_rows(wb):
-    """[(row, what)] of Dashboard rows that still have the old Applied formula or the old Excluded Jobs row."""
+    """[(row, what)] of Dashboard rows that still have the old Applied formula, the old Excluded Jobs row or the retired call-status rows."""
     if "Dashboard" not in wb.sheetnames:
         return []
     found = []
@@ -1534,6 +1634,8 @@ def old_dashboard_rows(wb):
             found.append((r, "applied"))
         elif label == OLD_EXCLUDED_LABEL:
             found.append((r, "excluded"))
+        elif label in ("Call Ready", "Vendor Called"):
+            found.append((r, "calls" if label == "Call Ready" else "recruiter_calls"))
     return found
 
 
@@ -1546,6 +1648,11 @@ def update_dashboard(wb, end=100000):
         if what == "applied":
             ws.cell(r, 2).value = applied_formula(wb, end)
             done.append("Dashboard: Applied now counts every job with an Applied Date (and APPLIED or FOLLOW-UP ones without one)")
+        elif what in ("calls", "recruiter_calls"):
+            ws.cell(r, 1).value = CALLS_LABEL if what == "calls" else RECRUITER_CALLS_LABEL
+            ws.cell(r, 2).value = calls_formula(wb, end, recruiter=what == "recruiter_calls")
+            done.append(f'Dashboard: "{"Call Ready" if what == "calls" else "Vendor Called"}" row replaced by '
+                        f'"{CALLS_LABEL if what == "calls" else RECRUITER_CALLS_LABEL}"')
         else:
             ws.cell(r, 1).value = "Skipped"
             ws.cell(r, 2).value = skipped_formula(wb, end)
@@ -1557,7 +1664,7 @@ def cmd_extend_ranges(a):
     guard_writable(a.tracker)
     n = a.rows
     wb = openpyxl.load_workbook(a.tracker)
-    done = update_dashboard(wb, n)
+    done = update_dashboard(wb, n) + retire_call_statuses(wb)
 
     def grow(ref):
         # "A1:AC1000" -> "A1:AC100000" (only when the end row is below n)
@@ -1600,7 +1707,7 @@ def cmd_extend_ranges(a):
         raise Refused("Read-back check failed for " + ", ".join(bad) + ". Check the file before continuing.")
     kinds = {}
     for d in done:
-        if d.startswith("Dashboard:"):
+        if d.startswith("Dashboard:") or "CALL READY" in d or d.startswith("Read Me:"):
             out(d + ".")
             continue
         k = "formulas" if "formula" in d else "dropdowns" if "dropdown" in d else "filters"
@@ -1883,6 +1990,10 @@ def main(argv):
     s.add_argument("--set", action="append")
     s.add_argument("--note")
     s.add_argument("--confirmed-closed", action="store_true")
+    s = add("call", cmd_call, True)
+    s.add_argument("--by")
+    s.add_argument("--note")
+    s.add_argument("--date")
     s = add("prune-excluded", cmd_prune_excluded)
     s.add_argument("--days", type=int, default=14)
     s = add("edit", cmd_edit, True)

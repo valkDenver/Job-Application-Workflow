@@ -19,7 +19,7 @@ from pathlib import Path
 from dice_apply_common import Refused, append_jsonl, norm, read_jsonl, text, today, write_jsonl
 
 MASTER = "Master Tracker"
-RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "CALL READY": 2, "VENDOR CALLED": 3, "RESUME NEEDED": 4,
+RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "FOLLOW-UP": 8, "CLOSED": 9}  # SKIPPED is handled separately
 USER_FINAL = {"APPLIED", "FOLLOW-UP", "CLOSED", "SKIPPED"}
 COLUMNS = ["Job ID", "Priority", "Source Portal", "Run Timestamp", "Job Title", "Company", "Staffing Company", "Job URL",

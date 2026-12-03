@@ -11,7 +11,7 @@ REQUEST WORDS -> OPTIONS (use exactly these; when I do not say something, use th
 - "today's runs", "this morning's run" -> --run-date today (the Run Timestamp column; only its date is compared). "yesterday's runs" -> --run-date yesterday. "the latest run" -> --run-latest
 - "found today" / "this week" -> --found today / --found last:7d
 - "Tier 1 and 2" -> --priority 1,2      "Workday jobs" -> --title-contains Workday (repeat for more words)
-- "JOB-1014 and JOB-1020" -> --jobs JOB-1014,JOB-1020      "only the ones I called" -> --status "VENDOR CALLED"
+- "JOB-1014 and JOB-1020" -> --jobs JOB-1014,JOB-1020      "only the shortlisted ones" -> --status "SHORTLIST"
 - "up to 25", "25 in this round" -> --limit 25. No number given: use max_per_round if it is set (config show), otherwise ask me how many.
 - "leave some idle time", "go slow", "take it easy" -> --pace relaxed. "quickly", "faster" -> --pace brisk. Otherwise no --pace (my default).
 - "a 10-minute break every 10 jobs" -> --break-every 10 --break-minutes 10      "until noon", "stop by 2" -> --until 12:00 / --until 14:00
