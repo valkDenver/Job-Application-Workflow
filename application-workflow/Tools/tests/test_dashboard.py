@@ -69,7 +69,10 @@ def test_extend_ranges_updates_an_old_dashboard_once():
         dash = dashboard(p)
         check("Applied replaced", rc == 0 and "$U$2:$U$100000" in dash.get("Applied", ""), (buf.getvalue(), dash.get("Applied")))
         check("Excluded row became Skipped", T.OLD_EXCLUDED_LABEL not in dash and "SKIPPED" in (dash.get("Skipped") or ""), dash)
-        check("other rows untouched", dash.get("Tier 1", "").startswith("=COUNTIFS") and "Follow-Up Required" in dash)
+        check("other rows untouched", dash.get("Tier 1", "").startswith("=COUNTIFS"))
+        w = dash.get(T.WAITING_LABEL) or ""
+        check("Follow-Up Required (the retired status) became Waiting for a reply", "Follow-Up Required" not in dash
+              and w.count('"<>"') == 1 and w.count(',"",') == 1 and '"<>SKIPPED"' in w and '"<>CLOSED"' in w, (dash, w))
         check("setup_check is happy afterwards", S.check_tracker(p) == "", S.check_tracker(p))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

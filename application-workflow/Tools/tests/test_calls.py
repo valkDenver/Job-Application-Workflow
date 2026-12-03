@@ -123,7 +123,7 @@ def test_extend_ranges_retires_the_call_statuses():
         check("setup says what the update will do to statuses", "CALL READY" in msg and "back to REVIEW" in msg and "extend-ranges" in msg
               and "Applied shrinks" not in msg, msg)
         rc, o = run(d, "extend-ranges", p)
-        check("extend-ranges reports it", rc == 0 and "moved back to REVIEW" in o and "Jobs with a vendor call" in o, o)
+        check("extend-ranges reports it", rc == 0 and "CALL READY moved to REVIEW" in o and "Jobs with a vendor call" in o, o)
         check("rows back to REVIEW with a note; others untouched", value(p, "JOB-1001", "Pipeline Status") == "REVIEW"
               and value(p, "JOB-1002", "Pipeline Status") == "REVIEW" and value(p, "JOB-1003", "Pipeline Status") == "APPLIED"
               and "Pipeline Status CALL READY retired" in (value(p, "JOB-1001", "Notes") or "")

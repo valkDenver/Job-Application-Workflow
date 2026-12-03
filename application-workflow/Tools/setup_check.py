@@ -126,6 +126,10 @@ def check_tracker(path):
                 why.append("it still has the retired CALL READY and VENDOR CALLED statuses (the update moves any job still in them "
                            "back to REVIEW with a note, removes them from the status list, and turns those Dashboard rows into vendor "
                            "call counts; calls are now logged with Log a vendor call)")
+            if "waiting" in old:
+                why.append("it still has the retired FOLLOW-UP status (the update moves any job in it to APPLIED, removes it from the "
+                           "status list, and turns the Dashboard's Follow-Up Required row into Waiting for a reply; follow-ups are "
+                           "tracked in Notes)")
             return ("%s; close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\"" % ("; and ".join(why), PY, path))
         return ""
     finally:
