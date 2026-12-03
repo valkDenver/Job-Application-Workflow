@@ -45,7 +45,7 @@ Read commands (never change the file):
                                  vendor calls (each "Vendor call" note; on older rows a Vendor Call Date recorded by Module 02 or the viewer), resumes new and reused and follow-ups drafted (dated Notes lines),
                                  emails sent (Email Sent Date), submitted (Submitted Date),
                                  emails drafted with and without a resume (Email Drafted Date; drafts, not sends), applied (Applied
-                                 Date), skipped by me (dated Notes lines), and days from the day received to first contact for the jobs first
+                                 Date), skipped by me (dated Notes lines), and days from the work day received to first contact for the jobs first
                                  contacted in the period. --json prints the same numbers as one JSON object (for a report across trackers)
   skipped [--all] [--limit 50]   how many jobs are skipped (by me / automatic), then the ones skipped by me with their reasons
   check-contacts [--since JOB-####] [--limit 60]
@@ -429,7 +429,7 @@ def is_workday(d):
 # emails, applications) stays on its own day. The publisher's status page uses the same rule (candidate_status.work_day).
 WORKDAY_CUTOFF = dt.time(17, 0)
 _ZONE_FROM_EAST = {"E": 0, "C": 1, "M": 2, "P": 3}  # hours behind Eastern; standard and daylight time alike
-_STAMP = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?:\s*([ECMP])[SD]T\b)?", re.I)
+_STAMP = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([ECMP])[SD]T\b)?", re.I)
 
 
 def work_day(found, stamp):
@@ -700,13 +700,14 @@ def activity(tracker, since, until):
     inside = lambda d: d is not None and since <= d <= until
     n = {k: 0 for k in ("jobs_received", "vendor_calls", "resumes_new", "resumes_reused", "emails_with_resume", "emails_without_resume",
                         "emails_sent", "followups", "applied", "submitted", "skipped")}
-    gaps = []
+    gaps, n["after_cutoff"] = [], 0
     for r in it:
         if job_no(r[idc] if idc < len(r) else None) is None:
             continue
         found_on = _day(cell(r, "Date Found"))
         found = work_day(found_on, cell(r, "Run Timestamp")) if found_on else None  # 17:00 to 17:00 (work_day)
         n["jobs_received"] += inside(found)
+        n["after_cutoff"] += bool(found and found_on <= until < found)  # found by `until`, counts on a later work day
         call, applied = _day(cell(r, "Vendor Call Date")), _day(cell(r, "Applied Date"))
         n["vendor_calls"] += sum(inside(d) for d in recorded_calls(text(cell(r, "Notes")), call))
         n["applied"] += inside(applied)
@@ -974,7 +975,8 @@ def cmd_report(a):
         out(json.dumps(dict(n, tracker=os.path.basename(a.tracker), since=since.isoformat(), until=until.isoformat())))
         return
     out(f"Activity {since.isoformat()} to {until.isoformat()} ({os.path.basename(a.tracker)})")
-    out(f"Jobs received:     {n['jobs_received']}")
+    later = f"; {n['after_cutoff']} more from the 17:00 run count for the next work day" if n["after_cutoff"] else ""
+    out(f"Jobs received:     {n['jobs_received']} (workday 17:00 to 17:00 Mountain{later})")
     out(f"Vendor calls:      {n['vendor_calls']}")
     out(f"Resumes:           {n['resumes_new']} new, {n['resumes_reused']} reused")
     out(f"Emails drafted:    {n['emails_with_resume'] + n['emails_without_resume']} ({n['emails_with_resume']} with resume, "
@@ -986,7 +988,7 @@ def cmd_report(a):
     out(f"Skipped by me:     {n['skipped']}")
     d = n["days_to_first_contact"]
     if n["first_contacts"]:
-        out(f"First contact:     {n['first_contacts']} job(s); after the day received: same day {d['same day']}, 1 day {d['1 day']}, "
+        out(f"First contact:     {n['first_contacts']} job(s); after the work day they count on: same day {d['same day']}, 1 day {d['1 day']}, "
             f"2 or more days {d['2 or more days']} (median {n['median_days_to_first_contact']} day(s))")
     else:
         out("First contact:     none in this period")

@@ -124,6 +124,8 @@ def test_workday_runs_17_to_17():
     check("no readable Run Timestamp: the Date Found", T.work_day(D(2026, 12, 6), "") == D(2026, 12, 6)
           and T.work_day(D(2026, 12, 3), "time not available") == D(2026, 12, 3))
     check("an Excel date and time", T.work_day(D(2026, 12, 3), dt.datetime(2026, 12, 3, 17, 3)) == D(2026, 12, 4))
+    check("seconds keep the zone", T.work_day(D(2026, 12, 3), "2026-12-03 18:30:12 EST") == D(2026, 12, 3)
+          and T.work_day(D(2026, 12, 3), "2026-12-03 17:03:12 MDT") == D(2026, 12, 4))
     with tempfile.TemporaryDirectory() as d:
         p = tracker(d, [
             # last night's 17:00 job, drafted this morning: today's job, reached the same day
@@ -143,8 +145,12 @@ def test_workday_runs_17_to_17():
         check("reached the morning after: same day", (n["first_contacts"], n["days_to_first_contact"]["same day"]) == (1, 1), n)
         rc, o = run(d, "report", p, "--since", "2026-12-02", "--until", "2026-12-02", "--json")
         n = json.loads(o)
-        check("the evening's jobs are not the evening's day", n["jobs_received"] == 0, n["jobs_received"])
+        check("the evening's jobs are not the evening's day", n["jobs_received"] == 0 and n["after_cutoff"] == 2, n)
         check("reached the evening it arrived: same day", (n["first_contacts"], n["days_to_first_contact"]["same day"]) == (1, 1), n)
+        rc, o = run(d, "report", p, "--since", "2026-12-03", "--until", "2026-12-03")
+        check("the report says the evening's jobs count for the next work day",
+              "Jobs received:     4 (workday 17:00 to 17:00 Mountain; 1 more from the 17:00 run count for the next work day)" in o
+              and "after the work day they count on: same day 1" in o, o)
 
 
 if __name__ == "__main__":
