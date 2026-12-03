@@ -174,6 +174,29 @@ def test_multi_line_values_and_date_forms():
     check("a continuation replaces template text", p3["fields"]["Education"] == "B.Tech, 2016" and "Education" not in p3["placeholders"], p3)
 
 
+
+def test_compared_with_the_template():
+    full = clean_unused(fill(TEMPLATE, three_employers()))
+    p = P.parse(full)
+    check("a profile made from the template misses nothing", P.check_template(p) == [], P.check_template(p))
+    check("the template's instruction sentences are not fields", P.check_template(P.parse(TEMPLATE)) == [])
+    old = "\n".join(ln for ln in full.splitlines()
+                    if not ln.startswith(("Resume template:", "Sponsorship needed now or in the future:", "Reference 2 - contact:")))
+    got = P.check_template(P.parse(old))
+    check("fields the template gained later are listed, in the template's order",
+          got == [("RESUME LAYOUT", "Resume template"), ("2. AUTHORIZATION", "Sponsorship needed now or in the future"),
+                  ("REFERENCES FOR MY TWO MOST RECENT PROJECTS", "Reference 2 - contact")], got)
+    check("the resume level leaves out the Vendor Call Facts", P.check_template(P.parse(old), level="resume") == [("RESUME LAYOUT", "Resume template")])
+    tpl = P.parse(TEMPLATE.replace("Seniority notes: [How senior", "Team size: [How many]\nSeniority notes: [How senior", 1))
+    got = P.check_template(p, template=tpl)
+    check("a new employer field is asked once, for the employer blocks", got == [("EMPLOYER blocks", "Team size")], got)
+    with tempfile.TemporaryDirectory() as d:
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = P.main([write(d, old), "--level", "call"])
+        check("main prints MISSING lines and exits 1", rc == 1 and "MISSING  2. AUTHORIZATION: Sponsorship needed now or in the future" in buf.getvalue(), buf.getvalue())
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

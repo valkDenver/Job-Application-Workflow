@@ -108,6 +108,31 @@ def test_tracker_must_be_in_google_drive():
         check("Drive tracker passes", "OK   tracker is in Google Drive" in out, out)
 
 
+
+def test_tracker_compared_with_the_template():
+    sys.path.insert(0, TOOLS)
+    import tracker_tool as T
+    with tempfile.TemporaryDirectory() as d:
+        mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        clean_copy(TEMPLATE, mine)
+        wb = openpyxl.load_workbook(mine)
+        ws = wb["Master Tracker"]
+        heads = [c.value for c in ws[1]]
+        ws.delete_cols(heads.index("Reply Date") + 1)
+        ws.delete_cols(heads.index("Seniority") + 1)
+        ws.cell(2, 1).value, ws.cell(2, heads.index("Pipeline Status") + 1).value = "JOB-1001", "FOLLOW-UP"
+        wb.save(mine)
+        msg = S.check_tracker(mine)
+        check("missing template columns name add-columns", "Seniority, Reply Date" in msg and "add-columns" in msg, msg)
+        check("a job still in a retired status names extend-ranges", "retired status (FOLLOW-UP)" in msg and "extend-ranges" in msg, msg)
+        saved = T.TRACKER_TXT
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                T.main(["add-columns", mine]); T.main(["extend-ranges", mine])
+        finally:
+            T.TRACKER_TXT = saved
+        check("after add-columns and extend-ranges the tracker is up to date", S.check_tracker(mine) == "", S.check_tracker(mine))
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

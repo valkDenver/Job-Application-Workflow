@@ -111,7 +111,8 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  re-added or re-researched.
   reopen <JOB-####> [--status REVIEW] [--note "text"]
                                  undo a skip: back to the status it had before (or --status), Skip Reason cleared, dated Notes line
-  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date, Reply Date, Submitted Date and Resume Created Date columns to the Master Tracker if they are missing (safe to repeat)
+  add-columns                    add the Skip Reason, Tier Reason, Email Drafted Date, Email Sent Date, Reply Date, Submitted Date and Resume Created Date columns,
+                                 and any other column of Master Job Tracker - TEMPLATE.xlsx, to the Master Tracker if they are missing (safe to repeat)
   extend-ranges [--rows 100000]  raise the end row of the filters, dropdown lists and Dashboard formulas (older templates stop at
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
@@ -1412,17 +1413,39 @@ def append_note(ws, row, hm, line):
     ws.cell(row, nc).value = (old + "\n\n" if old else "") + line
 
 
+def template_columns():
+    """[(header, width)] of the Master Tracker in Master Job Tracker - TEMPLATE.xlsx ([] when it can't be read)."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Master Job Tracker - TEMPLATE.xlsx")
+    try:
+        wb = openpyxl.load_workbook(path)
+    except Exception:  # noqa: BLE001
+        return []
+    try:
+        ws = wb[MASTER]
+        return [(text(c.value), ws.column_dimensions[c.column_letter].width or 18) for c in ws[1] if text(c.value)]
+    finally:
+        wb.close()
+
+
+def missing_template_columns(headers):
+    """The template's Master Tracker columns that a tracker with these headers lacks (add-columns adds them)."""
+    have = {norm(h) for h in headers if h}
+    return [h for h, _ in template_columns() if norm(h) not in have]
+
+
 def cmd_add_columns(a):
     guard_writable(a.tracker)
     wb = openpyxl.load_workbook(a.tracker)
     ws = sheet(wb, MASTER)
     done = []
-    for name, width in ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (REPLY_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18)):
-        col, added = ensure_column(ws, name, width)
+    known = ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (REPLY_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18))
+    for name, width in list(known) + [c for c in template_columns() if norm(c[0]) not in {norm(k) for k, _ in known}]:
+        col, added = ensure_column(ws, name, min(int(width), 60))
         if added:
             done.append(f'"{name}" (column {openpyxl.utils.get_column_letter(col)})')
     if not done:
-        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{REPLY_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns already exist. Nothing to change.')
+        out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{REPLY_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns '
+            f'and every column of the template already exist. Nothing to change.')
         return
     save_atomic(wb, a.tracker)
     out("Added to the Master Tracker: " + ", ".join(done) + ".")
