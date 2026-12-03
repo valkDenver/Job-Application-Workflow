@@ -116,7 +116,7 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
                                  "Excluded Jobs (last 14 days)" row becomes Skipped; the retired CALL READY and VENDOR CALLED
-statuses leave the dropdown and the Read Me, jobs still in them go back to REVIEW with a note, and
+                                 statuses leave the dropdown and the Read Me, jobs still in them go back to REVIEW with a note, and
                                  the Dashboard's Call Ready / Vendor Called rows become "Jobs with a vendor call" and "Calls started
                                  by the recruiter"; the retired FOLLOW-UP status goes the same way, its jobs to APPLIED, and the
                                  Dashboard's "Follow-Up Required" row becomes "Waiting for a reply"). Safe to repeat; changes nothing
@@ -1166,7 +1166,9 @@ def cmd_set(a):
                 del changes[f]
                 report.append(f"Pipeline Status kept at SKIPPED (setting {new} would reopen a dropped job; only the user may do that)")
                 continue
-            if new != "SKIPPED" and cur in RANK and RANK[new] < RANK[cur]:
+            # A retired status not yet moved by extend-ranges ranks as the status it moves to (an old FOLLOW-UP row ranks as APPLIED).
+            cur_rank = RANK.get(cur, RANK.get(RETIRED_STATUSES.get(cur, ("",))[0]))
+            if new != "SKIPPED" and cur_rank is not None and RANK[new] < cur_rank:
                 del changes[f]
                 report.append(f"Pipeline Status kept at {cur} (setting {new} would move it backward)")
                 continue

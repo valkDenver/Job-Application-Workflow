@@ -133,6 +133,10 @@ def test_follow_up_status_is_retired():
                 if isinstance(c.value, str) and "> APPLIED > CLOSED" in c.value:
                     c.value = c.value.replace("> APPLIED > CLOSED", "> APPLIED > FOLLOW-UP > CLOSED")
         wb.save(p)
+        rc, o = run(d, "set", p, "JOB-1001", "--set", "Pipeline Status=SHORTLIST")
+        ws0 = openpyxl.load_workbook(p)[T.MASTER]
+        st0 = [c.value for c in ws0[1]].index("Pipeline Status") + 1
+        check("set never moves an old FOLLOW-UP row backward", "kept at FOLLOW-UP" in o and ws0.cell(2, st0).value == "FOLLOW-UP", o)
         msg = S.check_tracker(p)
         check("setup says what happens to FOLLOW-UP", "FOLLOW-UP" in msg and "APPLIED" in msg and "extend-ranges" in msg, msg)
         rc, o = run(d, "extend-ranges", p)
