@@ -48,14 +48,16 @@ def tracker(d, rows):
 ROWS = [
     {"Job ID": "JOB-1001", "Pipeline Status": "FOLLOW-UP", "Date Found": "2026-11-16", "Vendor Call Date": "2026-11-17",
      "Email Drafted Date": "2026-11-17 (resume attached)", "Applied Date": "2026-11-18",
-     "Notes": "2026-11-17: Resume generated\n\n2026-11-19: Follow-up #1 (no reply): Version B, rate ask, Gmail thread x"},
+     "Notes": "2026-11-17: Vendor call (I called): rate and client confirmed\n\n2026-11-17: Resume generated\n\n"
+              "2026-11-19: Follow-up #1 (no reply): Version B, rate ask, Gmail thread x"},
     {"Job ID": "JOB-1002", "Pipeline Status": "EMAIL DRAFTED", "Date Found": "2026-11-18", "Email Drafted Date": "2026-11-18 (no resume)",
      "Notes": "Resume generated\n\n2026-11-18, Situation 3, Version A"},  # an old undated line is not counted
     {"Job ID": "JOB-1003", "Pipeline Status": "SKIPPED", "Date Found": "2026-11-19",
      "Notes": "2026-11-19: Skipped by me (was REVIEW): rate too low"},
     {"Job ID": "JOB-1004", "Pipeline Status": "RESUME CREATED", "Date Found": "2026-11-10",
      "Notes": "2026-11-12: Resume reused from the library\n2026-11-20: Resume generated"},
-    {"Job ID": "JOB-1005", "Pipeline Status": "VENDOR CALLED", "Date Found": dt.datetime(2026, 11, 20), "Vendor Call Date": dt.datetime(2026, 11, 22)},
+    {"Job ID": "JOB-1005", "Pipeline Status": "VENDOR CALLED", "Date Found": dt.datetime(2026, 11, 20), "Vendor Call Date": dt.datetime(2026, 11, 22),
+     "Notes": "2026-11-22: Call claims: 8 years SAP FICO"},  # Module 02's older record of a call; a bare typed date is not a call
     {"Job ID": "JOB-1006", "Pipeline Status": "REVIEW", "Date Found": "2026-11-21"},
 ]
 

@@ -171,6 +171,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "count": add_seen(ids, base_in)})
             except OSError as e:
                 return self._json(500, {"ok": False, "message": f"Could not save the seen list: {e}"})
+        if route == "/api/call":  # Log a vendor call: tracker_tool call (who called, the day, what was discussed)
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                if n <= 0 or n > 100_000:
+                    raise ValueError
+                req = json.loads(self.rfile.read(n).decode("utf-8"))
+                job, by, day = str(req["job"]).strip().upper(), str(req.get("by") or ""), str(req.get("date") or "")
+                note = str(req.get("note") or "")
+                if not re.match(r"^JOB-\d+$", job) or by not in ("recruiter", "me") or (day and not re.match(r"^\d{4}-\d{2}-\d{2}$", day)):
+                    raise ValueError
+            except Exception:
+                return self._json(400, {"ok": False, "message": "That request was not understood."})
+            argv = ["call", STATE["path"], job, "--by", by, "--note", note] + (["--date", day] if day else [])
+            with WRITE_LOCK:
+                ok, msg = run_tool(argv)
+                mt = os.path.getmtime(STATE["path"]) if os.path.exists(STATE["path"]) else 0
+            return self._json(200, {"ok": ok, "message": msg, "mtime": mt})
         if route != "/api/edit":
             return self._send(404, "Not found")
         try:

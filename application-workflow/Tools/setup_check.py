@@ -117,9 +117,16 @@ def check_tracker(path):
             return "EXAMPLE rows left on %s; delete them (a missed one shows up as a fake job in the viewer), or make a fresh tracker with tracker_tool.py init" % ", ".join(left)
         sys.path.insert(0, HERE)
         import tracker_tool
-        if tracker_tool.old_dashboard_rows(wb):
-            return ("its Dashboard is out of date (Applied shrinks when a job moves to FOLLOW-UP); close it in Excel and run: "
-                    "%s Tools/tracker_tool.py extend-ranges \"%s\"" % (PY, path))
+        old = {what for _, what in tracker_tool.old_dashboard_rows(wb)}
+        if old:
+            why = []
+            if old & {"applied", "excluded"}:
+                why.append("its Dashboard is out of date (Applied shrinks when a job moves to FOLLOW-UP)")
+            if old & {"calls", "recruiter_calls"}:
+                why.append("it still has the retired CALL READY and VENDOR CALLED statuses (the update moves any job still in them "
+                           "back to REVIEW with a note, removes them from the status list, and turns those Dashboard rows into vendor "
+                           "call counts; calls are now logged with Log a vendor call)")
+            return ("%s; close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\"" % ("; and ".join(why), PY, path))
         return ""
     finally:
         wb.close()

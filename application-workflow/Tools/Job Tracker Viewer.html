@@ -42,6 +42,7 @@ button.act.alt{background:transparent;border-color:var(--line);color:var(--text)
 button.act.danger{background:transparent;border-color:var(--line);color:var(--warn)}
 .ewhy{display:flex;gap:8px;align-items:center;margin:0 0 8px}.ewhy input{flex:1;min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}
 .ewhy input.bad{border-color:var(--warn);background:var(--warnbg)}
+.ecall{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;padding:8px;border:1px solid var(--line);border-radius:8px}.ecall b{width:100%;font-size:13px}.ecall select,.ecall input{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}.ecall textarea{flex-basis:100%;min-height:56px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}.ecall textarea.bad{border-color:var(--warn);background:var(--warnbg)}
 button.act.dangersolid{background:var(--warn);color:#fff;border-color:var(--warn)}
 .ef.hasbtn{position:relative}.ef .pbar{position:absolute;right:2px;top:-1px;display:flex;gap:10px}.ef .pbar .lnk{margin:0}.ehint{font-size:11px;color:var(--mute);margin-top:2px}
 .lhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.lhead .count{margin:0}.lhead .lnk{margin:0}
@@ -192,6 +193,11 @@ async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{met
  const o=await r.json();if(!o.ok){toast(o.message||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
  toast(okText||'Saved to the workbook ✓');editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
 
+async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
+ const o=await r.json();if(!o.ok){toast(o.message||'Could not log the call.',true);return false}
+ toast('Call logged \u2713');await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
+const callCount=j=>(String(j['Notes']||'').match(/\d{4}-\d{2}-\d{2}[:,]?\s*Vendor call \(/gi)||[]).length;
+
 /* ---------- opening: remembers the file in Chrome/Edge so Reload is one click ---------- */
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('jobviewer',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const idbGet=async k=>{try{const d=await idb();return await new Promise(r=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch{return null}};
@@ -296,7 +302,7 @@ function stageDate(v){const m=String(v||'').match(/\d{4}-\d{2}-\d{2}/);return m?
 function emailTag(v){const t=String(v||'');return /resume attached/i.test(t)?'resume attached':(/no resume/i.test(t)?'no resume':'')}
 function milestones(j){const st=String(j['Pipeline Status']||'').toUpperCase(),out=[];
  const cd=stageDate(isoDate(j['Vendor Call Date'])),hasPathCol=fields.includes('Resume Path');
- out.push({k:'Call',icon:'\u260e',done:real(j['Vendor Call Date']),tip:'Call taken'+(cd?' '+cd:''),s:cd||'done'});
+ const nc=callCount(j);out.push({k:'Call',icon:'\u260e',done:real(j['Vendor Call Date'])||nc>0,tip:(nc?nc+' vendor call'+(nc>1?'s':''):'Vendor call')+(cd?', first '+cd:''),s:(nc>1?nc+' calls, first ':'')+(cd||'done')});
  const hf=real(j['Resume Filename']),hp=real(j['Resume Path']);
  const rx=hasPathCol?(hp?' \u00b7 path saved':(hf?' \u00b7 path not saved yet':'')):'';
  out.push({k:'Resume',icon:'\ud83d\udcc4',done:hf||hp,tip:'Resume created'+rx,s:'made'+rx});
@@ -305,13 +311,13 @@ function milestones(j){const st=String(j['Pipeline Status']||'').toUpperCase(),o
  return out}
 function chipEl(m){const c=el('span','pc'+(m.done?'':' todo'));c.append(el('span','pi',m.icon),el('span','pl',' '+m.k));c.title=m.done?m.tip:m.k+': not yet';return c}
 async function clearMilestone(j,k){
+ if(k==='Call'){toast('A vendor call is logged in Notes and cannot be cleared here; add a note if it was logged by mistake.',true);return}
  const id=j['Job ID'],st=String(j['Pipeline Status']||'').toUpperCase(),sets={};
- const names={Call:'call date',Resume:'resume filename and path',Email:'email draft date'},own={Call:'VENDOR CALLED',Resume:'RESUME CREATED',Email:'EMAIL DRAFTED'}[k];
- if(k==='Call'&&fields.includes('Vendor Call Date'))sets['Vendor Call Date']='';
+ const names={Resume:'resume filename and path',Email:'email draft date'},own={Resume:'RESUME CREATED',Email:'EMAIL DRAFTED'}[k];
  if(k==='Email'&&fields.includes('Email Drafted Date'))sets['Email Drafted Date']='';
  if(k==='Resume'){if(fields.includes('Resume Filename'))sets['Resume Filename']='';if(fields.includes('Resume Path'))sets['Resume Path']=''}
- if(st===own){const t=(prompt('The status is '+own+'. Move it back to which status? (REVIEW, SHORTLIST or CALL READY)','REVIEW')||'').trim().toUpperCase();
-  if(!t)return;if(!['REVIEW','SHORTLIST','CALL READY'].includes(t)){toast('Pick REVIEW, SHORTLIST or CALL READY.',true);return}sets['Pipeline Status']=t}
+ if(st===own){const t=(prompt('The status is '+own+'. Move it back to which status? (REVIEW or SHORTLIST)','REVIEW')||'').trim().toUpperCase();
+  if(!t)return;if(!['REVIEW','SHORTLIST'].includes(t)){toast('Pick REVIEW or SHORTLIST.',true);return}sets['Pipeline Status']=t}
  else if(!confirm('Clear the '+names[k]+' for '+id+'? A dated line is added to Notes.'))return;
  if(!Object.keys(sets).length)return;
  await saveEdit({job:id,set:sets,reason:'',note:''},'Cleared the '+names[k]+' \u2713')}
@@ -325,7 +331,7 @@ function attachTip(node,j){const t=tierText(j);if(!t)return;node.classList.add('
  const off=()=>{tipEl().style.display='none'};
  node.addEventListener('mouseenter',on);node.addEventListener('mouseleave',off);node.addEventListener('focus',on);node.addEventListener('blur',off);
  node.addEventListener('click',e=>{tipEl().style.display==='block'?off():on()})}
-const STATUSES=['REVIEW','SHORTLIST','CALL READY','VENDOR CALLED','RESUME NEEDED','RESUME CREATED','EMAIL DRAFTED','APPLIED','FOLLOW-UP','CLOSED','SKIPPED'];
+const STATUSES=['REVIEW','SHORTLIST','RESUME NEEDED','RESUME CREATED','EMAIL DRAFTED','APPLIED','FOLLOW-UP','CLOSED','SKIPPED'];
 const isoDate=v=>{const m=String(v||'').match(/^\d{4}-\d{2}-\d{2}/);return m?m[0]:''};
 function editPanel(j){
  const id=j['Job ID'],has=k=>fields.includes(k),box=el('div','edit');
@@ -337,6 +343,17 @@ function editPanel(j){
  const st=el('select');STATUSES.forEach(x=>{const o=el('option','',x);o.value=x;st.appendChild(o)});st.value=STATUSES.includes(cur)?cur:'REVIEW';const origStatus=st.value;
  const top=el('div','etop');top.appendChild(field('Pipeline Status','Status',st,st.value,false));
  const why=inp('text','','Why skip? (required)');const whyBox=el('div','ewhy');let skipOpen=false;
+ // a vendor call is an event, not a status: who called, the day and what was discussed (required) go into Notes through tracker_tool call
+ const callBox=el('div','ecall');callBox.style.display='none';
+ const cBy=el('select');[['recruiter','The recruiter called me'],['me','I called the recruiter']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;cBy.appendChild(o)});
+ const cDay=inp('date',new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10));
+ const cNote=el('textarea');cNote.placeholder='What was discussed? (required: rate, client, next step...)';cNote.rows=3;
+ const cOk=el('button','act pri','Save call'),cNo=el('button','act alt','Cancel');
+ callBox.append(el('b','','Log a vendor call'),cBy,cDay,cNote,cOk,cNo);
+ cNote.addEventListener('input',()=>cNote.classList.remove('bad'));
+ cNo.onclick=()=>{callBox.style.display='none';cNote.value=''};
+ cOk.onclick=async()=>{if(cNote.value.trim().length<10){cNote.classList.add('bad');cNote.focus();toast('Write a sentence or two about what was discussed.',true);return}
+  cOk.disabled=true;try{if(await saveCall({job:id,by:cBy.value,date:cDay.value,note:cNote.value})){cNote.value='';callBox.style.display='none'}}finally{cOk.disabled=false}};
  const okSkip=el('button','act dangersolid','Confirm skip'),noSkip=el('button','act alt','Cancel');whyBox.append(why,okSkip,noSkip);
  const syncWhy=()=>{whyBox.style.display=(skipOpen||(st.value==='SKIPPED'&&cur!=='SKIPPED'))?'':'none'};
  const needReason=()=>{skipOpen=true;syncWhy();why.classList.add('bad');why.focus()};
@@ -345,9 +362,8 @@ function editPanel(j){
  const seg=el('div','seg');const quick=(label,cls,fn,into)=>{const b=el('button','act '+cls,label);b.onclick=async()=>{b.disabled=true;try{await fn()}finally{b.disabled=false}};if(into==='seg')seg.appendChild(b);else{b.classList.add('push');top.appendChild(b)}};
  if(has('Applied Date'))top.appendChild(field('Applied Date','Applied date',inp('date',isoDate(j['Applied Date'])),isoDate(j['Applied Date']),false)).classList.add('dt');
  if(has('Follow-Up Date'))top.appendChild(field('Follow-Up Date','Follow-up date',inp('date',isoDate(j['Follow-Up Date'])),isoDate(j['Follow-Up Date']),false)).classList.add('dt');
- box.appendChild(top);box.appendChild(whyBox);
+ box.appendChild(top);box.appendChild(whyBox);box.appendChild(callBox);
  const grid=el('div','eg');
- if(has('Vendor Call Date')){const cv=isoDate(j['Vendor Call Date']);grid.appendChild(field('Vendor Call Date','Call date',inp('date',cv),cv,false))}
  if(has('Email Drafted Date')){const ev=String(j['Email Drafted Date']||''),ed=stageDate(ev),tg=emailTag(ev);const ef=field('Email Drafted Date','Email drafted date',inp('date',ed),ed,false);if(tg)ef.appendChild(el('div','ehint','Tag: '+tg+' (kept when you change the date)'));grid.appendChild(ef)}
  if(has('Email Sent Date')){const sv=isoDate(j['Email Sent Date']);grid.appendChild(field('Email Sent Date','Email sent date',inp('date',sv),sv,false))}
  if(has('Submitted Date')){const bv=isoDate(j['Submitted Date']);grid.appendChild(field('Submitted Date','Submitted to client',inp('date',bv),bv,false))}
@@ -382,12 +398,13 @@ function editPanel(j){
   if(set['Pipeline Status']==='SKIPPED'&&!why.value.trim()){st.value='SKIPPED';refresh();needReason();return false}
   if(!Object.keys(set).length&&!note.trim()){toast('Nothing to change.');return false}
   const n=Object.keys(set).length+(note.trim()?1:0);
-  const auto=[];if(set['Pipeline Status']==='VENDOR CALLED'&&!('Vendor Call Date' in set)&&!real(j['Vendor Call Date']))auto.push('Call date');if(set['Pipeline Status']==='EMAIL DRAFTED'&&!('Email Drafted Date' in set)&&!real(j['Email Drafted Date']))auto.push('Email date');
+  const auto=[];if(set['Pipeline Status']==='EMAIL DRAFTED'&&!('Email Drafted Date' in set)&&!real(j['Email Drafted Date']))auto.push('Email date');
   if(auto.length&&set['Pipeline Status']!=='SKIPPED')return saveEdit({job:id,set,reason:why.value,note},'Saved. '+auto.join(' and ')+' set to today; change it if needed.');
   return saveEdit({job:id,set,reason:why.value,note},set['Pipeline Status']==='SKIPPED'?id+' skipped \u2713':(n>1?n+' changes saved \u2713':'Saved to the workbook \u2713'))};
  save.onclick=async()=>{save.disabled=true;try{await commit(null)}finally{refresh()}};
  if(cur!=='SHORTLIST'&&cur!=='SKIPPED')quick('Shortlist','alt',()=>commit('SHORTLIST'),'seg');
  if(cur!=='APPLIED'&&cur!=='SKIPPED')quick('Applied today','alt',()=>commit('APPLIED'),'seg');
+ quick('Log a vendor call\u2026','alt',()=>{callBox.style.display='';cNote.focus()},'seg');
  if(cur!=='SKIPPED')quick('Skip\u2026','danger',()=>{skipOpen=true;syncWhy();why.focus()});
  else quick('Reopen (back to REVIEW)','alt',()=>commit('REVIEW'));
  if(seg.children.length)top.insertBefore(seg,top.querySelector('.push'));

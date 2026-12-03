@@ -87,7 +87,7 @@ def test_commands():
 SAFE_WRITES = {"tracker_tool.py": {"set", "import-feed"}, "resume_render.py": {"render"},
                "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
-MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "skip", "reopen", "prune-excluded", "init", "add-columns", "extend-ranges")] \
+MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "init", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
