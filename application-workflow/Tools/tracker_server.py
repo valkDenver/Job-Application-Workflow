@@ -49,10 +49,9 @@ def add_seen(ids, base=None):
         for k, v in (base or {}).items():
             cur_base.setdefault(k, v)  # the status at first sight is never overwritten
         merged = sorted(set(read_seen() or []) | set(ids))
-        tmp = seen_path() + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
+        # Written in place (not a renamed .tmp copy): Google Drive for desktop sends a replaced file to the trash.
+        with open(seen_path(), "w", encoding="utf-8") as f:
             json.dump({"note": "Job IDs opened or acted on in the tracker viewer. Safe to delete: every job then shows as unseen again.", "seen": merged, "base": cur_base}, f)
-        os.replace(tmp, seen_path())
         return len(merged)
 STATE = {}
 
@@ -121,7 +120,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/seen":
             if not self._token_ok():
                 return self._deny()
-            return self._json(200, {"seen": read_seen(), "base": read_base() if os.path.exists(seen_path()) else None})
+            with SEEN_LOCK:  # the file is rewritten in place, so never read it halfway through a write
+                body = {"seen": read_seen(), "base": read_base() if os.path.exists(seen_path()) else None}
+            return self._json(200, body)
         if u.path in ("/api/stat", "/api/file"):
             if not self._token_ok():
                 return self._deny()
