@@ -115,20 +115,45 @@ def guard_writable(path):
 
 
 def save_atomic(wb, path):
-    d = os.path.dirname(os.path.abspath(path))
-    fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=d, prefix=".trk_")
+    """Save as an edit of the same file, so Google Drive for desktop syncs a new version of it.
+
+    Replacing the file with a renamed copy made Drive see a delete (the old tracker went to the
+    owner's trash) and a new file. So the workbook is built in the system temp folder, outside
+    the synced folder, and its bytes are then written into the existing tracker.
+    """
+    fd, tmp = tempfile.mkstemp(suffix=".xlsx", prefix="trk_")
     os.close(fd)
     try:
         wb.save(tmp)
-        os.replace(tmp, path)
-    except PermissionError:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise Refused("Could not write the tracker (is it open in Excel?).")
+        with open(tmp, "rb") as f:
+            data = f.read()
     except Exception:
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
+    try:
+        # A missing tracker is created; an existing one is edited, never replaced.
+        target = open(path, "r+b") if os.path.exists(path) else open(path, "xb")
+    except PermissionError:
+        os.remove(tmp)
+        raise Refused("Could not write the tracker (is it open in Excel?).")
+    except OSError:
+        os.remove(tmp)
+        raise
+    with target:
+        for attempt in (1, 2):
+            try:
+                target.seek(0)
+                target.write(data)
+                target.truncate()
+                target.flush()
+                os.fsync(target.fileno())
+                break
+            except OSError:
+                if attempt == 2:
+                    raise Refused("Writing the tracker stopped partway, so it may be damaged. The complete new copy is kept at "
+                                  + tmp + ": copy it over " + str(path) + " (or restore the previous version from Google Drive).")
+    os.remove(tmp)
 
 
 def backup_once_a_day(path, rt):
