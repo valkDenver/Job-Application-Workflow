@@ -13,8 +13,11 @@ Usage (from the application-workflow folder; python3 on a Mac):
       date in the facts that has passed or is within 14 days; and an Employer of Record section whose fields are not the
       template's (a profile made before 2026-11-24; values are not compared, since an employer may differ).
 
+  Both levels: a MISSING line for each field of Candidate Profile - TEMPLATE.txt the profile does not have at all (the template
+      gained it after the profile was made; --level resume: the resume part only). /check-setup adds them with the candidate.
+
 Without a file it uses the one "Candidate Profile - <name>.txt" in the application-workflow folder.
-Prints one FIX line per problem (call level also BLANK and STALE lines), then a summary. Never changes the file.
+Prints one FIX line per problem (call level also BLANK and STALE lines), MISSING lines, then a summary. Never changes the file.
 Exit code 0 = ready, 1 = something to fix or fill, 2 = no profile found.
 """
 import argparse, datetime as dt, json, os, re, sys
@@ -39,7 +42,8 @@ def parse(txt):
     may continue on the lines right below its label (the template invites "one per line" for Domain guidance and Where each job was
     worked): those lines, up to a blank line, a heading or the next label, are joined to it with "; "."""
     fields, employers, call, placeholders = {}, [], [], []
-    block, in_call, section = None, False, ""
+    layout = []  # (part "resume" | "call", section heading, label, value as written) for every label, employer blocks' known fields left out
+    block, in_call, section, rsection = None, False, "", ""
     target = None  # where the last label's value went, so the lines below it can continue it
 
     def add_more(more):
@@ -68,6 +72,10 @@ def parse(txt):
             continue
         if line.isupper() or line.startswith("CANDIDATE PROFILE"):  # PERSONAL DETAILS, RESUME LAYOUT, OPTIONAL...
             block, target = None, None
+            rsection = line.split("(")[0].strip()
+            continue
+        if not in_call and re.match(r"^[A-Z][A-Z ,&/-]{5,}\s*\(", line):  # "OPTIONAL (only if ...)": names the section only
+            rsection, block, target = line.split("(")[0].strip(), None, None
             continue
         m = LABEL.match(line) if not line.startswith("-") else None
         if not m:
@@ -75,6 +83,10 @@ def parse(txt):
                 add_more(line.lstrip("-* ").strip())
             continue
         label, value = m.group(1).strip(), m.group(2).strip()
+        if in_call:
+            layout.append(("call", section, label, value))
+        elif block is None or label not in EMPLOYER_FIELDS:
+            layout.append(("resume", "EMPLOYER blocks" if block is not None else rsection, label, value))
         if in_call:
             call.append((section, label, value))
             target = ("call", call, len(call) - 1)
@@ -93,7 +105,7 @@ def parse(txt):
         vals = [b.get(f, "") for f in EMPLOYER_FIELDS]
         if any(v and not is_placeholder(v) for v in vals[:3]):  # a block counts as used once its name, title or dates are filled
             used.append(b)
-    return {"fields": fields, "employers": used, "call": call, "placeholders": placeholders}
+    return {"fields": fields, "employers": used, "call": call, "placeholders": placeholders, "layout": layout}
 
 
 def read(path):
@@ -246,7 +258,41 @@ def check_employer_of_record(p, template=None):
     if missing:
         parts.append("missing " + ", ".join(missing))
     return ["Employer of Record: old layout (%s); replace section 4 with the one in Candidate Profile - TEMPLATE.txt, "
-            "or say \"Update my profile\"" % "; ".join(parts)]
+            "or run /check-setup" % "; ".join(parts)]
+
+
+def read_template():
+    """The parsed Candidate Profile - TEMPLATE.txt next to the tools, or None when it can't be read."""
+    try:
+        with open(os.path.join(os.path.dirname(HERE), "Candidate Profile - TEMPLATE.txt"), encoding="utf-8-sig") as f:
+            return parse(f.read())
+    except OSError:
+        return None
+
+
+def check_template(p, template=None, level="call"):
+    """[(section, label)]: the template's fields the profile does not have at all (a profile made before the template gained them),
+    in the template's order. Labels are compared within their part (resume part, Vendor Call Facts), not by section, so a field
+    that moved between sections of one part is not reported. Employer blocks are compared by their fields, not their number (unused
+    blocks may be deleted). The Employer of Record section is left to check_employer_of_record. level "resume": the resume part only."""
+    template = template or read_template()
+    if not template:
+        return []
+    have = {(part, lbl) for part, _, lbl, _ in p.get("layout", [])}
+    employer_labels = {lbl for _, sec, lbl, _ in p.get("layout", []) if sec == "EMPLOYER blocks"} | set(EMPLOYER_FIELDS)
+    out, seen = [], set()
+    for part, sec, lbl, val in template.get("layout", []):
+        if val and not is_placeholder(val):  # an instruction sentence with a colon, not a field (fields are blank or "[...]")
+            continue
+        if (part, lbl) in seen or EOR_SECTION in sec or (level == "resume" and part == "call"):
+            continue
+        seen.add((part, lbl))
+        if sec == "EMPLOYER blocks":
+            if p.get("employers") and lbl not in employer_labels:
+                out.append((sec, lbl))
+        elif (part, lbl) not in have:
+            out.append((sec or "PERSONAL DETAILS", lbl))
+    return out
 
 
 def find_profile():
@@ -285,13 +331,18 @@ def main(argv=None):
             print("STALE  " + x)
         for x in blank:
             print("BLANK  " + x + "  (answered with \"let me confirm\" on a call)")
+    missing = check_template(p, level=a.level)
+    for sec, lbl in missing:
+        print(f"MISSING  {sec}: {lbl}  (in Candidate Profile - TEMPLATE.txt, not in this profile; add the line and fill it in)")
     if not fixes:
         print("Ready for resumes and emails." if a.level == "resume" else
               ("Ready for vendor calls." if not blank and not stale else
                "Ready for resumes and emails; vendor calls: %d blank, %d stale." % (len(blank), len(stale))))
     else:
         print("%d thing(s) to fix before your first resume or email." % len(fixes))
-    return 0 if not fixes and not blank and not stale else 1
+    if missing:
+        print("%d field(s) of the template are not in this profile yet." % len(missing))
+    return 0 if not fixes and not blank and not stale and not missing else 1
 
 
 if __name__ == "__main__":

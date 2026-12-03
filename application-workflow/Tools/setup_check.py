@@ -117,7 +117,25 @@ def check_tracker(path):
             return "EXAMPLE rows left on %s; delete them (a missed one shows up as a fake job in the viewer), or make a fresh tracker with tracker_tool.py init" % ", ".join(left)
         sys.path.insert(0, HERE)
         import tracker_tool
+        fixes = []  # older than the template: what is missing, and the command that brings it up to date
+        ws = wb["Master Tracker"]
+        heads = [c for c in next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())]
+        cols = tracker_tool.missing_template_columns(heads)
+        if cols:
+            fixes.append("it lacks the template's column(s) %s; close it in Excel and run: %s Tools/tracker_tool.py add-columns \"%s\""
+                         % (", ".join(cols), PY, path))
+        hm = tracker_tool.header_map(heads)
+        st = hm.get(tracker_tool.norm("Pipeline Status"))
+        retired = {}
+        if st is not None:
+            for r in ws.iter_rows(min_row=2, values_only=True):
+                v = str(r[st] or "").strip().upper() if st < len(r) else ""
+                if v in tracker_tool.RETIRED_STATUSES:
+                    retired[v] = retired.get(v, 0) + 1
         old = {what for _, what in tracker_tool.old_dashboard_rows(wb)}
+        if retired and not old:  # the Dashboard was updated, but jobs are still in a retired status
+            fixes.append("%s job(s) are still in a retired status (%s); close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\""
+                         % (sum(retired.values()), ", ".join(sorted(retired)), PY, path))
         if old:
             why = []
             if old & {"applied", "excluded"}:
@@ -130,8 +148,8 @@ def check_tracker(path):
                 why.append("it still has the retired FOLLOW-UP status (the update moves any job in it to APPLIED, removes it from the "
                            "status list, and turns the Dashboard's Follow-Up Required row into Waiting for a reply; follow-ups are "
                            "tracked in Notes)")
-            return ("%s; close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\"" % ("; and ".join(why), PY, path))
-        return ""
+            fixes.append("%s; close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\"" % ("; and ".join(why), PY, path))
+        return " | ".join(fixes)
     finally:
         wb.close()
 
@@ -236,7 +254,7 @@ def main(argv=None):
         import profile_check
         probs = profile_check.check_resume(profile_check.read(prof))
         r.line(not probs, "Candidate Profile: %s" % os.path.basename(prof),
-               "%d thing(s) to fill or fix (first: %s); see them all with %s Tools/profile_check.py, or say \"Update my profile\""
+               "%d thing(s) to fill or fix (first: %s); see them all with %s Tools/profile_check.py, or run /check-setup"
                % (len(probs), probs[0] if probs else "", PY))
 
     ok, root, note = resumes_folder()
