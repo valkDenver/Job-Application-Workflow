@@ -8,4 +8,4 @@ Show my progress. My tracker is the path in `tracker_path.txt` (missing: tell me
 2. python Tools/tracker_tool.py report "<my tracker>" --days <"$ARGUMENTS" if I typed a number, else 7>
 3. python Tools/tracker_tool.py unsent "<my tracker>" --limit 0 (only to count the drafts not recorded as sent)
 
-Give me a short summary: totals by status, what I did in the period, how fast I reached first contact, and one line of next steps (for example: drafts not sent yet: run /email-sent; follow-ups due: run /email-follow-up; RESUME NEEDED jobs: run /build-resume all). Do not print the tracker or list every job.
+Give me a short summary: totals by status, what I did in the period, how fast I reached first contact (jobs received count on a 17:00-to-17:00 workday: if the report says jobs from the 17:00 run count for the next work day, tell me, so a low count tonight does not look like missing jobs), and one line of next steps (for example: drafts not sent yet: run /email-sent; follow-ups due: run /email-follow-up; RESUME NEEDED jobs: run /build-resume all). Do not print the tracker or list every job.

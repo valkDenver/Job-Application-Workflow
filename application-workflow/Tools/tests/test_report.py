@@ -113,6 +113,46 @@ def test_set_note_is_dated():
         check("today's resume is counted", json.loads(o)["resumes_new"] == 1, o)
 
 
+def test_workday_runs_17_to_17():
+    D = dt.date
+    check("before 17:00: that day", T.work_day(D(2026, 12, 3), "2026-12-03 16:59 MST") == D(2026, 12, 3))
+    check("17:00 and after: the next working day", T.work_day(D(2026, 12, 3), "2026-12-03 17:00 MST") == D(2026, 12, 4))
+    check("Friday evening counts on Monday", T.work_day(D(2026, 12, 4), "2026-12-04 17:03 MST") == D(2026, 12, 7))
+    check("over Thanksgiving: the next working day", T.work_day(D(2026, 11, 25), "2026-11-25 17:03 MST") == D(2026, 11, 30))
+    check("another zone is moved to Mountain", T.work_day(D(2026, 12, 3), "2026-12-03 18:30 EST") == D(2026, 12, 3)
+          and T.work_day(D(2026, 12, 3), "2026-12-03 16:30 PST") == D(2026, 12, 4))
+    check("no readable Run Timestamp: the Date Found", T.work_day(D(2026, 12, 6), "") == D(2026, 12, 6)
+          and T.work_day(D(2026, 12, 3), "time not available") == D(2026, 12, 3))
+    check("an Excel date and time", T.work_day(D(2026, 12, 3), dt.datetime(2026, 12, 3, 17, 3)) == D(2026, 12, 4))
+    check("seconds keep the zone", T.work_day(D(2026, 12, 3), "2026-12-03 18:30:12 EST") == D(2026, 12, 3)
+          and T.work_day(D(2026, 12, 3), "2026-12-03 17:03:12 MDT") == D(2026, 12, 4))
+    with tempfile.TemporaryDirectory() as d:
+        p = tracker(d, [
+            # last night's 17:00 job, drafted this morning: today's job, reached the same day
+            {"Job ID": "JOB-1001", "Pipeline Status": "EMAIL DRAFTED", "Date Found": "2026-12-02", "Run Timestamp": "2026-12-02 17:03 MST",
+             "Email Drafted Date": "2026-12-03 (no resume)"},
+            # drafted the same evening it arrived: still the same day, not before it
+            {"Job ID": "JOB-1002", "Pipeline Status": "EMAIL DRAFTED", "Date Found": "2026-12-02", "Run Timestamp": "2026-12-02 17:03 MST",
+             "Email Drafted Date": "2026-12-02 (no resume)"},
+            {"Job ID": "JOB-1003", "Pipeline Status": "REVIEW", "Date Found": "2026-12-03", "Run Timestamp": "2026-12-03 09:09 MST"},
+            {"Job ID": "JOB-1004", "Pipeline Status": "REVIEW", "Date Found": "2026-12-03", "Run Timestamp": "2026-12-03 17:03 MST"},  # tomorrow's
+            {"Job ID": "JOB-1005", "Pipeline Status": "REVIEW", "Date Found": "2026-12-03"},  # no Run Timestamp: its Date Found
+        ])
+        rc, o = run(d, "report", p, "--since", "2026-12-03", "--until", "2026-12-03", "--json")
+        n = json.loads(o)
+        check("jobs received on their work day", n["jobs_received"] == 4, n["jobs_received"])
+        check("emails drafted stay on their own day", n["emails_without_resume"] == 1, n)
+        check("reached the morning after: same day", (n["first_contacts"], n["days_to_first_contact"]["same day"]) == (1, 1), n)
+        rc, o = run(d, "report", p, "--since", "2026-12-02", "--until", "2026-12-02", "--json")
+        n = json.loads(o)
+        check("the evening's jobs are not the evening's day", n["jobs_received"] == 0 and n["after_cutoff"] == 2, n)
+        check("reached the evening it arrived: same day", (n["first_contacts"], n["days_to_first_contact"]["same day"]) == (1, 1), n)
+        rc, o = run(d, "report", p, "--since", "2026-12-03", "--until", "2026-12-03")
+        check("the report says the evening's jobs count for the next work day",
+              "Jobs received:     4 (workday 17:00 to 17:00 Mountain; 1 more from the 17:00 run count for the next work day)" in o
+              and "after the work day they count on: same day 1" in o, o)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
