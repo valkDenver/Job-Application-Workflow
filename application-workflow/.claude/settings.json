@@ -275,6 +275,38 @@
       "PowerShell(python3 Tools\\tracker_tool.py extend-ranges *)",
       "PowerShell(python3 Tools\\tracker_tool.py set *--confirmed-closed*)",
       "PowerShell(python3 Tools\\setup_check.py *--fix*)"
+    ],
+    "deny": [
+      "Bash(python Tools/tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "Bash(python Tools/tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "Bash(python Tools/tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "Bash(python Tools/tracker_tool.py edit *Applied Date=*)",
+      "Bash(python Tools/tracker_tool.py edit *Email Drafted Date=*)",
+      "Bash(python3 Tools/tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "Bash(python3 Tools/tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "Bash(python3 Tools/tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "Bash(python3 Tools/tracker_tool.py edit *Applied Date=*)",
+      "Bash(python3 Tools/tracker_tool.py edit *Email Drafted Date=*)",
+      "PowerShell(python Tools/tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "PowerShell(python Tools/tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "PowerShell(python Tools/tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "PowerShell(python Tools/tracker_tool.py edit *Applied Date=*)",
+      "PowerShell(python Tools/tracker_tool.py edit *Email Drafted Date=*)",
+      "PowerShell(python3 Tools/tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "PowerShell(python3 Tools/tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "PowerShell(python3 Tools/tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "PowerShell(python3 Tools/tracker_tool.py edit *Applied Date=*)",
+      "PowerShell(python3 Tools/tracker_tool.py edit *Email Drafted Date=*)",
+      "PowerShell(python Tools\\tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "PowerShell(python Tools\\tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "PowerShell(python Tools\\tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "PowerShell(python Tools\\tracker_tool.py edit *Applied Date=*)",
+      "PowerShell(python Tools\\tracker_tool.py edit *Email Drafted Date=*)",
+      "PowerShell(python3 Tools\\tracker_tool.py edit *Pipeline Status=APPLIED*)",
+      "PowerShell(python3 Tools\\tracker_tool.py edit *Pipeline Status=FOLLOW-UP*)",
+      "PowerShell(python3 Tools\\tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
+      "PowerShell(python3 Tools\\tracker_tool.py edit *Applied Date=*)",
+      "PowerShell(python3 Tools\\tracker_tool.py edit *Email Drafted Date=*)"
     ]
   }
 }

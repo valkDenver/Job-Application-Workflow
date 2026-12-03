@@ -89,6 +89,11 @@ SAFE_WRITES = {"tracker_tool.py": {"set", "import-feed"}, "resume_render.py": {"
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "skip", "reopen", "prune-excluded", "init", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
+# Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
+# applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
+# itself, not through Claude, so these rules do not touch it.
+MUST_DENY = ["tracker_tool.py edit *" + p + "*" for p in ("Pipeline Status=APPLIED", "Pipeline Status=FOLLOW-UP", "Pipeline Status=EMAIL DRAFTED",
+                                                        "Applied Date=", "Email Drafted Date=")]
 READS = {"tracker_tool.py": {"get", "list", "related", "followups", "drafted-notes", "summary", "report", "unsent", "reply-check", "skipped",
                              "check-contacts", "next-id", "last-run", "recheck-list"},
          "setup_check.py": {""}, "profile_check.py": {""}, "resume_check.py": {""}, "email_check.py": {"brief", "check", "batch"},
@@ -126,7 +131,10 @@ def test_settings():
                     rule = f"{shell}({py} Tools{sep}{r})"
                     check(f"{rule} asks", rule in p.get("ask", []))
     check("every skill is allowed", all(f"Skill({n})" in p["allow"] for n in EXPECTED))
-    check("nothing denied by accident", not p.get("deny"), p.get("deny"))
+    want_deny = {f"{shell}({py} Tools{sep}{r})" for shell, seps in (("Bash", "/"), ("PowerShell", "/\\")) for sep in seps
+                 for py in ("python", "python3") for r in MUST_DENY}
+    check("exactly the candidate-only changes are denied to Claude", set(p.get("deny", [])) == want_deny,
+          sorted(set(p.get("deny", [])) ^ want_deny))
 
 
 if __name__ == "__main__":

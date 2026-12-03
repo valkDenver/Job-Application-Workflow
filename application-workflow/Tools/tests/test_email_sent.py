@@ -223,6 +223,31 @@ def test_edit_fills_applied_date_for_applied_and_follow_up():
         check("an Applied Date already there is kept", str(value(p, "JOB-1004", "Applied Date"))[:10] == "2026-11-20", value(p, "JOB-1004", "Applied Date"))
 
 
+def test_set_never_marks_applied_and_drafts_need_a_gmail_thread():
+    rows = [{"Job ID": "JOB-1001", "Job Title": "A", "Pipeline Status": "RESUME CREATED", "Resume Filename": "a.docx"},
+            {"Job ID": "JOB-1002", "Job Title": "B", "Pipeline Status": "REVIEW"}]
+    with tempfile.TemporaryDirectory() as d:
+        p = tracker(d, rows)
+        for st in ("APPLIED", "FOLLOW-UP", "applied"):
+            rc, o = run(d, "set", p, "JOB-1001", "--set", f"Pipeline Status={st}")
+            check(f"set refuses {st}", rc == 2 and "Only the candidate marks" in o and value(p, "JOB-1001", "Pipeline Status") == "RESUME CREATED", o)
+        rc, o = run(d, "set", p, "JOB-1001", "--set", "Pipeline Status=EMAIL DRAFTED", "--email-drafted", "none", "--note", "Situation 3")
+        check("EMAIL DRAFTED without a Gmail thread is refused", rc == 2 and "Gmail thread" in o and value(p, "JOB-1001", T.EMAIL_COL) is None, o)
+        rc, o = run(d, "set", p, "JOB-1001", "--email-drafted", "none", "--note", "Follow-up #1")
+        check("--email-drafted alone also needs the thread", rc == 2 and value(p, "JOB-1001", T.EMAIL_COL) is None, o)
+        rc, o = run(d, "set", p, "JOB-1001", "--set", "Pipeline Status=EMAIL DRAFTED", "--email-drafted", "none",
+                    "--note", "Situation 3, Version A, Gmail thread 18c0aa11bb")
+        notes = value(p, "JOB-1001", "Notes") or ""
+        check("Module 04's draft is recorded, with a status note", rc == 0 and value(p, "JOB-1001", "Pipeline Status") == "EMAIL DRAFTED"
+              and "Pipeline Status set to EMAIL DRAFTED by Claude (tracker_tool set) (was RESUME CREATED)" in notes, (o, notes))
+        rc, o = run(d, "set", p, "JOB-1002", "--set", "Pipeline Status=RESUME NEEDED")
+        check("every status change writes a note", "Pipeline Status set to RESUME NEEDED by Claude" in (value(p, "JOB-1002", "Notes") or ""), o)
+        rc, o = run(d, "set", p, "JOB-1002", "--note", "just a note")
+        check("no note about a status that did not change", (value(p, "JOB-1002", "Notes") or "").count("Pipeline Status set to") == 1, o)
+        rc, o = run(d, "edit", p, "JOB-1002", "--set", "Pipeline Status=APPLIED")
+        check("the viewer (edit) still marks APPLIED", rc == 0 and value(p, "JOB-1002", "Pipeline Status") == "APPLIED", o)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

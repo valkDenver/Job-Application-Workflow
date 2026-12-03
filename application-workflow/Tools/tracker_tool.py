@@ -77,8 +77,13 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  --email-drafted records the draft: Email Drafted Date = today plus "(resume attached)" or "(no resume)".
                                  Module 04 passes it with Pipeline Status=EMAIL DRAFTED; the date is written even when the status
                                  itself cannot move (already further along). The column is created at the end if it is missing.
+                                 EMAIL DRAFTED and --email-drafted need the draft's "Gmail thread <threadId>" in --note (only a Gmail
+                                 draft Module 04 created is recorded this way); otherwise nothing is changed.
                                  Pipeline Status only moves forward: a backward move is skipped and reported, the other fields
                                  are still written. A job whose status is SKIPPED or CLOSED is not changed unless --confirmed-closed.
+                                 Never APPLIED or FOLLOW-UP: only the candidate marks those, in the tracker viewer (edit), after
+                                 applying; dice-auto-apply records its own. Every status change writes a dated Notes line
+                                 "Pipeline Status set to <status> by Claude (tracker_tool set) (was <old status>)".
   prune-excluded [--days 14]     delete Excluded Jobs rows older than N days, always keeping every row of the most recent run
   edit <JOB-####> [--set "Field=Value" ...] [--note "text"] [--reason "text"] [--if-unchanged-since EPOCH]
                                  what the user does by hand (used by the tracker viewer's edit panel). Fields: Pipeline Status (any
@@ -136,6 +141,7 @@ MASTER, JDS, EXCL = "Master Tracker", "JD Store", "Excluded Jobs"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "CALL READY": 2, "VENDOR CALLED": 3, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "FOLLOW-UP": 8, "CLOSED": 9}  # SKIPPED is handled separately
 SETTABLE = ["Pipeline Status", "Vendor Call Date", "Resume Filename", "Resume Path", "Follow-Up Date"]
+CANDIDATE_ONLY_STATUSES = ("APPLIED", "FOLLOW-UP")  # set never writes these: the candidate in the viewer, or dice-auto-apply (its own writer)
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
 REPLY_COL = "Reply Date"  # the day the recruiter's side first replied by email (Module 04 reads the Gmail thread; auto-replies do not count)
@@ -968,6 +974,15 @@ def cmd_set(a):
         changes[match] = v.strip()
     email_flag = getattr(a, "email_drafted", None)
     want_email = email_flag is not None or changes.get("Pipeline Status", "").upper() == "EMAIL DRAFTED"
+    # Owner's rule (2026-12-02): a job is APPLIED only when it was really applied to. Dice auto-apply records its own applications and
+    # the candidate marks the others in the tracker viewer (edit), after applying. This command is what Claude runs, so it never sets them.
+    if changes.get("Pipeline Status", "").strip().upper() in CANDIDATE_ONLY_STATUSES:
+        raise Refused(f'Only the candidate marks a job {changes["Pipeline Status"].strip().upper()}: in the tracker viewer (Edit this job), after '
+                      "actually applying. Dice auto-apply records its own applications. Nothing was changed.")
+    # EMAIL DRAFTED and the Email Drafted Date record a draft Module 04 created in Gmail: its note names the draft's Gmail thread.
+    if want_email and not THREAD.search(a.note or ""):
+        raise Refused('EMAIL DRAFTED and the Email Drafted Date are recorded only for a Gmail draft Module 04 created: give its "Gmail thread '
+                      '<threadId>" in --note. An email drafted any other way is marked by the candidate in the tracker viewer. Nothing was changed.')
     firsts = {}  # date columns recorded once: the first send, the first submission
     for col, val, flag in ((SENT_COL, getattr(a, "email_sent", None), "--email-sent"), (SUBMIT_COL, getattr(a, "submitted", None), "--submitted"),
                            (REPLY_COL, getattr(a, "replied", None), "--replied")):
@@ -1026,6 +1041,9 @@ def cmd_set(a):
                 continue
             changes[f] = new
     notes = []
+    if "Pipeline Status" in changes:  # every status change leaves a note, like the viewer's, so it is never mistaken for a hand edit in Excel
+        notes.append(f"{dt.date.today().isoformat()}: Pipeline Status set to {changes['Pipeline Status']} by Claude (tracker_tool set)"
+                     f" (was {cur or 'blank'})")
     if "Resume Path" in changes or changes.get("Resume Filename"):
         notes += resume_path_change(ws, hm, r, want, changes, report)
     if a.note:
