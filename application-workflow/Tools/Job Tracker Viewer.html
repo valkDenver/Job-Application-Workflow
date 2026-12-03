@@ -331,7 +331,7 @@ function attachTip(node,j){const t=tierText(j);if(!t)return;node.classList.add('
  const off=()=>{tipEl().style.display='none'};
  node.addEventListener('mouseenter',on);node.addEventListener('mouseleave',off);node.addEventListener('focus',on);node.addEventListener('blur',off);
  node.addEventListener('click',e=>{tipEl().style.display==='block'?off():on()})}
-const STATUSES=['REVIEW','SHORTLIST','RESUME NEEDED','RESUME CREATED','EMAIL DRAFTED','APPLIED','FOLLOW-UP','CLOSED','SKIPPED'];
+const STATUSES=['REVIEW','SHORTLIST','RESUME NEEDED','RESUME CREATED','EMAIL DRAFTED','APPLIED','CLOSED','SKIPPED'];
 const isoDate=v=>{const m=String(v||'').match(/^\d{4}-\d{2}-\d{2}/);return m?m[0]:''};
 function editPanel(j){
  const id=j['Job ID'],has=k=>fields.includes(k),box=el('div','edit');

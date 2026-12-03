@@ -204,7 +204,7 @@ def test_reply_date_followups_sent_and_reply_check():
         check("no Email Sent Date column: nothing to check", rc == 0 and "no \"Email Sent Date\" column" in o, o)
 
 
-def test_edit_fills_applied_date_for_applied_and_follow_up():
+def test_edit_fills_applied_date_and_follow_up_is_retired():
     import datetime as dt
     today = dt.date.today().isoformat()
     rows = [{"Job ID": "JOB-1001", "Job Title": "A", "Pipeline Status": "EMAIL DRAFTED"},
@@ -215,11 +215,9 @@ def test_edit_fills_applied_date_for_applied_and_follow_up():
         p = tracker(d, rows)
         run(d, "edit", p, "JOB-1001", "--set", "Pipeline Status=APPLIED")
         check("APPLIED fills today", value(p, "JOB-1001", "Applied Date") == today, value(p, "JOB-1001", "Applied Date"))
-        run(d, "edit", p, "JOB-1002", "--set", "Pipeline Status=FOLLOW-UP")
-        check("FOLLOW-UP from an earlier status fills today", value(p, "JOB-1002", "Applied Date") == today, value(p, "JOB-1002", "Applied Date"))
-        run(d, "edit", p, "JOB-1003", "--set", "Pipeline Status=FOLLOW-UP")
-        check("an APPLIED job moved to FOLLOW-UP gets no guessed date", not value(p, "JOB-1003", "Applied Date"), value(p, "JOB-1003", "Applied Date"))
-        run(d, "edit", p, "JOB-1004", "--set", "Pipeline Status=FOLLOW-UP")
+        rc, o = run(d, "edit", p, "JOB-1002", "--set", "Pipeline Status=FOLLOW-UP")
+        check("FOLLOW-UP is no longer a status", rc == 2 and "not a Pipeline Status" in o and value(p, "JOB-1002", "Pipeline Status") == "EMAIL DRAFTED", o)
+        run(d, "edit", p, "JOB-1004", "--set", "Pipeline Status=APPLIED")
         check("an Applied Date already there is kept", str(value(p, "JOB-1004", "Applied Date"))[:10] == "2026-11-20", value(p, "JOB-1004", "Applied Date"))
 
 
@@ -228,9 +226,11 @@ def test_set_never_marks_applied_and_drafts_need_a_gmail_thread():
             {"Job ID": "JOB-1002", "Job Title": "B", "Pipeline Status": "REVIEW"}]
     with tempfile.TemporaryDirectory() as d:
         p = tracker(d, rows)
-        for st in ("APPLIED", "FOLLOW-UP", "applied"):
+        for st in ("APPLIED", "applied"):
             rc, o = run(d, "set", p, "JOB-1001", "--set", f"Pipeline Status={st}")
             check(f"set refuses {st}", rc == 2 and "Only the candidate marks" in o and value(p, "JOB-1001", "Pipeline Status") == "RESUME CREATED", o)
+        rc, o = run(d, "set", p, "JOB-1001", "--set", "Pipeline Status=FOLLOW-UP")
+        check("set refuses the retired FOLLOW-UP", rc == 2 and "not a Pipeline Status" in o, o)
         rc, o = run(d, "set", p, "JOB-1001", "--set", "Pipeline Status=EMAIL DRAFTED", "--email-drafted", "none", "--note", "Situation 3")
         check("EMAIL DRAFTED without a Gmail thread is refused", rc == 2 and "Gmail thread" in o and value(p, "JOB-1001", T.EMAIL_COL) is None, o)
         rc, o = run(d, "set", p, "JOB-1001", "--email-drafted", "none", "--note", "Follow-up #1")

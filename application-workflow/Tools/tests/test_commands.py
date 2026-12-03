@@ -92,7 +92,7 @@ MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reo
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
 # itself, not through Claude, so these rules do not touch it.
-MUST_DENY = ["tracker_tool.py edit *" + p + "*" for p in ("Pipeline Status=APPLIED", "Pipeline Status=FOLLOW-UP", "Pipeline Status=EMAIL DRAFTED",
+MUST_DENY = ["tracker_tool.py edit *" + p + "*" for p in ("Pipeline Status=APPLIED", "Pipeline Status=EMAIL DRAFTED",
                                                         "Applied Date=", "Email Drafted Date=")]
 READS = {"tracker_tool.py": {"get", "list", "related", "followups", "drafted-notes", "summary", "report", "unsent", "reply-check", "skipped",
                              "check-contacts", "next-id", "last-run", "recheck-list"},

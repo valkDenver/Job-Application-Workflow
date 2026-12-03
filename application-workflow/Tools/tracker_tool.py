@@ -13,10 +13,12 @@ Read commands (never change the file):
                                  it creates a new resume, Module 02 for "already submitted to this client?"
   followups [--jobs JOB-####,...] [--on YYYY-MM-DD] [--due] [--limit 10]
                                  jobs whose email may need a follow-up (Module 04 follow-up mode), grouped by recruiter email.
-                                 --jobs: exactly those jobs; --on: jobs whose email was drafted that day; --due (default): jobs whose
-                                 Follow-Up Date has arrived, or, with no Follow-Up Date, whose email is at least 1 business day old.
-                                 A job counts when its status is EMAIL DRAFTED, it has an Email Drafted Date, or Notes holds a
-                                 Situation tag. SKIPPED and CLOSED jobs are left out. Prints at most --limit jobs (0 = all)
+                                 --jobs: exactly those jobs; --on: jobs whose email was drafted that day (a job counts when its
+                                 status is EMAIL DRAFTED, it has an Email Drafted Date, or Notes holds a Situation tag); --due
+                                 (default): the follow-ups due today (followup_due): the latest email to the recruiter (the first one,
+                                 or a follow-up recorded as sent) went out in the last 2 working days before today (weekends and
+                                 holidays skipped), no Reply Date, fewer than 2 follow-ups sent. SKIPPED and CLOSED jobs are left
+                                 out. Prints at most --limit jobs (0 = all)
   next-id                        the next available Job ID (highest JOB number found + 1)
   drafted-notes [--exclude JOB-####]
                                  for jobs that have an email drafted (Pipeline Status EMAIL DRAFTED, an Email Drafted Date, or a Situation tag in Notes):
@@ -31,11 +33,13 @@ Read commands (never change the file):
                                  --rotate: no drafts from today, the recruiters checked least recently first, and the listed jobs are
                                  recorded as checked today in "<tracker>.sendcheck.json" (the only file it writes; never the tracker).
                                  Module 04's "Check my sent emails" and its automatic send check (Section 10D) use it
-  reply-check [--days 30] [--limit 10]
+  reply-check [--days 30] [--limit 10] [--followups-only]
                                  sent jobs to check in Gmail (not SKIPPED or CLOSED), grouped by recruiter: a first email sent in the
                                  last --days days with no Reply Date, or a follow-up drafted ("Follow-up #N") not recorded as sent.
                                  Prints Email Sent Date, Reply Date, those follow-up numbers and the latest Gmail thread in Notes.
-                                 Module 04's "Check my sent emails" uses it after unsent
+                                 Module 04's "Check my sent emails" uses it after unsent. --followups-only: only jobs with no reply
+                                 and a follow-up drafted in the last --days days and not recorded as sent, newest first (the
+                                 automatic send check, so follow-ups sent stop counting as due)
   report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days 7] [--json]
                                  what was done in a period (default: the last 7 days up to today): jobs received (Date Found),
                                  vendor calls (each "Vendor call" note; on older rows a Vendor Call Date recorded by Module 02 or the viewer), resumes new and reused and follow-ups drafted (dated Notes lines),
@@ -81,7 +85,7 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  draft Module 04 created is recorded this way); otherwise nothing is changed.
                                  Pipeline Status only moves forward: a backward move is skipped and reported, the other fields
                                  are still written. A job whose status is SKIPPED or CLOSED is not changed unless --confirmed-closed.
-                                 Never APPLIED or FOLLOW-UP: only the candidate marks those, in the tracker viewer (edit), after
+                                 Never APPLIED: only the candidate marks it, in the tracker viewer (edit), after
                                  applying; dice-auto-apply records its own. Every status change writes a dated Notes line
                                  "Pipeline Status set to <status> by Claude (tracker_tool set) (was <old status>)".
   call <JOB-####> --by recruiter|me --note "what was discussed" [--date YYYY-MM-DD]
@@ -98,8 +102,7 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  Calls are not edited here: use call. Clearing an email date, resume filename or path
                                  writes a dated Notes line. Editing the Email Drafted Date keeps its "(resume attached)" tag.
                                  Writes the dated Notes lines the modules rely on (status change, skipped/reopened, "recruiter email
-                                 supplied by me"). Setting APPLIED, or FOLLOW-UP on a job not yet APPLIED, fills Applied Date with
-                                 today when it is empty (an APPLIED job moved to FOLLOW-UP keeps its Applied Date as it is).
+                                 supplied by me"). Setting APPLIED fills Applied Date with today when it is empty.
                                  --if-unchanged-since refuses when the file was saved by someone else after that time.
   skip <JOB-####> --reason "text" [--force]
                                  the user decided not to pursue this job: Pipeline Status = SKIPPED, Skip Reason = "Manual: <text>",
@@ -113,9 +116,11 @@ Write commands (refuse to run while the workbook is open in Excel):
                                  row 1000) so they cover new jobs, and bring an older Dashboard up to date (Applied counts every job
                                  with an Applied Date, so it no longer shrinks when a job moves to FOLLOW-UP; the always-empty
                                  "Excluded Jobs (last 14 days)" row becomes Skipped; the retired CALL READY and VENDOR CALLED
-                                 statuses leave the dropdown and the Read Me, jobs still in them go back to REVIEW with a note, and
+statuses leave the dropdown and the Read Me, jobs still in them go back to REVIEW with a note, and
                                  the Dashboard's Call Ready / Vendor Called rows become "Jobs with a vendor call" and "Calls started
-                                 by the recruiter"). Safe to repeat; changes nothing if already up to date.
+                                 by the recruiter"; the retired FOLLOW-UP status goes the same way, its jobs to APPLIED, and the
+                                 Dashboard's "Follow-Up Required" row becomes "Waiting for a reply"). Safe to repeat; changes nothing
+                                 if already up to date.
 
 Setup command (no tracker argument; candidate-only, not in the publisher's copy of this file):
   init --name "<your name>" [--folder <folder>]
@@ -147,11 +152,15 @@ import contact_clean as cc
 
 MASTER, JDS, EXCL = "Master Tracker", "JD Store", "Excluded Jobs"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
-        "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "FOLLOW-UP": 8, "CLOSED": 9}  # SKIPPED is handled separately
+        "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "CLOSED": 9}  # SKIPPED is handled separately
 SETTABLE = ["Pipeline Status", "Resume Filename", "Resume Path", "Follow-Up Date"]
 # A vendor call is an event, not a Pipeline Status (owner, 2026-12-02): it can happen at any stage and more than once. `call` records it as
 # a Notes line "YYYY-MM-DD: Vendor call (recruiter called|I called): <discussion>" and fills Vendor Call Date with the first call's day.
-RETIRED_STATUSES = ("CALL READY", "VENDOR CALLED")  # extend-ranges moves rows still in them back to REVIEW
+# Retired Pipeline Statuses -> (the status extend-ranges moves a row still in one to, why). FOLLOW-UP (2026-12-03): no tool set it and
+# it meant the same as APPLIED; follow-ups are tracked by the "Follow-up #N" / "Follow-up sent: #N" notes (see followup_due).
+RETIRED_STATUSES = {"CALL READY": ("REVIEW", "vendor calls are logged as events now"),
+                    "VENDOR CALLED": ("REVIEW", "vendor calls are logged as events now"),
+                    "FOLLOW-UP": ("APPLIED", "follow-ups are tracked in Notes; the job was applied to")}
 CALL_NOTE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})[:,]?\s*Vendor call \((recruiter called|I called)\)", re.I)
 CALL_BY = {"recruiter": "recruiter called", "me": "I called"}
 LEGACY_CALL_MARK = re.compile(r"set to VENDOR CALLED|Call claims:|Rate and terms:", re.I)  # how a call was recorded before `call` existed
@@ -166,7 +175,7 @@ def recorded_calls(notes, first_call):
     if days:
         return days
     return [first_call] if first_call and LEGACY_CALL_MARK.search(notes) else []
-CANDIDATE_ONLY_STATUSES = ("APPLIED", "FOLLOW-UP")  # set never writes these: the candidate in the viewer, or dice-auto-apply (its own writer)
+CANDIDATE_ONLY_STATUSES = ("APPLIED",)  # set never writes these: the candidate in the viewer, or dice-auto-apply (its own writer)
 EMAIL_COL = "Email Drafted Date"
 SENT_COL = "Email Sent Date"  # the day my first email for the job was actually sent (Module 04 checks Gmail; the draft date is EMAIL_COL)
 REPLY_COL = "Reply Date"  # the day the recruiter's side first replied by email (Module 04 reads the Gmail thread; auto-replies do not count)
@@ -383,6 +392,63 @@ def _next_business_day(d):
     return d
 
 
+# Follow-ups due (owner's rule, 2026-12-03): a job needs a follow-up today when the LATEST email to the recruiter (the first email or a
+# follow-up) went out between the 2nd working day before today and yesterday, the recruiter has not replied (Reply Date), fewer than
+# FOLLOWUP_MAX follow-ups have been sent ("Follow-up sent: #N" notes), and the job is not SKIPPED or CLOSED. An older email without a
+# follow-up drops out; a follow-up sent today makes the next one due from tomorrow. The status page uses the same rule (attention_facts).
+FOLLOWUP_MAX = 2
+FOLLOWUP_SENT_LINE = re.compile(r"(\d{4}-\d{2}-\d{2})[:,]?\s*Follow-up sent: #(\d+)")
+_HOLIDAYS = {}
+
+
+def us_holidays(year):
+    """US federal holidays (observed dates) and the Friday after Thanksgiving: the days without a follow-up deadline. The publisher's
+    status page has the same list (candidate_status.holidays) plus its own additions."""
+    if year not in _HOLIDAYS:
+        def nth(month, weekday, n):
+            if n > 0:
+                d = dt.date(year, month, 1)
+                return d + dt.timedelta(days=(weekday - d.weekday()) % 7 + 7 * (n - 1))
+            d = dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)
+            return d - dt.timedelta(days=(d.weekday() - weekday) % 7)
+        obs = lambda d: d - dt.timedelta(days=1) if d.weekday() == 5 else d + dt.timedelta(days=1) if d.weekday() == 6 else d
+        thanks = nth(11, 3, 4)
+        _HOLIDAYS[year] = {obs(dt.date(year, 1, 1)), nth(1, 0, 3), nth(2, 0, 3), nth(5, 0, -1), obs(dt.date(year, 6, 19)),
+                           obs(dt.date(year, 7, 4)), nth(9, 0, 1), nth(10, 0, 2), obs(dt.date(year, 11, 11)), thanks,
+                           thanks + dt.timedelta(days=1), obs(dt.date(year, 12, 25))}
+    return _HOLIDAYS[year]
+
+
+def is_workday(d):
+    return d.weekday() < 5 and d not in us_holidays(d.year) and d not in us_holidays(d.year + 1)
+
+
+def followup_window(day, workdays=2):
+    """(first, last): the days whose emails need a follow-up on `day`: from the `workdays`-th working day before `day` to the day before."""
+    d, n = day, 0
+    while n < workdays:
+        d -= dt.timedelta(days=1)
+        n += is_workday(d)
+    return d, day - dt.timedelta(days=1)
+
+
+def followup_due(status, sent, replied, notes, day):
+    """(due, next follow-up number, day of the latest email) for one job on `day` (see FOLLOWUP_MAX above). sent: Email Sent Date as a
+    date or None; replied: the Reply Date cell (any value = the recruiter replied)."""
+    if not sent or replied or status.upper() in ("SKIPPED", "CLOSED"):
+        return False, 0, None
+    done = {}
+    for m in FOLLOWUP_SENT_LINE.finditer(notes or ""):
+        d = _day(m.group(1))
+        if d:
+            done[int(m.group(2))] = d
+    last = max([sent] + list(done.values()))
+    if len(done) >= FOLLOWUP_MAX:
+        return False, 0, last
+    first, end = followup_window(day)
+    return first <= last <= end, len(done) + 1, last
+
+
 def cmd_followups(a):
     wb = open_read(a.tracker)
     head, it = rows_of(sheet(wb, MASTER))
@@ -449,10 +515,7 @@ def cmd_followups(a):
                 picked.append(r)
     else:
         for r in rows:
-            if cell(r, "Pipeline Status").upper() in ("SKIPPED", "CLOSED") or not evidence(r):
-                continue
-            dd = due_date(r)
-            if dd and dd <= today.isoformat():
+            if followup_due(cell(r, "Pipeline Status"), _day(cell(r, SENT_COL)), cell(r, REPLY_COL), cell(r, "Notes"), today)[0]:
                 picked.append(r)
 
     def sortkey(r):
@@ -461,12 +524,14 @@ def cmd_followups(a):
     picked.sort(key=sortkey)
     total = len(picked)
     shown = picked if not a.limit else picked[:a.limit]
-    how = f"--jobs {','.join(wanted)}" if wanted else (f"--on {a.on}" if a.on else "due today or earlier")
+    first, end = followup_window(today)
+    how = f"--jobs {','.join(wanted)}" if wanted else (f"--on {a.on}" if a.on else
+          f"due today: latest email sent {first.isoformat()} to {end.isoformat()}, no reply, fewer than {FOLLOWUP_MAX} follow-ups sent")
     out(f"{total} job(s) for follow-up ({how}; today is {today.isoformat()}, {today.strftime('%A')})")
     for n in notes_out:
         out("NOTE: " + n)
     if shown:
-        out("\t".join(["Recruiter Email", "Job ID", "Job Title", "Status", "Recruiter Name", "Last email date", "Email tag", "Follow-Up Date", "Due",
+        out("\t".join(["Recruiter Email", "Job ID", "Job Title", "Status", "Recruiter Name", "Last email sent", "Email tag", "Follow-Up Date", "Due today",
                        "Resume file", "Hourly Rate", "Rate Verified", "C2C Status", "Follow-ups so far", "Gmail thread"]))
     for r in shown:
         notes = cell(r, "Notes")
@@ -475,8 +540,10 @@ def cmd_followups(a):
         ev = cell(r, EMAIL_COL)
         tag = re.search(r"\(([^)]*)\)", ev)
         g = lambda n: re.sub(r"\s+", " ", cell(r, n)).replace("\t", " ")
+        due, nxt, last = followup_due(cell(r, "Pipeline Status"), _day(cell(r, SENT_COL)), cell(r, REPLY_COL), notes, today)
+        last_txt = last.isoformat() if last else (last_email_date(r) + " (draft, not sent)" if last_email_date(r) else "-")
         out("\t".join([g("Recruiter Email") or "(none)", text(r[idc]), g("Job Title"), g("Pipeline Status"), g("Recruiter Name") or "-",
-                       last_email_date(r) or "-", tag.group(1) if tag else "-", _first_date(cell(r, "Follow-Up Date")) or "-", due_date(r) or "-",
+                       last_txt, tag.group(1) if tag else "-", _first_date(cell(r, "Follow-Up Date")) or "-", f"follow-up #{nxt}" if due else "-",
                        "yes" if (cell(r, "Resume Filename") or cell(r, "Resume Path")) else "no", g("Hourly Rate") or "-", g("Rate Verified?") or "-",
                        g("C2C Status")[:60] or "-", str(max(nums) if nums else 0), tids[-1] if tids else "-"]))
     if len(shown) < total:
@@ -659,8 +726,8 @@ ACTIVITY_COLS = ("Vendor Call Date", EMAIL_COL, SENT_COL, SUBMIT_COL, "Applied D
 
 def attention_facts(tracker, day=None):
     """For a daily status across candidates (publisher side, read only): {'last_active': date or None, 'drafts_not_sent': n (drafted
-    before `day`, no Email Sent Date), 'followups_due': n (Follow-Up Date on or before `day`, job not SKIPPED or CLOSED, and not one of those unsent drafts
-    unless it has an Applied Date; a tracker without the Email Sent Date column keeps every such job)}."""
+    before `day`, no Email Sent Date), 'followups_due': n (followup_due(): the latest email sent in the last 2 working days before `day`,
+    no reply, fewer than FOLLOWUP_MAX follow-ups sent)}."""
     day = day or dt.date.today()
     wb = open_read(tracker)
     try:
@@ -671,7 +738,6 @@ def attention_facts(tracker, day=None):
         def cell(r, name):
             i = hm.get(norm(name))
             return r[i] if i is not None and i < len(r) else None
-        has_sent = norm(SENT_COL) in hm
         last, unsent, due = None, 0, 0
         for r in it:
             if job_no(r[idc] if idc < len(r) else None) is None:
@@ -694,13 +760,7 @@ def attention_facts(tracker, day=None):
             drafted = _day(cell(r, EMAIL_COL))
             unsent_draft = bool(drafted and drafted < day and not text(cell(r, SENT_COL)))
             unsent += unsent_draft
-            fu = _day(cell(r, "Follow-Up Date"))
-            # An email never recorded as sent is counted above as unsent, not as a follow-up (it needs sending or recording first).
-            # Without an Email Sent Date column every draft looks unsent, so the old rule stays there; an applied job still counts.
-            if unsent_draft and has_sent and not text(cell(r, "Applied Date")):
-                continue
-            if fu and fu <= day:
-                due += 1
+            due += followup_due(status, _day(cell(r, SENT_COL)), text(cell(r, REPLY_COL)), text(cell(r, "Notes")), day)[0]
         return {"last_active": last, "drafts_not_sent": unsent, "followups_due": due}
     finally:
         close_all()
@@ -780,7 +840,9 @@ def cmd_unsent(a):
 
 def cmd_reply_check(a):
     """Sent jobs to check in Gmail, grouped by recruiter, for Module 04's send check: a first email sent in the last --days days with no
-    Reply Date yet, or any sent job with a follow-up drafted ("Follow-up #N" in Notes) that is not recorded as sent."""
+    Reply Date yet, or any sent job with a follow-up drafted ("Follow-up #N" in Notes) that is not recorded as sent. --followups-only (the
+    automatic send check): only jobs with no reply and a follow-up drafted in the last --days days and not recorded as sent, newest first,
+    so a follow-up the candidate sent stops counting as due (followup_due) soon after."""
     wb = open_read(a.tracker)
     head, it = rows_of(sheet(wb, MASTER))
     hm = header_map(head)
@@ -805,12 +867,20 @@ def cmd_reply_check(a):
         drafted = {int(n) for n in re.findall(r"Follow-up #(\d+)", notes)}
         unsent_fu = sorted(drafted - {int(n) for n in FOLLOWUP_SENT.findall(notes)})
         replied = cell(r, REPLY_COL)
-        if (replied or sent < since) and not unsent_fu:
+        last_draft = max((m.group(1) for m in re.finditer(r"(\d{4}-\d{2}-\d{2})[:,]?\s*Follow-up #\d+", notes)), default="")
+        if getattr(a, "followups_only", False):
+            if replied or not unsent_fu or last_draft < since.isoformat():
+                continue
+        elif (replied or sent < since) and not unsent_fu:
             continue
         threads = THREAD.findall(notes)
         jobs.append((cell(r, "Recruiter Email").lower(), cell(r, "Job ID"), cell(r, "Job Title"), sent.isoformat(), replied or "-",
-                     ",".join(f"#{n}" for n in unsent_fu) or "-", threads[-1] if threads else ""))
-    jobs.sort(key=lambda x: (x[0], x[3]))
+                     ",".join(f"#{n}" for n in unsent_fu) or "-", threads[-1] if threads else "", last_draft))
+    if getattr(a, "followups_only", False):  # the newest follow-up drafts first (they decide what is due now)
+        jobs.sort(key=lambda x: (x[7], x[0]), reverse=True)
+    else:
+        jobs.sort(key=lambda x: (x[0], x[3]))
+    jobs = [j[:7] for j in jobs]
     recruiters = list(dict.fromkeys(j[0] for j in jobs))
     shown = recruiters if not a.limit else recruiters[:a.limit]
     out(f"{len(jobs)} sent job(s) to check (no Reply Date and sent in the last {a.days} days, or a follow-up drafted and not recorded as sent),"
@@ -1509,9 +1579,8 @@ def cmd_edit(a):
             notes.append(f"{today}: Reopened by me (was skipped" + (": " + strip_manual(old) if old else "") + f"); Pipeline Status set to {new}")
         else:
             notes.append(f"{today}: Pipeline Status set to {new} by me (was {cur or 'blank'})")
-        # Applying is APPLIED, or FOLLOW-UP straight from an earlier status. An APPLIED job moved on to FOLLOW-UP was applied to before:
-        # its day is unknown, so no date is guessed (the status page lists such jobs as having no Applied Date).
-        applying = new == "APPLIED" or (new == "FOLLOW-UP" and cur not in ("APPLIED", "FOLLOW-UP"))
+        # Marking APPLIED records the day (FOLLOW-UP is no longer a status: follow-ups are tracked in Notes).
+        applying = new == "APPLIED"
         if applying and "Applied Date" not in changes and not text(cell("Applied Date").value):
             changes["Applied Date"] = today
         if new != cur and new == "EMAIL DRAFTED" and EMAIL_COL not in changes and not text(cell(EMAIL_COL).value):
@@ -1596,9 +1665,24 @@ def calls_formula(wb, end=100000, recruiter=False):
     return f'=COUNTIFS({rng(idc)},"JOB-*",{rng(vc)},"<>")'
 
 
-def retire_call_statuses(wb):
-    """The retired CALL READY / VENDOR CALLED statuses: rows still in them go back to REVIEW (with a note), and they leave the status
-    dropdown and the Read Me. Returns what changed."""
+WAITING_LABEL = "Waiting for a reply"
+
+
+def waiting_formula(wb, end=100000):
+    """Dashboard: jobs whose first email was sent (Email Sent Date) and that have no Reply Date, not SKIPPED or CLOSED. Adds the two
+    columns when they are missing, so the formula always covers them (follow-ups due themselves need Notes: tracker_tool followups)."""
+    from openpyxl.utils import get_column_letter as col
+    ws = wb[MASTER]
+    sc, rc = ensure_column(ws, SENT_COL, 18)[0], ensure_column(ws, REPLY_COL, 18)[0]
+    hm = header_map([c.value for c in ws[1]])
+    idc, st = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Pipeline Status", 16)))
+    rng = lambda c: f"'{MASTER}'!${c}$2:${c}${end}"
+    return (f'=COUNTIFS({rng(idc)},"JOB-*",{rng(col(sc))},"<>",{rng(col(rc))},"",{rng(st)},"<>SKIPPED",{rng(st)},"<>CLOSED")')
+
+
+def retire_statuses(wb):
+    """The retired statuses (RETIRED_STATUSES): rows still in one move to its new status (with a note), and they leave the status dropdown
+    and the Read Me. Returns what changed."""
     done = []
     if MASTER in wb.sheetnames:
         ws = wb[MASTER]
@@ -1606,16 +1690,16 @@ def retire_call_statuses(wb):
         st, idc = hm.get(norm("Pipeline Status")), hm.get(norm("Job ID"))
         if st is not None and idc is not None:
             today = dt.date.today().isoformat()
-            moved = 0
+            moved = {}
             for r in range(2, ws.max_row + 1):
                 old = text(ws.cell(r, st + 1).value).upper()
                 if old in RETIRED_STATUSES and job_no(ws.cell(r, idc + 1).value) is not None:
-                    ws.cell(r, st + 1).value = "REVIEW"
-                    append_note(ws, r, hm, f"{today}: Pipeline Status {old} retired (vendor calls are logged as events now); "
-                                           f"Pipeline Status set to REVIEW")
-                    moved += 1
-            if moved:
-                done.append(f"{moved} job(s) in CALL READY or VENDOR CALLED moved back to REVIEW (calls are logged as events now)")
+                    new, why = RETIRED_STATUSES[old]
+                    ws.cell(r, st + 1).value = new
+                    append_note(ws, r, hm, f"{today}: Pipeline Status {old} retired ({why}); Pipeline Status set to {new}")
+                    moved[(old, new)] = moved.get((old, new), 0) + 1
+            for (old, new), k in sorted(moved.items()):
+                done.append(f"{k} job(s) in the retired status {old} moved to {new}")
     for ws in wb:
         if ws.data_validations:
             for dv in ws.data_validations.dataValidation:
@@ -1623,14 +1707,17 @@ def retire_call_statuses(wb):
                 if any(x in f1 for x in RETIRED_STATUSES):
                     items = [x for x in f1.strip('"').split(",") if x.strip().upper() not in RETIRED_STATUSES]
                     dv.formula1 = '"' + ",".join(items) + '"'
-                    done.append(f"{ws.title}: status dropdown without CALL READY and VENDOR CALLED")
+                    done.append(f"{ws.title}: status dropdown without the retired statuses")
     if "Read Me" in wb.sheetnames:
         for row in wb["Read Me"].iter_rows():
             for c in row:
                 v = c.value
                 if isinstance(v, str) and "CALL READY > VENDOR CALLED > " in v:
-                    c.value = v.replace("CALL READY > VENDOR CALLED > ", "") + " Vendor calls are logged with Log a vendor call, not as a status."
+                    v = c.value = v.replace("CALL READY > VENDOR CALLED > ", "") + " Vendor calls are logged with Log a vendor call, not as a status."
                     done.append("Read Me: status list updated")
+                if isinstance(v, str) and "APPLIED > FOLLOW-UP > " in v:
+                    c.value = v.replace("APPLIED > FOLLOW-UP > ", "APPLIED > ") + " Follow-ups are recorded in Notes, not as a status."
+                    done.append("Read Me: FOLLOW-UP removed from the status list")
     return done
 
 
@@ -1647,6 +1734,8 @@ def old_dashboard_rows(wb):
             found.append((r, "excluded"))
         elif label in ("Call Ready", "Vendor Called"):
             found.append((r, "calls" if label == "Call Ready" else "recruiter_calls"))
+        elif label == "Follow-Up Required":
+            found.append((r, "waiting"))
     return found
 
 
@@ -1659,6 +1748,10 @@ def update_dashboard(wb, end=100000):
         if what == "applied":
             ws.cell(r, 2).value = applied_formula(wb, end)
             done.append("Dashboard: Applied now counts every job with an Applied Date (and APPLIED or FOLLOW-UP ones without one)")
+        elif what == "waiting":
+            ws.cell(r, 1).value = WAITING_LABEL
+            ws.cell(r, 2).value = waiting_formula(wb, end)
+            done.append(f'Dashboard: "Follow-Up Required" (the retired FOLLOW-UP status) replaced by "{WAITING_LABEL}"')
         elif what in ("calls", "recruiter_calls"):
             ws.cell(r, 1).value = CALLS_LABEL if what == "calls" else RECRUITER_CALLS_LABEL
             ws.cell(r, 2).value = calls_formula(wb, end, recruiter=what == "recruiter_calls")
@@ -1675,7 +1768,7 @@ def cmd_extend_ranges(a):
     guard_writable(a.tracker)
     n = a.rows
     wb = openpyxl.load_workbook(a.tracker)
-    done = update_dashboard(wb, n) + retire_call_statuses(wb)
+    done = update_dashboard(wb, n) + retire_statuses(wb)
 
     def grow(ref):
         # "A1:AC1000" -> "A1:AC100000" (only when the end row is below n)
@@ -1718,7 +1811,7 @@ def cmd_extend_ranges(a):
         raise Refused("Read-back check failed for " + ", ".join(bad) + ". Check the file before continuing.")
     kinds = {}
     for d in done:
-        if d.startswith("Dashboard:") or "CALL READY" in d or d.startswith("Read Me:"):
+        if d.startswith("Dashboard:") or "retired status" in d or d.startswith("Read Me:"):
             out(d + ".")
             continue
         k = "formulas" if "formula" in d else "dropdowns" if "dropdown" in d else "filters"
@@ -1973,6 +2066,7 @@ def main(argv):
     s.add_argument("--rotate", action="store_true")
     s = add("reply-check", cmd_reply_check)
     s.add_argument("--days", type=int, default=30)
+    s.add_argument("--followups-only", action="store_true", dest="followups_only")
     s.add_argument("--limit", type=int, default=10)
     s = add("report", cmd_report)
     s.add_argument("--since")
