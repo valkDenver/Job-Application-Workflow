@@ -130,5 +130,52 @@ class TrackerIO(unittest.TestCase):
         self.assertEqual(len(list((self.path.parent / "Backups").glob("*.xlsx"))), 1)
 
 
+def temp_copies():
+    import tempfile
+    return {f for f in os.listdir(tempfile.gettempdir()) if f.startswith("trk_") and f.endswith(".xlsx")}
+
+
+class DriveSafeSave(unittest.TestCase):
+    """Google Drive for desktop sends a file replaced by a renamed copy to the owner's trash: the tracker is edited in place."""
+
+    def setUp(self):
+        self.tmp = TempDir()
+        d = self.tmp.__enter__()
+        self.rt = d / "rt"
+        self.rt.mkdir()
+        self.path = make_tracker(d / "Master Job Tracker - Test.xlsx", [job(n) for n in range(1, 3)])
+        T.queue_add(self.rt, "JOB-1", "note", "first")                           # the first flush also makes the daily backup
+        T.flush(self.path, self.rt)
+
+    def tearDown(self):
+        self.tmp.__exit__()
+
+    def test_tracker_edited_in_place(self):
+        folder = self.path.parent
+        before, ident, copies = sorted(os.listdir(folder)), os.stat(self.path).st_ino, temp_copies()
+        T.queue_add(self.rt, "JOB-2", "note", "second")
+        self.assertEqual(T.flush(self.path, self.rt)[0], 1)
+        self.assertEqual(os.stat(self.path).st_ino, ident)                        # the same file, not a replacement
+        self.assertEqual(sorted(os.listdir(folder)), before)                      # nothing created or removed next to it
+        self.assertEqual(temp_copies(), copies)                                   # no temporary copy left behind
+        self.assertIn("second", row(self.path, "JOB-2")["Notes"])
+
+    def test_failed_write_keeps_the_new_copy(self):
+        copies = temp_copies()
+        T.queue_add(self.rt, "JOB-2", "note", "second")
+        with mock.patch.object(T.os, "fsync", side_effect=OSError("disk went away")):
+            with self.assertRaises(Refused) as e:
+                T.flush(self.path, self.rt)
+        kept = temp_copies() - copies
+        try:
+            self.assertEqual(len(kept), 1)
+            self.assertIn(next(iter(kept)), str(e.exception))
+            self.assertEqual(len(T.queue_items(self.rt)), 1)                     # the queue is kept for the next run
+        finally:
+            import tempfile
+            for f in kept:
+                os.remove(os.path.join(tempfile.gettempdir(), f))
+
+
 if __name__ == "__main__":
     unittest.main()
