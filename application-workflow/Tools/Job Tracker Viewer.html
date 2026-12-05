@@ -251,7 +251,7 @@ function render(){tipEl().style.display='none';dateCounts();const r=visible();$(
   const b=el('div','row');{const tb=el('span','badge',j.Priority||'—');attachTip(tb,j);b.appendChild(tb)}b.appendChild(el('span','badge',j['Pipeline Status']||'—'));if(skipCat(j)==='Skipped by me')b.appendChild(el('span','badge','\u270b Skipped by me'));if(newIds.has(j['Job ID']))b.appendChild(el('span','badge new','NEW'));milestones(j).forEach(m=>b.appendChild(chipEl(m)));
   if(hasFlag(j))b.appendChild(Object.assign(el('span','badge warn','⚠ '+String(j['Red Flags']).slice(0,70)),{title:String(j['Red Flags'])}));c.appendChild(b);
   c.onclick=()=>select(j);box.appendChild(c)})}
-const G={'Overview':['Job Title','Company','Staffing Company','Location / Work Arrangement','Hourly Rate','Rate Verified?','C2C Status','Seniority','Source Portal','Posted / Posting Age','Date Found','Run Timestamp','Applicants','Job URL'],
+const G={'Overview':['Job Title','Company','Staffing Company','Location / Work Arrangement','Hourly Rate','Rate Verified?','C2C Status','Visa','Seniority','Source Portal','Posted / Posting Age','Date Found','Run Timestamp','Applicants','Job URL'],
  'Recruiter':['Recruiter Name','Recruiter Email','Recruiter Phone'],'Assessment':['Tier Reason','Red Flags','Why Niche / Potentially Niche','Verification Notes'],
  'Pipeline':['Priority','Pipeline Status','Skip Reason','Vendor Call Date','Email Drafted Date','Email Sent Date','Reply Date','Submitted Date','Resume Filename','Resume Path','Resume Created Date','Applied Date','Follow-Up Date','Notes']};
 
