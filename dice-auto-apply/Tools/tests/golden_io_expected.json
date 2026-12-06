@@ -1,0 +1,165 @@
+{
+ "applied keeps a CLOSED status": {
+  "changes": {
+   "Master Tracker!9:Applied Date": [
+    null,
+    "2026-11-17"
+   ],
+   "Master Tracker!9:Notes": [
+    "2026-11-09: Closed by the client",
+    "2026-11-09: Closed by the client\n\n2026-11-18: Applied on Dice by dice-auto-apply."
+   ]
+  },
+  "queue_left": 0,
+  "report": [
+   "JOB-1008 TRACKER_CHANGED: status is CLOSED, kept"
+  ],
+  "saves": 1,
+  "written": 1
+ },
+ "applied keeps a SKIPPED status the candidate set": {
+  "changes": {
+   "Master Tracker!8:Applied Date": [
+    null,
+    "2026-11-17"
+   ],
+   "Master Tracker!8:Notes": [
+    "2026-11-14: Skipped by me (was REVIEW): Rate too low",
+    "2026-11-14: Skipped by me (was REVIEW): Rate too low\n\n2026-11-18: Applied on Dice by dice-auto-apply."
+   ]
+  },
+  "queue_left": 0,
+  "report": [
+   "JOB-1007 TRACKER_CHANGED: status is SKIPPED, kept"
+  ],
+  "saves": 1,
+  "written": 1
+ },
+ "applied keeps an existing Resume Path": {
+  "changes": {
+   "Master Tracker!4:Applied Date": [
+    null,
+    "2026-11-17"
+   ],
+   "Master Tracker!4:Notes": [
+    "2026-11-14: Resume generated",
+    "2026-11-14: Resume generated\n\n2026-11-18: Applied on Dice by dice-auto-apply. Pipeline Status set to APPLIED by dice-auto-apply (was RESUME CREATED)."
+   ],
+   "Master Tracker!4:Pipeline Status": [
+    "RESUME CREATED",
+    "APPLIED"
+   ]
+  },
+  "queue_left": 0,
+  "report": [],
+  "saves": 1,
+  "written": 1
+ },
+ "applied on a REVIEW job": {
+  "changes": {
+   "Master Tracker!2:Applied Date": [
+    null,
+    "2026-11-17"
+   ],
+   "Master Tracker!2:Notes": [
+    "2026-11-17: Apollo phone (mobile) added",
+    "2026-11-17: Apollo phone (mobile) added\n\n2026-11-18: Applied on Dice by dice-auto-apply with Golden_1001.docx. Pipeline Status set to APPLIED by dice-auto-apply (was REVIEW)."
+   ],
+   "Master Tracker!2:Pipeline Status": [
+    "REVIEW",
+    "APPLIED"
+   ],
+   "Master Tracker!2:Resume Filename": [
+    null,
+    "Golden_1001.docx"
+   ],
+   "Master Tracker!2:Resume Path": [
+    null,
+    "C:/Resumes/Cloud/Client 1001"
+   ]
+  },
+  "queue_left": 0,
+  "report": [],
+  "saves": 1,
+  "written": 1
+ },
+ "applied on a job already APPLIED": {
+  "changes": {
+   "Master Tracker!7:Notes": [
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank",
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank\n\n2026-11-18: Applied on Dice by dice-auto-apply."
+   ]
+  },
+  "queue_left": 0,
+  "report": [],
+  "saves": 1,
+  "written": 1
+ },
+ "note only": {
+  "changes": {
+   "Master Tracker!13:Notes": [
+    null,
+    "2026-11-18: Dice: posting closed before apply."
+   ]
+  },
+  "queue_left": 0,
+  "report": [],
+  "saves": 1,
+  "written": 1
+ },
+ "one save for a batch": {
+  "changes": {
+   "Master Tracker!13:Notes": [
+    null,
+    "2026-11-18: Dice: posting closed before apply."
+   ],
+   "Master Tracker!2:Applied Date": [
+    null,
+    "2026-11-17"
+   ],
+   "Master Tracker!2:Notes": [
+    "2026-11-17: Apollo phone (mobile) added",
+    "2026-11-17: Apollo phone (mobile) added\n\n2026-11-18: Applied on Dice by dice-auto-apply with Golden_1001.docx. Pipeline Status set to APPLIED by dice-auto-apply (was REVIEW)."
+   ],
+   "Master Tracker!2:Pipeline Status": [
+    "REVIEW",
+    "APPLIED"
+   ],
+   "Master Tracker!2:Resume Filename": [
+    null,
+    "Golden_1001.docx"
+   ],
+   "Master Tracker!2:Resume Path": [
+    null,
+    "C:/Resumes/Cloud/Client 1001"
+   ]
+  },
+  "queue_left": 0,
+  "report": [
+   "JOB-9999 is no longer in the tracker; its update was dropped"
+  ],
+  "saves": 1,
+  "written": 2
+ },
+ "the same note is written once": {
+  "changes": {
+   "Master Tracker!3:Notes": [
+    null,
+    "2026-11-18: Dice: easy apply unavailable."
+   ]
+  },
+  "queue_left": 0,
+  "report": [],
+  "saves": 1,
+  "written": 2
+ },
+ "unknown job is dropped": {
+  "changes": {},
+  "queue_left": 0,
+  "report": [
+   "JOB-9999 is no longer in the tracker; its update was dropped"
+  ],
+  "saves": 1,
+  "written": 0
+ }
+}
