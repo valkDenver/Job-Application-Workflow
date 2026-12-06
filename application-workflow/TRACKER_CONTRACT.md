@@ -1,0 +1,106 @@
+# Tracker contract
+
+The rules every writer of a candidate's Master Job Tracker follows. Today there are two writers: `Tools/tracker_tool.py` (Claude's
+modules, the tracker viewer through `Tools/tracker_server.py`) and Dice auto-apply's `dice-auto-apply/Tools/tracker_io.py`. Any new
+writer, including a database-backed one, must follow the same rules.
+
+Every rule here was read from the code, not from memory. The tests that hold the writers to it:
+
+| Test | Pins |
+| --- | --- |
+| `Tools/tests/test_golden.py` | All 24 `tracker_tool` commands, their output text and every cell they change, plus the refusals below |
+| `dice-auto-apply/Tools/tests/test_golden_io.py` | Dice's writes, and that its copy of the rules still matches `tracker_tool` |
+| `dice-auto-apply/Tools/tests/test_contract.py` | Dice's columns and statuses against the template |
+
+A change to a rule changes this file, the code and the expected results of those tests in the same pull request.
+
+## 1. Columns
+
+The Master Tracker's columns, in the template's order: Job ID, Priority, Source Portal, Run Timestamp, Job Title, Company,
+Staffing Company, Location / Work Arrangement, Hourly Rate, Rate Verified?, C2C Status, Posted / Posting Age, Job URL, Recruiter
+Name, Recruiter Email, Red Flags, Pipeline Status, Vendor Call Date, Resume Filename, Resume Path, Applied Date, Follow-Up Date,
+Notes, Applicants, Recruiter Phone, Date Found, Seniority, Verification Notes, Why Niche / Potentially Niche, Skip Reason, Tier
+Reason, Email Drafted Date, Email Sent Date, Submitted Date, Reply Date.
+
+- Columns are found by name, never by position. `add-columns` adds a missing column (for example **Resume Created Date**) at the end;
+  `import-feed` adds a feed column the tracker lacks at the end.
+- Job IDs are `JOB-####`. `JOB-1000` is a placeholder row and is never touched.
+- The JD Store holds Job ID, Job Title and Full Job Description; Excluded Jobs holds the jobs a run excluded.
+
+## 2. Pipeline Status
+
+| Status | Rank |
+| --- | --- |
+| FOUND, REVIEW | 0 |
+| SELECTED, SHORTLIST | 1 |
+| RESUME NEEDED | 4 |
+| RESUME CREATED | 5 |
+| EMAIL DRAFTED | 6 |
+| APPLIED | 7 |
+| CLOSED | 9 |
+| SKIPPED | outside the ranking |
+
+Retired statuses, moved by `extend-ranges` with a dated note: CALL READY and VENDOR CALLED to REVIEW (vendor calls are events now),
+FOLLOW-UP to APPLIED (follow-ups are tracked in Notes). Until moved, a retired status ranks as the status it moves to.
+
+## 3. Who may change the status
+
+| Rule | Where |
+| --- | --- |
+| A status never moves backward through `set`; the request is kept as a report line, not an error | `tracker_tool set` |
+| APPLIED is set only by the candidate (the viewer, through `edit`) or by Dice auto-apply; `set` refuses it | `CANDIDATE_ONLY_STATUSES` |
+| EMAIL DRAFTED and the Email Drafted Date are recorded only for a Gmail draft Module 04 created: `--note` must name its `Gmail thread <id>` | `tracker_tool set` |
+| A SKIPPED or CLOSED job is changed by `set` only with `--confirmed-closed`, and SKIPPED is kept even then; only `reopen` reopens it | `tracker_tool set`, `reopen` |
+| Skipping an APPLIED job needs `--force` | `tracker_tool skip` |
+| `reopen` works only on a SKIPPED job | `tracker_tool reopen` |
+| Every status change leaves a dated Notes line naming who made it | all writers |
+| Dice sets APPLIED unless the status is already APPLIED, CLOSED or SKIPPED (or the retired FOLLOW-UP); those are kept and reported | `tracker_io` |
+
+## 4. Fields
+
+- **`set` may write:** Pipeline Status, Resume Filename, Resume Path, Follow-Up Date (`SETTABLE`), plus Notes and the email, reply,
+  follow-up and submission flags.
+- **`edit` may write** (the viewer's edits): Pipeline Status, Resume Filename, Resume Path, Resume Created Date, Applied Date,
+  Follow-Up Date, Email Drafted Date, Email Sent Date, Submitted Date, Recruiter Name, Recruiter Email, Recruiter Phone
+  (`USER_FIELDS`). Any other column is refused.
+- **Dates** must be `YYYY-MM-DD` (Applied, Follow-Up, Email Sent, Submitted, Resume Created). Email Sent, Submitted and Reply Date
+  keep the first value recorded.
+- **Recruiter Email** must be one plain address; the tool refuses text around it.
+- **Resume Path** must be an existing folder that holds the Resume Filename. These checks read the candidate's own disk, so any
+  writer that is not on that computer must run them there first.
+- **Resume Created Date** is filled the first time a job's Resume Path is set.
+- **Dice** writes Applied Date, Resume Path and Resume Filename only when the cell is empty.
+
+## 5. Notes
+
+- One line per event: `YYYY-MM-DD: <text>`, separated by a blank line, appended at the end.
+- Calls: `YYYY-MM-DD: Vendor call (recruiter called|I called): <what was discussed>`. A call never changes the status; Vendor Call
+  Date keeps the first call's day; the same call is not logged twice.
+- Follow-ups: `YYYY-MM-DD: Follow-up sent: #N`. Email tags: `Situation 1` to `4`, `Version A` to `C`; drafts name their
+  `Gmail thread <id>`.
+- Dice never writes the same line twice (a retried flush).
+
+## 6. Follow-ups
+
+A job is due a follow-up when its latest email (the Email Sent Date or the latest `Follow-up sent` line) went out in the last two
+working days before today, it has no Reply Date, it is not SKIPPED or CLOSED, and fewer than 2 follow-ups were sent. Working days
+skip weekends, US federal holidays (observed dates) and the Friday after Thanksgiving. Each follow-up number is recorded once.
+
+## 7. Saving safely
+
+- A workbook open in Excel (a `~$` lock file with the file locked) is refused; nothing is written.
+- `edit --if-unchanged-since <time>` refuses when the file changed after the viewer read it.
+- Dice loads, applies its queue and checks the file's time before saving; if someone saved in between, it starts again.
+- Saves rewrite the existing file in place, so Google Drive keeps one file with versions.
+
+A database-backed writer replaces the file checks with a version number per job: a change based on an older version is refused
+with the current state.
+
+## 8. Differences between the two writers today
+
+Found while writing the golden tests. Left as they are in this phase; each is a decision for later:
+
+1. Dice still treats the retired FOLLOW-UP as a final status; `tracker_tool` retires it.
+2. When the candidate already set SKIPPED or CLOSED, Dice keeps the status but still writes the Applied Date and its note, so a
+   skipped job can carry an Applied Date.
+3. A Dice flush whose only queued item names an unknown job still saves the workbook once.
