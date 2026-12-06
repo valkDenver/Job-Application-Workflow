@@ -1,0 +1,1108 @@
+{
+ "add-columns": {
+  "changes": {
+   "Master Tracker!1:Resume Created Date": [
+    null,
+    "Resume Created Date"
+   ]
+  },
+  "out": [
+   "Added to the Master Tracker: \"Resume Created Date\" (column AJ)."
+  ],
+  "rc": 0
+ },
+ "call logged as an event": {
+  "changes": {
+   "Master Tracker!7:Notes": [
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank",
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank\n\n2026-11-17: Vendor call (recruiter called): Rate 70 C2C, interview next week"
+   ]
+  },
+  "out": [
+   "JOB-1006: call logged (recruiter called, 2026-11-17); Vendor Call Date 2026-11-12; Pipeline Status left at APPLIED."
+  ],
+  "rc": 0
+ },
+ "call refused: in the future": {
+  "changes": {},
+  "out": [
+   "REFUSED: A call cannot be logged for a day that has not come yet."
+  ],
+  "rc": 2
+ },
+ "call refused: who called is missing": {
+  "changes": {},
+  "out": [
+   "REFUSED: Say who called: --by recruiter or --by me."
+  ],
+  "rc": 2
+ },
+ "check-contacts": {
+  "changes": {},
+  "out": [
+   "Checked 13 job(s); 1 with a problem in Recruiter Name / Email / Phone.",
+   "Job ID\tCell\tProblem\tCurrent value\tSuggested value (empty = look by hand)",
+   "JOB-1009\tRecruiter Email\tnot an address\tbob at example dot com\tNot publicly verified",
+   "JOB-1009\tRecruiter Phone\tnot a phone number\tcall me\tNot publicly verified",
+   "Fix a cell with: python tracker_tool.py edit <tracker> JOB-#### --set \"Recruiter Email=...\" (the tool refuses text that is not a plain address/name/phone)."
+  ],
+  "rc": 0
+ },
+ "drafted-notes": {
+  "changes": {},
+  "out": [
+   "JOB-1004: 2026-11-15: Situation 3, Version B",
+   "JOB-1005: 2026-11-16: Situation 2, Version A",
+   "JOB-1006: (no style tag recorded)",
+   "JOB-1011: 2026-11-09: Situation 1, Version C"
+  ],
+  "rc": 0
+ },
+ "drafted-notes excluding one job": {
+  "changes": {},
+  "out": [
+   "JOB-1005: 2026-11-16: Situation 2, Version A",
+   "JOB-1006: (no style tag recorded)",
+   "JOB-1011: 2026-11-09: Situation 1, Version C"
+  ],
+  "rc": 0
+ },
+ "edit applied date": {
+  "changes": {
+   "Master Tracker!6:Applied Date": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!6:Notes": [
+    "2026-11-16: Situation 2, Version A",
+    "2026-11-16: Situation 2, Version A\n\n2026-11-18: Pipeline Status set to APPLIED by me (was EMAIL DRAFTED)"
+   ],
+   "Master Tracker!6:Pipeline Status": [
+    "EMAIL DRAFTED",
+    "APPLIED"
+   ]
+  },
+  "out": [
+   "JOB-1005 updated: Applied Date = 2026-11-18; Pipeline Status = APPLIED; Notes: added 1 dated line(s)"
+  ],
+  "rc": 0
+ },
+ "edit recruiter email": {
+  "changes": {
+   "Master Tracker!10:Notes": [
+    null,
+    "2026-11-18: recruiter email bob@example.com supplied by me (not found in the posting; the name is not confirmed to belong to it)."
+   ],
+   "Master Tracker!10:Recruiter Email": [
+    "bob at example dot com",
+    "bob@example.com"
+   ]
+  },
+  "out": [
+   "JOB-1009 updated: Recruiter Email = bob@example.com; Notes: added 1 dated line(s)"
+  ],
+  "rc": 0
+ },
+ "edit refused: bad date": {
+  "changes": {},
+  "out": [
+   "REFUSED: Applied Date must be a date like 2026-10-22 (got last week)."
+  ],
+  "rc": 2
+ },
+ "edit refused: field not editable": {
+  "changes": {},
+  "out": [
+   "REFUSED: \"Job Title\" cannot be edited here. Allowed: Pipeline Status, Resume Filename, Resume Path, Resume Created Date, Applied Date, Follow-Up Date, Email Drafted Date, Email Sent Date, Submitted Date, Recruiter Name, Recruiter Email, Recruiter Phone."
+  ],
+  "rc": 2
+ },
+ "edit refused: not an email": {
+  "changes": {},
+  "out": [
+   "REFUSED: Recruiter Email does not look like an email address: bob at example dot com"
+  ],
+  "rc": 2
+ },
+ "edit refused: saved by someone else": {
+  "changes": {},
+  "out": [
+   "REFUSED: The workbook was saved by someone else (a module or Excel) after you loaded it. Reload and try again. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "extend-ranges": {
+  "changes": {},
+  "out": [
+   "Nothing to change: filters, dropdowns and formulas already reach row 100000 or beyond, and the Dashboard is up to date."
+  ],
+  "rc": 0
+ },
+ "extend-ranges moves retired statuses": {
+  "changes": {
+   "Master Tracker!15:Notes": [
+    null,
+    "2026-11-18: Pipeline Status CALL READY retired (vendor calls are logged as events now); Pipeline Status set to REVIEW"
+   ],
+   "Master Tracker!15:Pipeline Status": [
+    "CALL READY",
+    "REVIEW"
+   ],
+   "Master Tracker!16:Notes": [
+    null,
+    "2026-11-18: Pipeline Status VENDOR CALLED retired (vendor calls are logged as events now); Pipeline Status set to REVIEW"
+   ],
+   "Master Tracker!16:Pipeline Status": [
+    "VENDOR CALLED",
+    "REVIEW"
+   ],
+   "Master Tracker!17:Notes": [
+    null,
+    "2026-11-18: Pipeline Status FOLLOW-UP retired (follow-ups are tracked in Notes; the job was applied to); Pipeline Status set to APPLIED"
+   ],
+   "Master Tracker!17:Pipeline Status": [
+    "FOLLOW-UP",
+    "APPLIED"
+   ]
+  },
+  "out": [
+   "1 job(s) in the retired status CALL READY moved to REVIEW.",
+   "1 job(s) in the retired status FOLLOW-UP moved to APPLIED.",
+   "1 job(s) in the retired status VENDOR CALLED moved to REVIEW."
+  ],
+  "rc": 0
+ },
+ "followups due today": {
+  "changes": {},
+  "out": [
+   "2 job(s) for follow-up (due today: latest email sent 2026-11-16 to 2026-11-17, no reply, fewer than 2 follow-ups sent; today is 2026-11-18, Wednesday)",
+   "Recruiter Email\tJob ID\tJob Title\tStatus\tRecruiter Name\tLast email sent\tEmail tag\tFollow-Up Date\tDue today\tResume file\tHourly Rate\tRate Verified\tC2C Status\tFollow-ups so far\tGmail thread",
+   "jordan.reyes@example.com\tJOB-1011\tCloud Engineer 1011\tEMAIL DRAFTED\tJordan Reyes\t2026-11-16\tno resume\t-\tfollow-up #2\tno\t$65/hr\tNo\tC2C allowed\t0\t-",
+   "sydney.rao@example.com\tJOB-1005\tCloud Engineer 1005\tEMAIL DRAFTED\tSydney Rao\t2026-11-17\tno resume\t-\tfollow-up #1\tno\t$65/hr\tNo\tC2C allowed\t0\t-"
+  ],
+  "rc": 0
+ },
+ "followups for named jobs": {
+  "changes": {},
+  "out": [
+   "1 job(s) for follow-up (--jobs JOB-1004,JOB-1007,JOB-9999; today is 2026-11-18, Wednesday)",
+   "NOTE: JOB-1007: left out because it is SKIPPED",
+   "NOTE: JOB-9999: not in the Master Tracker",
+   "Recruiter Email\tJob ID\tJob Title\tStatus\tRecruiter Name\tLast email sent\tEmail tag\tFollow-Up Date\tDue today\tResume file\tHourly Rate\tRate Verified\tC2C Status\tFollow-ups so far\tGmail thread",
+   "parker.lane@example.com\tJOB-1004\tCloud Engineer 1004\tEMAIL DRAFTED\tParker Lane\t2026-11-15 (draft, not sent)\tresume attached\t-\t-\tyes\t$65/hr\tNo\tC2C allowed\t0\tabc1004"
+  ],
+  "rc": 0
+ },
+ "followups on a day": {
+  "changes": {},
+  "out": [
+   "1 job(s) for follow-up (--on 2026-11-15; today is 2026-11-18, Wednesday)",
+   "Recruiter Email\tJob ID\tJob Title\tStatus\tRecruiter Name\tLast email sent\tEmail tag\tFollow-Up Date\tDue today\tResume file\tHourly Rate\tRate Verified\tC2C Status\tFollow-ups so far\tGmail thread",
+   "parker.lane@example.com\tJOB-1004\tCloud Engineer 1004\tEMAIL DRAFTED\tParker Lane\t2026-11-15 (draft, not sent)\tresume attached\t-\t-\tyes\t$65/hr\tNo\tC2C allowed\t0\tabc1004"
+  ],
+  "rc": 0
+ },
+ "followups refused: bad day": {
+  "changes": {},
+  "out": [
+   "REFUSED: --on must be a date like 2026-10-22 (got yesterday)."
+  ],
+  "rc": 2
+ },
+ "get a job": {
+  "changes": {},
+  "out": [
+   "== JOB-1003 (Master Tracker row) ==",
+   "Job ID: JOB-1003",
+   "Priority: Tier 2",
+   "Source Portal: LinkedIn",
+   "Run Timestamp: 2026-11-17 09:00 MT",
+   "Job Title: Senior Cloud Engineer",
+   "Company: Client 1003 Inc",
+   "Staffing Company: Shared Staffing LLC",
+   "Location / Work Arrangement: Remote",
+   "Hourly Rate: $65/hr",
+   "Rate Verified?: No",
+   "C2C Status: C2C allowed",
+   "Posted / Posting Age: 1 day",
+   "Job URL: https://example.com/jobs/1003",
+   "Recruiter Name: Rowan Mehta",
+   "Recruiter Email: rowan.mehta@example.com",
+   "Pipeline Status: RESUME CREATED",
+   "Resume Filename: Golden_Senior_Cloud_Engineer.docx",
+   "Resume Path: C:/Resumes/Cloud/Client 1003",
+   "Notes: 2026-11-14: Resume generated",
+   "Recruiter Phone: 555-010-0000",
+   "Date Found: 2026-11-17",
+   "Seniority: Senior",
+   "== JOB-1003 (full JD from the JD Store sheet) ==",
+   "Synthetic description for JOB-1003: cloud platform work."
+  ],
+  "rc": 0
+ },
+ "get refused: job not in the tracker": {
+  "changes": {},
+  "out": [
+   "REFUSED: JOB-9999 is not in the Master Tracker."
+  ],
+  "rc": 2
+ },
+ "import-feed dry run": {
+  "changes": {},
+  "out": [
+   "Would add 2 job(s), JOB-1014 to JOB-1015, with 2 description(s). Nothing was changed."
+  ],
+  "rc": 0
+ },
+ "import-feed first run from a start": {
+  "changes": {
+   "JD Store!2:Full Job Description": [
+    null,
+    "Feed description for JOB-1014"
+   ],
+   "JD Store!2:Job ID": [
+    null,
+    "JOB-1014"
+   ],
+   "JD Store!2:Job Title": [
+    null,
+    "Cloud Engineer 1014"
+   ],
+   "JD Store!3:Full Job Description": [
+    null,
+    "Feed description for JOB-1015"
+   ],
+   "JD Store!3:Job ID": [
+    null,
+    "JOB-1015"
+   ],
+   "JD Store!3:Job Title": [
+    null,
+    "Cloud Engineer 1015"
+   ],
+   "Master Tracker!2:C2C Status": [
+    null,
+    "C2C allowed"
+   ],
+   "Master Tracker!2:Company": [
+    null,
+    "Client 1014 Inc"
+   ],
+   "Master Tracker!2:Date Found": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!2:Hourly Rate": [
+    null,
+    "$65/hr"
+   ],
+   "Master Tracker!2:Job ID": [
+    null,
+    "JOB-1014"
+   ],
+   "Master Tracker!2:Job Title": [
+    null,
+    "Cloud Engineer 1014"
+   ],
+   "Master Tracker!2:Job URL": [
+    null,
+    "https://example.com/jobs/1014"
+   ],
+   "Master Tracker!2:Location / Work Arrangement": [
+    null,
+    "Remote"
+   ],
+   "Master Tracker!2:Pipeline Status": [
+    null,
+    "REVIEW"
+   ],
+   "Master Tracker!2:Posted / Posting Age": [
+    null,
+    "1 day"
+   ],
+   "Master Tracker!2:Priority": [
+    null,
+    "Tier 1"
+   ],
+   "Master Tracker!2:Rate Verified?": [
+    null,
+    "No"
+   ],
+   "Master Tracker!2:Recruiter Email": [
+    null,
+    "morgan.shah@example.com"
+   ],
+   "Master Tracker!2:Recruiter Name": [
+    null,
+    "Morgan Shah"
+   ],
+   "Master Tracker!2:Recruiter Phone": [
+    null,
+    "555-010-0000"
+   ],
+   "Master Tracker!2:Run Timestamp": [
+    null,
+    "2026-11-17 09:00 MT"
+   ],
+   "Master Tracker!2:Seniority": [
+    null,
+    "Senior"
+   ],
+   "Master Tracker!2:Source Portal": [
+    null,
+    "LinkedIn"
+   ],
+   "Master Tracker!2:Staffing Company": [
+    null,
+    "Staffing 1014 LLC"
+   ],
+   "Master Tracker!3:C2C Status": [
+    null,
+    "C2C allowed"
+   ],
+   "Master Tracker!3:Company": [
+    null,
+    "Client 1015 Inc"
+   ],
+   "Master Tracker!3:Date Found": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!3:Hourly Rate": [
+    null,
+    "$65/hr"
+   ],
+   "Master Tracker!3:Job ID": [
+    null,
+    "JOB-1015"
+   ],
+   "Master Tracker!3:Job Title": [
+    null,
+    "Cloud Engineer 1015"
+   ],
+   "Master Tracker!3:Job URL": [
+    null,
+    "https://example.com/jobs/1015"
+   ],
+   "Master Tracker!3:Location / Work Arrangement": [
+    null,
+    "Remote"
+   ],
+   "Master Tracker!3:Pipeline Status": [
+    null,
+    "REVIEW"
+   ],
+   "Master Tracker!3:Posted / Posting Age": [
+    null,
+    "1 day"
+   ],
+   "Master Tracker!3:Priority": [
+    null,
+    "Tier 1"
+   ],
+   "Master Tracker!3:Rate Verified?": [
+    null,
+    "No"
+   ],
+   "Master Tracker!3:Recruiter Email": [
+    null,
+    "avery.collins@example.com"
+   ],
+   "Master Tracker!3:Recruiter Name": [
+    null,
+    "Avery Collins"
+   ],
+   "Master Tracker!3:Recruiter Phone": [
+    null,
+    "555-010-0000"
+   ],
+   "Master Tracker!3:Run Timestamp": [
+    null,
+    "2026-11-17 09:00 MT"
+   ],
+   "Master Tracker!3:Seniority": [
+    null,
+    "Senior"
+   ],
+   "Master Tracker!3:Source Portal": [
+    null,
+    "LinkedIn"
+   ],
+   "Master Tracker!3:Staffing Company": [
+    null,
+    "Staffing 1015 LLC"
+   ]
+  },
+  "out": [
+   "Added 2 job(s) to your tracker, JOB-1014 to JOB-1015, with 2 description(s) in the JD Store.",
+   "Saved the feed's location in feed_path.txt; next time run it without --feed."
+  ],
+  "rc": 0
+ },
+ "import-feed new jobs only": {
+  "changes": {
+   "JD Store!15:Full Job Description": [
+    null,
+    "Feed description for JOB-1014"
+   ],
+   "JD Store!15:Job ID": [
+    null,
+    "JOB-1014"
+   ],
+   "JD Store!15:Job Title": [
+    null,
+    "Cloud Engineer 1014"
+   ],
+   "JD Store!16:Full Job Description": [
+    null,
+    "Feed description for JOB-1015"
+   ],
+   "JD Store!16:Job ID": [
+    null,
+    "JOB-1015"
+   ],
+   "JD Store!16:Job Title": [
+    null,
+    "Cloud Engineer 1015"
+   ],
+   "Master Tracker!15:C2C Status": [
+    null,
+    "C2C allowed"
+   ],
+   "Master Tracker!15:Company": [
+    null,
+    "Client 1014 Inc"
+   ],
+   "Master Tracker!15:Date Found": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!15:Hourly Rate": [
+    null,
+    "$65/hr"
+   ],
+   "Master Tracker!15:Job ID": [
+    null,
+    "JOB-1014"
+   ],
+   "Master Tracker!15:Job Title": [
+    null,
+    "Cloud Engineer 1014"
+   ],
+   "Master Tracker!15:Job URL": [
+    null,
+    "https://example.com/jobs/1014"
+   ],
+   "Master Tracker!15:Location / Work Arrangement": [
+    null,
+    "Remote"
+   ],
+   "Master Tracker!15:Pipeline Status": [
+    null,
+    "REVIEW"
+   ],
+   "Master Tracker!15:Posted / Posting Age": [
+    null,
+    "1 day"
+   ],
+   "Master Tracker!15:Priority": [
+    null,
+    "Tier 1"
+   ],
+   "Master Tracker!15:Rate Verified?": [
+    null,
+    "No"
+   ],
+   "Master Tracker!15:Recruiter Email": [
+    null,
+    "morgan.shah@example.com"
+   ],
+   "Master Tracker!15:Recruiter Name": [
+    null,
+    "Morgan Shah"
+   ],
+   "Master Tracker!15:Recruiter Phone": [
+    null,
+    "555-010-0000"
+   ],
+   "Master Tracker!15:Run Timestamp": [
+    null,
+    "2026-11-17 09:00 MT"
+   ],
+   "Master Tracker!15:Seniority": [
+    null,
+    "Senior"
+   ],
+   "Master Tracker!15:Source Portal": [
+    null,
+    "LinkedIn"
+   ],
+   "Master Tracker!15:Staffing Company": [
+    null,
+    "Staffing 1014 LLC"
+   ],
+   "Master Tracker!16:C2C Status": [
+    null,
+    "C2C allowed"
+   ],
+   "Master Tracker!16:Company": [
+    null,
+    "Client 1015 Inc"
+   ],
+   "Master Tracker!16:Date Found": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!16:Hourly Rate": [
+    null,
+    "$65/hr"
+   ],
+   "Master Tracker!16:Job ID": [
+    null,
+    "JOB-1015"
+   ],
+   "Master Tracker!16:Job Title": [
+    null,
+    "Cloud Engineer 1015"
+   ],
+   "Master Tracker!16:Job URL": [
+    null,
+    "https://example.com/jobs/1015"
+   ],
+   "Master Tracker!16:Location / Work Arrangement": [
+    null,
+    "Remote"
+   ],
+   "Master Tracker!16:Pipeline Status": [
+    null,
+    "REVIEW"
+   ],
+   "Master Tracker!16:Posted / Posting Age": [
+    null,
+    "1 day"
+   ],
+   "Master Tracker!16:Priority": [
+    null,
+    "Tier 1"
+   ],
+   "Master Tracker!16:Rate Verified?": [
+    null,
+    "No"
+   ],
+   "Master Tracker!16:Recruiter Email": [
+    null,
+    "avery.collins@example.com"
+   ],
+   "Master Tracker!16:Recruiter Name": [
+    null,
+    "Avery Collins"
+   ],
+   "Master Tracker!16:Recruiter Phone": [
+    null,
+    "555-010-0000"
+   ],
+   "Master Tracker!16:Run Timestamp": [
+    null,
+    "2026-11-17 09:00 MT"
+   ],
+   "Master Tracker!16:Seniority": [
+    null,
+    "Senior"
+   ],
+   "Master Tracker!16:Source Portal": [
+    null,
+    "LinkedIn"
+   ],
+   "Master Tracker!16:Staffing Company": [
+    null,
+    "Staffing 1015 LLC"
+   ]
+  },
+  "out": [
+   "Added 2 job(s) to your tracker, JOB-1014 to JOB-1015, with 2 description(s) in the JD Store.",
+   "Saved the feed's location in feed_path.txt; next time run it without --feed."
+  ],
+  "rc": 0
+ },
+ "import-feed refused: first run without a start": {
+  "changes": {},
+  "out": [
+   "REFUSED: Your tracker has no feed jobs yet, so say where to start: --after JOB-#### (the starting Job ID you were given: the jobs above it are added) or --from JOB-#### (that job and the ones after it)."
+  ],
+  "rc": 2
+ },
+ "init a new tracker": {
+  "header": [
+   "Job ID",
+   "Priority",
+   "Source Portal",
+   "Run Timestamp",
+   "Job Title",
+   "Company",
+   "Staffing Company",
+   "Location / Work Arrangement",
+   "Hourly Rate",
+   "Rate Verified?",
+   "C2C Status",
+   "Posted / Posting Age",
+   "Job URL",
+   "Recruiter Name",
+   "Recruiter Email",
+   "Red Flags",
+   "Pipeline Status",
+   "Vendor Call Date",
+   "Resume Filename",
+   "Resume Path",
+   "Applied Date",
+   "Follow-Up Date",
+   "Notes",
+   "Applicants",
+   "Recruiter Phone",
+   "Date Found",
+   "Seniority",
+   "Verification Notes",
+   "Why Niche / Potentially Niche",
+   "Skip Reason",
+   "Tier Reason",
+   "Email Drafted Date",
+   "Email Sent Date",
+   "Submitted Date",
+   "Reply Date"
+  ],
+  "out": [
+   "Created <DIR>/Master Job Tracker - Golden_Two.xlsx",
+   "EXAMPLE rows removed from: Master Tracker, JD Store, Excluded Jobs; the template is unchanged.",
+   "Saved its location in tracker_path.txt.",
+   "Next: python Tools/setup_check.py"
+  ],
+  "rc": 0,
+  "rows": 1,
+  "sheets": [
+   "Read Me",
+   "Master Tracker",
+   "JD Store",
+   "Excluded Jobs",
+   "Dashboard"
+  ]
+ },
+ "last-run": {
+  "changes": {},
+  "out": [
+   "Master Tracker newest Run Timestamp: 2026-11-17 09:00 MT",
+   "Excluded Jobs newest Date and Time of Run: 2026-11-17 09:00 MT",
+   "Later of the two: 2026-11-17 09:00 MT"
+  ],
+  "rc": 0
+ },
+ "list RESUME NEEDED": {
+  "changes": {},
+  "out": [
+   "1 jobs (status RESUME NEEDED)",
+   "Job ID\tJob Title\tCompany\tPipeline Status\tResume Filename\tWhy Niche",
+   "JOB-1002\tCloud Engineer 1002\tClient 1002 Inc\tRESUME NEEDED\t\t"
+  ],
+  "rc": 0
+ },
+ "list by status and jobs": {
+  "changes": {},
+  "out": [
+   "3 jobs",
+   "Job ID\tJob Title\tCompany\tPipeline Status\tResume Filename\tWhy Niche",
+   "JOB-1001\tCloud Engineer 1001\tClient 1001 Inc\tREVIEW\t\t",
+   "JOB-1009\tCloud Engineer 1009\tClient 1009 Inc\tREVIEW\t\t",
+   "JOB-1012\tCloud Engineer\tClient 1012 Inc\tREVIEW\t\t"
+  ],
+  "rc": 0
+ },
+ "next-id": {
+  "changes": {},
+  "out": [
+   "JOB-1014"
+  ],
+  "rc": 0
+ },
+ "prune-excluded": {
+  "changes": {
+   "Excluded Jobs!2:Date and Time of Run": [
+    "2026-10-09 09:00 MT",
+    "2026-11-17 09:00 MT"
+   ],
+   "Excluded Jobs!2:Job Title": [
+    "Old excluded job",
+    "Latest run's excluded job"
+   ],
+   "Excluded Jobs!3:Date and Time of Run": [
+    "2026-10-29 09:00 MT",
+    null
+   ],
+   "Excluded Jobs!3:Job Title": [
+    "Older excluded job",
+    null
+   ],
+   "Excluded Jobs!4:Date and Time of Run": [
+    "2026-11-17 09:00 MT",
+    null
+   ],
+   "Excluded Jobs!4:Job Title": [
+    "Latest run's excluded job",
+    null
+   ]
+  },
+  "out": [
+   "Pruned 2 Excluded Jobs rows older than 14 days (kept every row of the latest run, 2026-11-17 09:00)."
+  ],
+  "rc": 0
+ },
+ "recheck-list": {
+  "changes": {},
+  "out": [
+   "4 jobs match (Dice 1, LinkedIn 3)",
+   "Job ID\tSource Portal\tJob URL\tPipeline Status\tDate Found",
+   "JOB-1001\tLinkedIn\thttps://example.com/jobs/1001\tREVIEW\t2026-11-17",
+   "JOB-1009\tLinkedIn\thttps://example.com/jobs/1009\tREVIEW\t2026-11-17",
+   "JOB-1010\tDice\thttps://example.com/jobs/1010\tSHORTLIST\t2026-11-10",
+   "JOB-1012\tLinkedIn\thttps://example.com/jobs/1012\tREVIEW\t2026-11-17"
+  ],
+  "rc": 0
+ },
+ "related jobs of the same staffing company": {
+  "changes": {},
+  "out": [
+   "JOB-1012\tCloud Engineer\tTier 2\tStaffing: Shared Staffing LLC\tRecruiter: Casey Nguyen casey.nguyen@example.com",
+   "Why niche: -",
+   "1 earlier resume(s) or submission(s): 0 same recruiter, 1 same agency (different recruiter)",
+   "Match\tJob ID\tJob Title\tPriority\tStatus\tSubmitted\tRecruiter\tResume Filename\tResume Path\tWhy niche",
+   "SAME AGENCY\tJOB-1003\tSenior Cloud Engineer\tTier 2\tRESUME CREATED\t-\tRowan Mehta\tGolden_Senior_Cloud_Engineer.docx\tC:/Resumes/Cloud/Client 1003\t-"
+  ],
+  "rc": 0
+ },
+ "reopen a skipped job": {
+  "changes": {
+   "Master Tracker!8:Notes": [
+    "2026-11-14: Skipped by me (was REVIEW): Rate too low",
+    "2026-11-14: Skipped by me (was REVIEW): Rate too low\n\n2026-11-18: Reopened by me (was skipped: Rate too low); Pipeline Status set to REVIEW"
+   ],
+   "Master Tracker!8:Pipeline Status": [
+    "SKIPPED",
+    "REVIEW"
+   ],
+   "Master Tracker!8:Skip Reason": [
+    "manual: Rate too low",
+    null
+   ]
+  },
+  "out": [
+   "JOB-1007 reopened: Pipeline Status REVIEW, Skip Reason cleared."
+  ],
+  "rc": 0
+ },
+ "reopen refused: job is not skipped": {
+  "changes": {},
+  "out": [
+   "REFUSED: JOB-1001 is not SKIPPED, so there is nothing to reopen."
+  ],
+  "rc": 2
+ },
+ "reply-check": {
+  "changes": {},
+  "out": [
+   "2 sent job(s) to check (no Reply Date and sent in the last 30 days, or a follow-up drafted and not recorded as sent), 2 recruiter(s)",
+   "Recruiter Email\tJob ID\tJob Title\tEmail Sent Date\tReply Date\tFollow-ups drafted, not recorded as sent\tLatest Gmail thread in Notes",
+   "jordan.reyes@example.com\tJOB-1011\tCloud Engineer 1011\t2026-11-10\t-\t-\t",
+   "sydney.rao@example.com\tJOB-1005\tCloud Engineer 1005\t2026-11-17\t-\t-\t"
+  ],
+  "rc": 0
+ },
+ "reply-check follow-ups only": {
+  "changes": {},
+  "out": [
+   "0 sent job(s) to check (no Reply Date and sent in the last 7 days, or a follow-up drafted and not recorded as sent), 0 recruiter(s)",
+   "Recruiter Email\tJob ID\tJob Title\tEmail Sent Date\tReply Date\tFollow-ups drafted, not recorded as sent\tLatest Gmail thread in Notes"
+  ],
+  "rc": 0
+ },
+ "report for a period as JSON": {
+  "changes": {},
+  "out": [
+   "{\"jobs_received\": 13, \"vendor_calls\": 1, \"resumes_new\": 1, \"resumes_reused\": 0, \"emails_with_resume\": 2, \"emails_without_resume\": 2, \"emails_sent\": 3, \"followups\": 0, \"applied\": 1, \"submitted\": 0, \"skipped\": 1, \"after_cutoff\": 0, \"first_contacts\": 0, \"days_to_first_contact\": {\"same day\": 0, \"1 day\": 0, \"2 or more days\": 0}, \"median_days_to_first_contact\": null, \"tracker\": \"Master Job Tracker - Golden_Test.xlsx\", \"since\": \"2026-11-09\", \"until\": \"2026-11-18\"}"
+  ],
+  "rc": 0
+ },
+ "report for the default 7 days": {
+  "changes": {},
+  "out": [
+   "Activity 2026-11-12 to 2026-11-18 (Master Job Tracker - Golden_Test.xlsx)",
+   "Jobs received:     13 (workday 17:00 to 17:00 Mountain)",
+   "Vendor calls:      1",
+   "Resumes:           1 new, 0 reused",
+   "Emails drafted:    2 (1 with resume, 1 without)",
+   "Emails sent:       1 (as recorded by Module 04's sent-mail check)",
+   "Follow-ups:        0",
+   "Applied:           1",
+   "Submitted:         0 (a recruiter confirmed submitting you to the client)",
+   "Skipped by me:     1",
+   "First contact:     none in this period",
+   "Emails drafted are drafts; emails sent are the ones Module 04 found in Gmail sent mail. Resumes and follow-ups count dated Notes lines only."
+  ],
+  "rc": 0
+ },
+ "set a note": {
+  "changes": {
+   "Master Tracker!2:Notes": [
+    "2026-11-17: Apollo phone (mobile) added",
+    "2026-11-17: Apollo phone (mobile) added\n\n2026-11-18: Recruiter asked for a call on Friday"
+   ]
+  },
+  "out": [
+   "JOB-1001 updated: Notes: appended 48 characters"
+  ],
+  "rc": 0
+ },
+ "set a status backwards": {
+  "changes": {},
+  "out": [
+   "JOB-1004: no change needed (Pipeline Status kept at EMAIL DRAFTED (setting REVIEW would move it backward)). File not saved."
+  ],
+  "rc": 0
+ },
+ "set email drafted with resume": {
+  "changes": {
+   "Master Tracker!4:Email Drafted Date": [
+    null,
+    "2026-11-18 (resume attached)"
+   ],
+   "Master Tracker!4:Notes": [
+    "2026-11-14: Resume generated",
+    "2026-11-14: Resume generated\n\n2026-11-18: Pipeline Status set to EMAIL DRAFTED by Claude (tracker_tool set) (was RESUME CREATED)\n\n2026-11-18: Situation 4, Version A. Gmail thread golden1003"
+   ],
+   "Master Tracker!4:Pipeline Status": [
+    "RESUME CREATED",
+    "EMAIL DRAFTED"
+   ]
+  },
+  "out": [
+   "JOB-1003 updated: Pipeline Status = EMAIL DRAFTED; Email Drafted Date = 2026-11-18 (resume attached); Notes: appended 159 characters"
+  ],
+  "rc": 0
+ },
+ "set email sent": {
+  "changes": {
+   "Master Tracker!5:Email Sent Date": [
+    null,
+    "2026-11-17"
+   ]
+  },
+  "out": [
+   "JOB-1004 updated: Email Sent Date = 2026-11-17"
+  ],
+  "rc": 0
+ },
+ "set follow-up sent": {
+  "changes": {
+   "Master Tracker!12:Notes": [
+    "2026-11-09: Situation 1, Version C\n\n2026-11-16: Follow-up sent: #1",
+    "2026-11-09: Situation 1, Version C\n\n2026-11-16: Follow-up sent: #1\n\n2026-11-18: Follow-up sent: #2"
+   ]
+  },
+  "out": [
+   "JOB-1011 updated: Notes: appended 30 characters"
+  ],
+  "rc": 0
+ },
+ "set on a skipped job, confirmed": {
+  "changes": {},
+  "out": [
+   "JOB-1007: no change needed (Pipeline Status kept at SKIPPED (setting RESUME NEEDED would reopen a dropped job; only the user may do that)). File not saved."
+  ],
+  "rc": 0
+ },
+ "set refused: APPLIED is candidate-only": {
+  "changes": {},
+  "out": [
+   "REFUSED: Only the candidate marks a job APPLIED: in the tracker viewer (Edit this job), after actually applying. Dice auto-apply records its own applications. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "set refused: email drafted without a Gmail thread": {
+  "changes": {},
+  "out": [
+   "REFUSED: EMAIL DRAFTED and the Email Drafted Date are recorded only for a Gmail draft Module 04 created: give its \"Gmail thread <threadId>\" in --note. An email drafted any other way is marked by the candidate in the tracker viewer. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "set refused: email sent is not a date": {
+  "changes": {},
+  "out": [
+   "REFUSED: --email-sent needs a date like 2026-11-20, got \"monday\"."
+  ],
+  "rc": 2
+ },
+ "set refused: resume file not in the folder": {
+  "changes": {},
+  "out": [
+   "REFUSED: The folder <DIR>/Resumes/Cloud/Client 1002 holds no file named Not_There.docx. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "set refused: resume folder missing": {
+  "changes": {},
+  "out": [
+   "REFUSED: No folder at the Resume Path: <DIR>/no such folder. Save the resume first, then repeat. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "set refused: skipped job needs confirmation": {
+  "changes": {},
+  "out": [
+   "REFUSED: JOB-1007 is SKIPPED. Ask the user before working on it, then repeat with --confirmed-closed. Nothing was changed."
+  ],
+  "rc": 2
+ },
+ "set replied": {
+  "changes": {
+   "Master Tracker!6:Reply Date": [
+    null,
+    "2026-11-18"
+   ]
+  },
+  "out": [
+   "JOB-1005 updated: Reply Date = 2026-11-18"
+  ],
+  "rc": 0
+ },
+ "set resume fields and status": {
+  "changes": {
+   "Master Tracker!1:Resume Created Date": [
+    null,
+    "Resume Created Date"
+   ],
+   "Master Tracker!3:Notes": [
+    null,
+    "2026-11-18: Pipeline Status set to RESUME CREATED by Claude (tracker_tool set) (was RESUME NEEDED)"
+   ],
+   "Master Tracker!3:Pipeline Status": [
+    "RESUME NEEDED",
+    "RESUME CREATED"
+   ],
+   "Master Tracker!3:Resume Created Date": [
+    null,
+    "2026-11-18"
+   ],
+   "Master Tracker!3:Resume Filename": [
+    null,
+    "Golden_Cloud_Engineer_1002.docx"
+   ],
+   "Master Tracker!3:Resume Path": [
+    null,
+    "<DIR>/Resumes/Cloud/Client 1002"
+   ]
+  },
+  "out": [
+   "JOB-1002 updated: Pipeline Status = RESUME CREATED; Resume Filename = Golden_Cloud_Engineer_1002.docx; Resume Path = <DIR>/Resumes/Cloud/Client 1002; Resume Created Date = 2026-11-18; Notes: appended 98 characters"
+  ],
+  "rc": 0
+ },
+ "set submitted": {
+  "changes": {
+   "Master Tracker!7:Submitted Date": [
+    null,
+    "2026-11-17"
+   ]
+  },
+  "out": [
+   "JOB-1006 updated: Submitted Date = 2026-11-17"
+  ],
+  "rc": 0
+ },
+ "skip a job": {
+  "changes": {
+   "Master Tracker!2:Notes": [
+    "2026-11-17: Apollo phone (mobile) added",
+    "2026-11-17: Apollo phone (mobile) added\n\n2026-11-18: Skipped by me (was REVIEW): Rate too low"
+   ],
+   "Master Tracker!2:Pipeline Status": [
+    "REVIEW",
+    "SKIPPED"
+   ],
+   "Master Tracker!2:Skip Reason": [
+    null,
+    "Manual: Rate too low"
+   ]
+  },
+  "out": [
+   "JOB-1001 skipped (was REVIEW): Rate too low."
+  ],
+  "rc": 0
+ },
+ "skip an applied job with force": {
+  "changes": {
+   "Master Tracker!7:Notes": [
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank",
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank\n\n2026-11-18: Skipped by me (was APPLIED): Client changed"
+   ],
+   "Master Tracker!7:Pipeline Status": [
+    "APPLIED",
+    "SKIPPED"
+   ],
+   "Master Tracker!7:Skip Reason": [
+    null,
+    "Manual: Client changed"
+   ]
+  },
+  "out": [
+   "JOB-1006 skipped (was APPLIED): Client changed."
+  ],
+  "rc": 0
+ },
+ "skip refused: applied job needs force": {
+  "changes": {},
+  "out": [
+   "REFUSED: JOB-1006 is APPLIED. Skipping an application in progress needs the user's OK; repeat with --force if they confirm."
+  ],
+  "rc": 2
+ },
+ "skipped": {
+  "changes": {},
+  "out": [
+   "Skipped: 2 (1 by me, 1 automatic: closed, W2-only and other system drops)",
+   "JOB-1007\tCloud Engineer 1007\tStaffing 1007 LLC\tRate too low"
+  ],
+  "rc": 0
+ },
+ "skipped all": {
+  "changes": {},
+  "out": [
+   "Skipped: 2 (1 by me, 1 automatic: closed, W2-only and other system drops)",
+   "JOB-1007\tCloud Engineer 1007\tStaffing 1007 LLC\tRate too low"
+  ],
+  "rc": 0
+ },
+ "summary": {
+  "changes": {},
+  "out": [
+   "Total jobs: 13",
+   "Skipped: 2 (1 by me, 1 automatic)",
+   "First Job ID: JOB-1001   Last Job ID: JOB-1013",
+   "By Pipeline Status: REVIEW 3, EMAIL DRAFTED 3, SKIPPED 2, RESUME NEEDED 1, RESUME CREATED 1, APPLIED 1, CLOSED 1, SHORTLIST 1"
+  ],
+  "rc": 0
+ },
+ "unsent drafts": {
+  "changes": {},
+  "out": [
+   "1 job(s) with an email drafted and no Email Sent Date, 1 recruiter(s)",
+   "Recruiter Email\tJob ID\tJob Title\tEmail Drafted Date\tGmail thread of the first email (blank: match by subject and date)",
+   "parker.lane@example.com\tJOB-1004\tCloud Engineer 1004\t2026-11-15 (resume attached)\tabc1004"
+  ],
+  "rc": 0
+ },
+ "unsent with days, limit and rotate": {
+  "changes": {},
+  "out": [
+   "1 job(s) with an email drafted in the last 14 days before today and no Email Sent Date, 1 recruiter(s)",
+   "Recruiter Email\tJob ID\tJob Title\tEmail Drafted Date\tGmail thread of the first email (blank: match by subject and date)",
+   "parker.lane@example.com\tJOB-1004\tCloud Engineer 1004\t2026-11-15 (resume attached)\tabc1004"
+  ],
+  "rc": 0
+ }
+}
