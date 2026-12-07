@@ -24,17 +24,19 @@ def url():
 
 
 def why_not():
-    """'' when the database runs can go; else why they are skipped."""
+    """'' when the database runs can go; why they are skipped when TRACKER_TEST_DATABASE_URL is not set. When it is set but psycopg is
+    missing or the database cannot be reached, the run stops with an error (SystemExit), so a broken setup never reads as "skipped"."""
     if not os.environ.get("TRACKER_TEST_DATABASE_URL"):
         return "TRACKER_TEST_DATABASE_URL not set"
     try:
         import psycopg  # noqa: F401
     except ImportError:
-        return "psycopg not installed"
+        raise SystemExit('TRACKER_TEST_DATABASE_URL is set but psycopg is not installed: pip install "psycopg[binary]"')
     try:
         reset()
     except Exception as e:  # noqa: BLE001
-        return f"test database not reachable ({type(e).__name__}: {str(e).splitlines()[0][:120] if str(e) else ''})"
+        first = (str(e).strip().splitlines() or [""])[0][:160]
+        raise SystemExit(f"TRACKER_TEST_DATABASE_URL is set but the test database cannot be used ({type(e).__name__}: {first})")
     return ""
 
 
@@ -45,16 +47,17 @@ def available():
 def reset():
     """A fresh, empty schema, and the storage layer pointed at it."""
     import psycopg
-    with psycopg.connect(os.environ["TRACKER_TEST_DATABASE_URL"], autocommit=True) as conn:
+    with psycopg.connect(os.environ["TRACKER_TEST_DATABASE_URL"], autocommit=True, connect_timeout=5) as conn:
         conn.execute(f"drop schema if exists {SCHEMA} cascade")
         conn.execute(f"create schema {SCHEMA}")
     os.environ["TRACKER_DATABASE_URL"] = url()
 
 
-def load(path, candidate=CANDIDATE):
-    """The workbook at path copied into a fresh schema as db:<candidate>. Returns that target."""
+def load(path, candidate=CANDIDATE, fresh=True):
+    """The workbook at path copied into the test schema as db:<candidate> (fresh=True: an empty schema first). Returns that target."""
     import tracker_store_db as D
-    reset()
+    if fresh:
+        reset()
     conn = D.connect()
     try:
         D.import_workbook(conn, path, candidate)
@@ -90,4 +93,24 @@ def snapshot(target, cell_text, d):
     finally:
         st.close()
         S.close_all()
+    return snap
+
+
+def workbook_data(path, cell_text=lambda v, d: v, d=""):
+    """The same snapshot of a workbook's data sheets (filter and dropdown ranges left out), to compare with snapshot()."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path)
+    snap = {}
+    try:
+        for ws in wb.worksheets:
+            if ws.title not in DATA_SHEETS:
+                continue
+            head = [c.value for c in ws[1]] if ws.max_row else []
+            for row in ws.iter_rows():
+                for c in row:
+                    if c.value is not None:
+                        h = head[c.column - 1] if c.column - 1 < len(head) and head[c.column - 1] else f"col{c.column}"
+                        snap[f"{ws.title}!{c.row}:{h}"] = cell_text(c.value, d)
+    finally:
+        wb.close()
     return snap

@@ -1,7 +1,7 @@
 """The database implementation of the tracker storage layer (tracker_store.py, migration Phase 1): a candidate's Master Job Tracker kept
-in Postgres on the Data model tables, read and written through the same interface as the Excel workbook, so tracker_tool.py and Dice's
-tracker_io.py run unchanged on it. Chosen by the target "db:<candidate>"; the database is the one TRACKER_DATABASE_URL names
-(a postgresql:// URL; the server sets it, a candidate's own computer never does).
+in Postgres (15 or later: it uses UNIQUE NULLS NOT DISTINCT) on the Data model tables, read and written through the same interface as the
+Excel workbook, so tracker_tool.py and Dice's tracker_io.py run unchanged on it. Chosen by the target "db:<candidate>"; the database is
+the one TRACKER_DATABASE_URL names (a postgresql:// URL; the server sets it, a candidate's own computer never does).
 
 Data model (the migration plan's): each job is stored once (jobs); Priority and Tier Reason are per feed (feed_jobs); what a candidate
 does with a job is in their own row (candidate_jobs), created the first time they act on it, with Notes lines (notes) and a change log
@@ -9,7 +9,11 @@ does with a job is in their own row (candidate_jobs), created the first time the
 own rows: a column the candidate changed shows their value, any other the job's value as the feed gave it.
 
   python tracker_store_db.py import "<tracker.xlsx>" --candidate <id> [--feed <id>]
-                                  copies a workbook tracker into the database (the database must be empty for that candidate)
+                                  copies a workbook tracker into the database (the database must not have that candidate yet)
+
+A job is shared: the first import (or feed) that brings it in writes its values. A later candidate's workbook that holds the same job
+with other values (an edited rate, a custom column, another description) keeps those values in that candidate's own row, so each candidate
+reads back exactly their own workbook and nobody else's view changes.
 
 What differs from Excel, on purpose:
   - No lock file and no file time: every change carries the version of the job it was based on, and a save based on an older version
@@ -17,11 +21,16 @@ What differs from Excel, on purpose:
   - Notes are only ever added to: each added line is its own note; a Notes cell imported from a workbook is one note, word for word.
   - Values are text. A workbook's date cell is imported as YYYY-MM-DD (YYYY-MM-DD HH:MM when it has a time); numbers as written.
   - No dropdowns, formulas, Dashboard, Read Me, column widths or cell styles: the upkeep_* methods change nothing.
+  - Every change is in the events log: cells (old and new value, never a set to the same value), Notes lines, rows added by import-feed,
+    Excluded Jobs rows deleted, columns added.
+  - A database error is a refusal with a plain message; a refused save writes nothing.
 """
-import datetime as _dt, json, os, sys
+import contextlib, datetime as _dt, json, os, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tracker_store import MASTER, JDS, EXCL, KEEP, Conflict, Refused, norm, text, header_map, need, job_no, track  # noqa: E402
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from tracker_store import (MASTER, JDS, EXCL, KEEP, Conflict, Refused, norm, text, header_map, need, job_no, track,  # noqa: E402,F401
+                           _OPEN)
 
 FEED_FIRST_ID = 1001  # feed Job IDs start here; a candidate's own jobs are below it (tracker_tool.FEED_FIRST_ID)
 
@@ -43,7 +52,8 @@ CAND_COLS = {"pipeline status": "pipeline_status", "skip reason": "skip_reason",
              "email sent date": "email_sent_date", "submitted date": "submitted_date", "reply date": "reply_date",
              "recruiter name": "recruiter_name", "recruiter email": "recruiter_email", "recruiter phone": "recruiter_phone"}
 NOTES = "notes"
-JD_COLS = {"job id": None, "job title": "jd_title", "full job description": "description"}
+JD_KNOWN = {"job title": "jd_title", "full job description": "description"}
+HIDDEN = "hidden"  # candidate_jobs.jd = {"hidden": "1"}: the job has a shared description, but this candidate's JD Store has none
 
 _JOB_TEXT = list(dict.fromkeys(list(JOB_COLS.values()) + list(CAND_COLS.values())))
 SCHEMA = f"""
@@ -83,7 +93,10 @@ create table if not exists candidate_jobs (
     candidate text not null references candidates(id),
     job bigint not null references jobs(id),
     {", ".join(f"{c} text" for c in CAND_COLS.values())},
-    extra jsonb not null default '{{}}',
+    extra jsonb not null default '{{}}',     -- the candidate's own value of any other column (a shared job's value they differ on)
+    notes_from_job boolean not null default true,  -- false: the candidate's Notes replace the feed's (a workbook import)
+    jd jsonb,                               -- the candidate's own JD Store values, or {{"{HIDDEN}": "1"}}; null: the job's
+    jd_seq bigint,                          -- the candidate's own JD Store order
     version integer not null default 1,
     updated_at timestamptz not null default now(),
     primary key (candidate, job));
@@ -98,7 +111,7 @@ create index if not exists notes_by_job on notes (candidate, job, id);
 create table if not exists events (
     id bigserial primary key,
     candidate text not null references candidates(id),
-    job bigint not null references jobs(id),
+    job bigint references jobs(id),         -- null: a change to the tracker itself (a column added, an Excluded Jobs row deleted)
     field text not null,
     old_value text,
     new_value text,
@@ -116,7 +129,7 @@ create table if not exists candidate_state (
 """
 
 
-def connect(url=None):
+def connect(url=None, timeout=10):
     url = url or os.environ.get("TRACKER_DATABASE_URL")
     if not url:
         raise Refused("TRACKER_DATABASE_URL is not set, so there is no tracker database to use.")
@@ -125,9 +138,23 @@ def connect(url=None):
     except ImportError:
         raise Refused('The database needs the psycopg package: pip install "psycopg[binary]"')
     try:
-        return psycopg.connect(url, autocommit=True)  # each save is one explicit transaction
+        return psycopg.connect(url, autocommit=True, connect_timeout=timeout)  # each save is one explicit transaction
     except psycopg.Error as e:
         raise Refused(f"Could not reach the tracker database ({type(e).__name__}). Nothing was changed.")
+
+
+@contextlib.contextmanager
+def database_errors(doing):
+    """A database error becomes a refusal with a plain message (tracker_tool prints it; Dice reports it) instead of a traceback."""
+    try:
+        yield
+    except Refused:
+        raise
+    except Exception as e:  # psycopg.Error, and psycopg's own errors on a closed connection
+        if type(e).__module__.split(".")[0] != "psycopg":
+            raise
+        first = (str(e).strip().splitlines() or [""])[0][:160]
+        raise Refused(f"The tracker database could not {doing} ({type(e).__name__}: {first}). Nothing was changed.") from e
 
 
 def create_schema(conn):
@@ -152,11 +179,16 @@ def _blank(v):
     return None if v is None or v == "" else v
 
 
+def _event(conn, candidate, job, field, old, new, source):
+    conn.execute("insert into events (candidate, job, field, old_value, new_value, source) values (%s, %s, %s, %s, %s, %s)",
+                 (candidate, job, field, as_text(old), as_text(new), source))
+
+
 _VIEW = f"""
 select j.id, j.job_id, fj.priority, fj.tier_reason, j.notes, n.body,
        {", ".join(f"j.{c}" for c in _JOB_TEXT)},
        {", ".join(f"cj.{c}" for c in CAND_COLS.values())},
-       j.extra, cj.extra, coalesce(cj.version, 0), cj.updated_at, fj.added_at
+       j.extra, cj.extra, coalesce(cj.version, 0), cj.updated_at, fj.added_at, coalesce(cj.notes_from_job, true)
   from candidates c
   join feed_jobs fj on fj.feed = c.feed and (c.since is null or fj.added_at >= c.since)
   join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
@@ -164,6 +196,18 @@ select j.id, j.job_id, fj.priority, fj.tier_reason, j.notes, n.body,
   left join (select job, string_agg(body, E'\\n\\n' order by id) as body from notes where candidate = %(c)s group by job) n on n.job = j.id
  where c.id = %(c)s {{where}}
  order by fj.position"""
+_N_JOB, _N_CAND = len(_JOB_TEXT), len(CAND_COLS)
+_AT = 6 + _N_JOB + _N_CAND  # where j.extra is in a view record; then cj.extra, version, updated_at, added_at, notes_from_job
+
+_JD_VIEW = """
+select j.id, j.job_id, j.jd_title, j.description, j.jd_extra, cj.jd
+  from candidates c
+  join feed_jobs fj on fj.feed = c.feed and (c.since is null or fj.added_at >= c.since)
+  join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
+  left join candidate_jobs cj on cj.candidate = c.id and cj.job = j.id
+ where c.id = %s and case when cj.jd is null then j.description is not null or j.jd_title is not null
+                          else cj.jd ->> 'hidden' is null end
+ order by coalesce(cj.jd_seq, j.jd_seq), fj.position"""
 
 
 class _Row:
@@ -180,18 +224,20 @@ class DbStore:
 
     def __init__(self, candidate, write=False, source="tracker_tool", conn=None):
         self.candidate, self.write, self.source = candidate, write, source
-        self.conn = conn or track(connect())  # closed with the workbooks when the command ends (tracker_store.close_all)
-        row = self.conn.execute("select tracker_name, master_columns, jd_columns, excluded_columns from candidates where id = %s",
-                                (candidate,)).fetchone()
+        self._own_conn = conn is None
+        self.conn = conn or track(connect())  # also closed with the workbooks when the command ends (tracker_store.close_all)
+        with database_errors("read the tracker"):
+            row = self.conn.execute("select tracker_name, master_columns, jd_columns, excluded_columns from candidates where id = %s",
+                                    (candidate,)).fetchone()
         if row is None:
+            self.close()
             raise Refused(f'No tracker in the database for "{candidate}".')
         self.label = row[0]
         self._cols = {MASTER: list(row[1]), JDS: list(row[2]), EXCL: list(row[3])}
-        self._cols_changed = False
+        self._added_cols = []
         self._rows = None  # Master Tracker rows, loaded on first use (write mode keeps every change here until save)
         self._appended = {MASTER: [], JDS: []}
         self._deleted = []
-        self._jd = None
         self._next_key = -1
 
     # ----- reading
@@ -208,31 +254,31 @@ class DbStore:
 
     def _query(self, where="", args=None):
         sql = _VIEW.replace("{where}", where)
-        return self.conn.execute(sql, dict({"c": self.candidate}, **(args or {}))).fetchall()
+        with database_errors("read the tracker"):
+            return self.conn.execute(sql, dict({"c": self.candidate}, **(args or {}))).fetchall()
 
     def _values(self, rec, cols):
         """One view record -> the row tuple in the order of cols."""
-        jid, job_id, priority, tier, job_notes, cand_notes = rec[:6]
-        n_job = len(_JOB_TEXT)
-        job = dict(zip(_JOB_TEXT, rec[6:6 + n_job]))
-        cand = dict(zip(CAND_COLS.values(), rec[6 + n_job:6 + n_job + len(CAND_COLS)]))
-        jextra, cextra = rec[6 + n_job + len(CAND_COLS)] or {}, rec[7 + n_job + len(CAND_COLS)] or {}
+        job_id, priority, tier, job_notes, cand_notes = rec[1:6]
+        job = dict(zip(_JOB_TEXT, rec[6:6 + _N_JOB]))
+        cand = dict(zip(CAND_COLS.values(), rec[6 + _N_JOB:_AT]))
+        jextra, cextra, notes_from_job = rec[_AT] or {}, rec[_AT + 1] or {}, rec[_AT + 5]
         out = []
         for h in cols:
             k = norm(h)
             if not k:
                 v = None
-            elif k in cextra:
-                v = cextra[k]
             elif k == "job id":
                 v = job_id
-            elif k in FEED_COLS:
-                v = priority if k == "priority" else tier
             elif k == NOTES:
-                v = "\n\n".join(x for x in (job_notes, cand_notes) if x) or None
+                v = "\n\n".join(x for x in ((job_notes if notes_from_job else None), cand_notes) if x) or None
             elif k in CAND_COLS:
                 c = CAND_COLS[k]
                 v = cand[c] if cand[c] is not None else job[c]
+            elif k in cextra:
+                v = cextra[k]
+            elif k in FEED_COLS:
+                v = priority if k == "priority" else tier
             elif k in JOB_COLS:
                 v = job[JOB_COLS[k]]
             else:
@@ -242,28 +288,26 @@ class DbStore:
 
     def _load(self):
         if self._rows is None:
-            n = 6 + len(_JOB_TEXT) + len(CAND_COLS)
             self._rows = []
             for rec in self._query():
-                self._rows.append(_Row(rec[0], list(self._values(rec, self._cols[MASTER])), rec[n + 2], rec[n + 2] > 0, rec[1]))
+                self._rows.append(_Row(rec[0], list(self._values(rec, self._cols[MASTER])), rec[_AT + 2], rec[_AT + 2] > 0, rec[1]))
             self._by_key = {r.key: r for r in self._rows}
         return self._rows
 
     def _jd_rows(self):
-        return self.conn.execute(
-            """select j.id, j.job_id, j.jd_title, j.description, j.jd_extra from candidates c
-                 join feed_jobs fj on fj.feed = c.feed and (c.since is null or fj.added_at >= c.since)
-                 join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
-                where c.id = %s and (j.description is not null or j.jd_title is not null) order by j.jd_seq""",
-            (self.candidate,)).fetchall()
+        with database_errors("read the JD Store"):
+            return self.conn.execute(_JD_VIEW, (self.candidate,)).fetchall()
 
     def _jd_values(self, rec, cols):
-        _, job_id, title, desc, extra = rec
-        vals = {"job id": job_id, "job title": title, "full job description": desc}
-        return tuple(_blank(vals[norm(h)] if norm(h) in vals else (extra or {}).get(norm(h))) for h in cols)
+        _, job_id, title, desc, extra, own = rec
+        vals = dict(extra or {}, **{"job id": job_id, "job title": title, "full job description": desc})
+        if own:  # the candidate's own JD values replace the job's
+            vals = dict(own, **{"job id": job_id})
+        return tuple(_blank(vals.get(norm(h))) for h in cols)
 
     def _excluded(self):
-        return self.conn.execute('select id, "values" from excluded_jobs where candidate = %s order by id', (self.candidate,)).fetchall()
+        with database_errors("read Excluded Jobs"):
+            return self.conn.execute('select id, "values" from excluded_jobs where candidate = %s order by id', (self.candidate,)).fetchall()
 
     def table(self, name):
         self._check(name)
@@ -317,6 +361,8 @@ class DbStore:
                 raise Refused("Notes are only added to in the database; earlier notes are never replaced.")
             self.append_note(key, new[len(old):].lstrip("\n"))
             return
+        if _blank(value) == _blank(r.vals[i]) and norm(col) not in r.dirty:
+            return  # the same value: no change, no new version, nothing logged
         if r.changed is None:
             r.changed = {}
         if norm(col) not in r.changed:
@@ -344,7 +390,7 @@ class DbStore:
                 r.vals.append(None)
         else:
             cols[pos] = col_name
-        self._cols_changed = True
+        self._added_cols.append(col_name)
         return pos + 1, True
 
     def append_rows(self, name, rows):
@@ -370,26 +416,32 @@ class DbStore:
 
     def save(self):
         changed = [r for r in (self._rows or []) if r.dirty or r.notes]
-        with self.conn.transaction():
-            if self._cols_changed:
-                self.conn.execute("update candidates set master_columns = %s where id = %s", (self._cols[MASTER], self.candidate))
-            feed = self.conn.execute("select feed from candidates where id = %s", (self.candidate,)).fetchone()[0]
-            for r in changed:
-                if r.new:
-                    r.key = _insert_job(self.conn, self.candidate, feed, r.dirty)
-                    self._by_key[r.key] = r
-                    continue
-                self._save_row(r)
-            for rec in self._appended[JDS]:
-                _store_jd(self.conn, self.candidate, rec)
-            if self._deleted:
-                self.conn.execute("delete from excluded_jobs where candidate = %s and id = any(%s)", (self.candidate, list(self._deleted)))
-        for r in changed:
-            if not r.new:
-                r.version, r.exists = r.version + 1, True
-            r.dirty, r.notes, r.changed, r.new = {}, [], None, False
-        self._appended[JDS], self._deleted = [], []
-        self._cols_changed = False
+        with database_errors("save the change"):
+            with self.conn.transaction():
+                if self._added_cols:  # locked, so two writers adding columns at the same time keep both
+                    cols = list(self.conn.execute("select master_columns from candidates where id = %s for update",
+                                                  (self.candidate,)).fetchone()[0])
+                    for name in self._added_cols:
+                        if norm(name) not in header_map(cols):
+                            cols.append(name)
+                            _event(self.conn, self.candidate, None, "column added", None, name, self.source)
+                    self.conn.execute("update candidates set master_columns = %s where id = %s", (cols, self.candidate))
+                    self._cols[MASTER] = cols
+                feed = self.conn.execute("select feed from candidates where id = %s", (self.candidate,)).fetchone()[0]
+                for r in changed:
+                    if r.new:
+                        jid = _insert_job(self.conn, self.candidate, feed, r.dirty, source=self.source)
+                        _event(self.conn, self.candidate, jid, "row added", None, r.job_id, self.source)
+                    else:
+                        self._save_row(r)
+                for rec in self._appended[JDS]:
+                    _store_jd(self.conn, self.candidate, rec)
+                if self._deleted:
+                    for i, vals in self.conn.execute('delete from excluded_jobs where candidate = %s and id = any(%s) returning id, "values"',
+                                                     (self.candidate, list(self._deleted))).fetchall():
+                        _event(self.conn, self.candidate, None, "Excluded Jobs row deleted", json.dumps(vals, sort_keys=True), None, self.source)
+        # saved: read it again on next use (new rows have their ids, versions went up, other writers' columns are in)
+        self._rows, self._appended[JDS], self._deleted, self._added_cols = None, [], [], []
 
     def _save_row(self, r):
         cand = {CAND_COLS[k]: ("" if v is None else v) for k, v in r.dirty.items() if k in CAND_COLS}
@@ -410,13 +462,11 @@ class DbStore:
             current = dict(zip(self._cols[MASTER], self._values(now[0], self._cols[MASTER]))) if now else {}
             raise Conflict(f"{r.job_id} was changed by someone else after it was read. Reload and try again. Nothing was changed.", current)
         for k, (col, old) in (r.changed or {}).items():
-            if k in r.dirty:
-                self.conn.execute("insert into events (candidate, job, field, old_value, new_value, source) values (%s, %s, %s, %s, %s, %s)",
-                                  (self.candidate, r.key, col, as_text(old), as_text(r.dirty[k]), self.source))
+            if k in r.dirty and _blank(old) != _blank(r.dirty[k]):
+                _event(self.conn, self.candidate, r.key, col, old, r.dirty[k], self.source)
         for line in r.notes:
             self.conn.execute("insert into notes (candidate, job, body, source) values (%s, %s, %s, %s)", (self.candidate, r.key, line, self.source))
-            self.conn.execute("insert into events (candidate, job, field, old_value, new_value, source) values (%s, %s, 'Notes', null, %s, %s)",
-                              (self.candidate, r.key, line, self.source))
+            _event(self.conn, self.candidate, r.key, "Notes", None, line, self.source)
 
     # ----- the saved state, for the read-back checks
     def saved_row(self, key, name=MASTER):
@@ -432,25 +482,28 @@ class DbStore:
 
     def unchanged_since(self, epoch, job=None):
         """False when that job changed after epoch (seconds): the database's form of Excel's "saved by someone else" check."""
-        rec = self.conn.execute(
-            """select coalesce(cj.updated_at, fj.added_at) from candidates c join feed_jobs fj on fj.feed = c.feed
-                 join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
-                 left join candidate_jobs cj on cj.candidate = c.id and cj.job = j.id
-                where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (self.candidate, job or "")).fetchone()
+        with database_errors("read the tracker"):
+            rec = self.conn.execute(
+                """select coalesce(cj.updated_at, fj.added_at) from candidates c join feed_jobs fj on fj.feed = c.feed
+                     join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
+                     left join candidate_jobs cj on cj.candidate = c.id and cj.job = j.id
+                    where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (self.candidate, job or "")).fetchone()
         return rec is None or rec[0].timestamp() <= epoch + 1.0
 
     def changed_since_open(self):
         return False  # concurrent changes are caught per job at save (Conflict)
 
     def load_state(self, name):
-        rec = self.conn.execute("select value from candidate_state where candidate = %s and name = %s", (self.candidate, name)).fetchone()
+        with database_errors("read the tracker"):
+            rec = self.conn.execute("select value from candidate_state where candidate = %s and name = %s", (self.candidate, name)).fetchone()
         return rec[0] if rec else None
 
     def save_state(self, name, value):
-        with self.conn.transaction():
-            self.conn.execute("""insert into candidate_state (candidate, name, value) values (%s, %s, %s::jsonb)
-                                 on conflict (candidate, name) do update set value = excluded.value""",
-                              (self.candidate, name, json.dumps(value)))
+        with database_errors("save the change"):
+            with self.conn.transaction():
+                self.conn.execute("""insert into candidate_state (candidate, name, value) values (%s, %s, %s::jsonb)
+                                     on conflict (candidate, name) do update set value = excluded.value""",
+                                  (self.candidate, name, json.dumps(value)))
 
     # Excel-only upkeep: nothing to do in the database
     def upkeep_dashboard(self, end):
@@ -463,50 +516,103 @@ class DbStore:
         return []
 
     def close(self):
-        pass
+        """Closes this store's own connection (one a caller gave stays open)."""
+        if self._own_conn:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+            if self.conn in _OPEN:
+                _OPEN.remove(self.conn)
 
 
-def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source="import"):
-    """A job in the candidate's feed: the shared job (or the candidate's own, below JOB-1001) is created unless it exists, and added to the
-    feed. vals: {norm(header): text} as the feed gave them (import-feed: every column, the status and Notes included). cand_vals and
-    notes: what the candidate did with it (a workbook import), kept in their own row. Returns the job's id."""
+def _visible_to_others(conn, candidate, jid):
+    """Whether another candidate's tracker has this job (their feed received it)."""
+    return conn.execute("select exists (select 1 from feed_jobs fj join candidates c on c.feed = fj.feed where fj.job = %s and c.id <> %s)",
+                        (jid, candidate)).fetchone()[0]
+
+
+def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source="import", workbook=False):
+    """A job in the candidate's feed. vals: {norm(header): text} of its columns (import-feed: every column, the status and Notes
+    included); cand_vals and notes: what the candidate did with it (a workbook import), kept in their own row.
+
+    A new job (the candidate's own below JOB-1001, or a feed job nobody has yet) is created with these values. A job that already exists
+    is never changed: the values in which this candidate's copy differs are kept in their own row, so they read back as they gave them
+    and nobody else's view changes. Returns the job's id."""
     job_id = text(vals.get("job id"))
     n = job_no(job_id)
     owner = candidate if n is None or n < FEED_FIRST_ID else None
-    job = {c: vals.get(k) for k, c in JOB_COLS.items() if k != "job id"}
-    job.update({c: vals.get(k) for k, c in CAND_COLS.items()})
-    extra = {k: v for k, v in vals.items() if k not in JOB_COLS and k not in FEED_COLS and k not in CAND_COLS and k != NOTES and v is not None}
-    rec = conn.execute("select id from jobs where owner is not distinct from %s and job_id = %s", (owner, job_id)).fetchone()
-    if rec:
-        jid = rec[0]
-    else:
-        cols = ["owner", "job_id", "notes", "extra"] + list(job)
-        jid = conn.execute(f"insert into jobs ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))}) returning id",
+    cols = list(dict.fromkeys(list(JOB_COLS.values()) + list(CAND_COLS.values())))
+    rec = conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner is not distinct from %s and job_id = %s",
+                       (owner, job_id)).fetchone()
+    created = rec is None
+    if created:
+        job = {c: vals.get(k) for k, c in JOB_COLS.items() if k != "job id"}
+        job.update({c: vals.get(k) for k, c in CAND_COLS.items()})
+        extra = {k: v for k, v in vals.items() if k not in JOB_COLS and k not in FEED_COLS and k not in CAND_COLS and k != NOTES
+                 and v is not None}
+        names = ["owner", "job_id", "notes", "extra"] + list(job)
+        jid = conn.execute(f"insert into jobs ({', '.join(names)}) values ({', '.join(['%s'] * len(names))}) returning id",
                            [owner, job_id, vals.get(NOTES), json.dumps(extra)] + list(job.values())).fetchone()[0]
+        shared, shared_extra, shared_notes = {}, {}, None
+    else:
+        jid = rec[0]
+        shared = dict(zip(cols, rec[1:1 + len(cols)]))
+        shared_notes, shared_extra = rec[1 + len(cols)], rec[2 + len(cols)] or {}
     conn.execute("insert into feed_jobs (feed, job, priority, tier_reason) values (%s, %s, %s, %s) on conflict do nothing",
                  (feed, jid, vals.get("priority"), vals.get("tier reason")))
-    cand = {CAND_COLS[k]: v for k, v in (cand_vals or {}).items() if k in CAND_COLS and v is not None}
-    if cand or notes:
-        cols = ["candidate", "job"] + list(cand)
-        conn.execute(f"insert into candidate_jobs ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))}) on conflict do nothing",
-                     [candidate, jid] + list(cand.values()))
+    fj = conn.execute("select priority, tier_reason from feed_jobs where feed = %s and job = %s", (feed, jid)).fetchone()
+    own_cand = {CAND_COLS[k]: v for k, v in (cand_vals or {}).items() if k in CAND_COLS and v is not None}
+    own_extra = {}
+    if not created:  # keep this copy's differing values in the candidate's own row
+        for k, v in vals.items():
+            if k in ("job id", NOTES):
+                continue
+            cur = (fj[0] if k == "priority" else fj[1]) if k in FEED_COLS else shared.get(JOB_COLS[k]) if k in JOB_COLS else \
+                shared.get(CAND_COLS[k]) if k in CAND_COLS else shared_extra.get(k)
+            if _blank(v) != _blank(cur):
+                if k in CAND_COLS:
+                    own_cand[CAND_COLS[k]] = v if v is not None else ""
+                else:
+                    own_extra[k] = v if v is not None else ""
+        for k, c in CAND_COLS.items():  # an empty cell of the candidate's where the feed gave a value
+            if k in (cand_vals or {}) and cand_vals[k] is None and shared.get(c) is not None:
+                own_cand[c] = ""
+    hide_feed_notes = workbook and bool(shared_notes)
+    if own_cand or own_extra or notes or hide_feed_notes:
+        names = ["candidate", "job", "extra", "notes_from_job"] + list(own_cand)
+        conn.execute(f"""insert into candidate_jobs ({', '.join(names)}) values ({', '.join(['%s'] * len(names))})
+                         on conflict (candidate, job) do update set extra = candidate_jobs.extra || excluded.extra""",
+                     [candidate, jid, json.dumps(own_extra), not workbook] + list(own_cand.values()))
         if notes:
             conn.execute("insert into notes (candidate, job, body, source) values (%s, %s, %s, %s)", (candidate, jid, notes, source))
     return jid
 
 
-def _store_jd(conn, candidate, rec):
-    """A JD Store row: the description of a job in the candidate's tracker (by Job ID)."""
-    vals = {norm(h): as_text(v) for h, v in rec.items()}
-    jid = conn.execute(
-        """select j.id from candidates c join feed_jobs fj on fj.feed = c.feed join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
+def _store_jd(conn, candidate, rec, workbook=False):
+    """A JD Store row of the candidate's tracker (by Job ID). The job's description is set when it has none and no other candidate has the
+    job; otherwise a differing description is kept in the candidate's own row. Either way the row takes the candidate's JD order.
+    Returns the job's id, or None when the tracker has no such job."""
+    vals = {norm(h): as_text(v) for h, v in rec.items() if norm(h)}
+    found = conn.execute(
+        """select j.id, j.jd_title, j.description, j.jd_extra from candidates c join feed_jobs fj on fj.feed = c.feed
+             join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
             where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (candidate, text(vals.get("job id")))).fetchone()
-    if jid is None:
-        return False
-    extra = {k: v for k, v in vals.items() if k not in JD_COLS and v is not None}
-    conn.execute("update jobs set jd_title = %s, description = %s, jd_extra = %s::jsonb, jd_seq = nextval('jd_seq') where id = %s",
-                 (vals.get("job title"), vals.get("full job description"), json.dumps(extra), jid[0]))
-    return True
+    if found is None:
+        return None
+    jid, title, desc, jextra = found
+    mine = {k: v for k, v in vals.items() if k != "job id" and v is not None}
+    shared = dict({k: v for k, v in (jextra or {}).items()}, **{k: v for k, v in (("job title", title), ("full job description", desc)) if v is not None})
+    if title is None and desc is None and not jextra and not _visible_to_others(conn, candidate, jid):
+        extra = {k: v for k, v in mine.items() if k not in JD_KNOWN}
+        conn.execute("update jobs set jd_title = %s, description = %s, jd_extra = %s::jsonb, jd_seq = nextval('jd_seq') where id = %s",
+                     (vals.get("job title"), vals.get("full job description"), json.dumps(extra), jid))
+        return jid
+    own = None if mine == shared else mine
+    conn.execute("""insert into candidate_jobs (candidate, job, jd, jd_seq, notes_from_job) values (%s, %s, %s::jsonb, nextval('jd_seq'), %s)
+                    on conflict (candidate, job) do update set jd = excluded.jd, jd_seq = excluded.jd_seq""",
+                 (candidate, jid, json.dumps(own) if own is not None else None, not workbook))
+    return jid
 
 
 def import_workbook(conn, path, candidate, name=None, feed=None, source="import"):
@@ -528,7 +634,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
         jh, jrows = sheet_rows(JDS)
         eh, erows = sheet_rows(EXCL)
         feed = feed or candidate
-        with conn.transaction():
+        with database_errors("import the tracker"), conn.transaction():
             if conn.execute("select 1 from candidates where id = %s", (candidate,)).fetchone():
                 raise Refused(f'The database already has a tracker for "{candidate}".')
             conn.execute("insert into feeds (id) values (%s) on conflict do nothing", (feed,))
@@ -537,7 +643,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                          (candidate, name or candidate, feed, os.path.basename(path), [as_text(h) for h in mh],
                           [as_text(h) for h in jh], [as_text(h) for h in eh]))
             mhm = header_map(mh)
-            n = 0
+            n, jobs = 0, []
             for r in mrows:
                 vals = {k: as_text(r[i]) if i < len(r) else None for k, i in mhm.items()}
                 if not text(vals.get("job id")):
@@ -545,9 +651,15 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                 # the job's own columns to the job; what the candidate did (status, dates, corrections, Notes) to their row
                 shared = {k: v for k, v in vals.items() if k not in CAND_COLS and k != NOTES}
                 cand = {k: v for k, v in vals.items() if k in CAND_COLS}
-                _insert_job(conn, candidate, feed, shared, cand_vals=cand, notes=vals.get(NOTES), source=source)
+                jobs.append(_insert_job(conn, candidate, feed, shared, cand_vals=cand, notes=vals.get(NOTES), source=source, workbook=True))
                 n += 1
-            jd = sum(_store_jd(conn, candidate, dict(zip(jh, r))) for r in jrows if any(v is not None for v in r))
+            stored = [_store_jd(conn, candidate, dict(zip(jh, r)), workbook=True) for r in jrows if any(v is not None for v in r)]
+            jd = sum(1 for x in stored if x is not None)
+            # a shared description this candidate's JD Store does not have stays out of their view
+            conn.execute(f"""insert into candidate_jobs (candidate, job, jd, notes_from_job)
+                             select %s, j.id, '{{"{HIDDEN}": "1"}}'::jsonb, false from jobs j
+                              where j.id = any(%s) and not (j.id = any(%s)) and (j.description is not null or j.jd_title is not null)
+                             on conflict (candidate, job) do update set jd = excluded.jd""", (candidate, jobs, [x for x in stored if x]))
             ex = 0
             for r in erows:
                 if any(v is not None for v in r):

@@ -61,7 +61,7 @@ class _Dice:
 
 
 def is_workbook(path):
-    return not str(path).startswith("db:")
+    return not str(path).startswith(tracker_store.DB_PREFIX)
 
 
 # ---------- reading ----------
