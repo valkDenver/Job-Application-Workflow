@@ -176,6 +176,39 @@ def test_database_only(kind, make):
         S.close_all()
 
 
+def test_excel_reads_use_tracker_tools_open_read(kind, make):
+    """The publisher's status page replaces tracker_tool.open_read to cache parsed workbooks (candidate_status.cache_reads); the read
+    commands must still go through it."""
+    if kind != "excel":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        real, seen = T.open_read, []
+        T.open_read = lambda p: seen.append(p) or real(p)
+        try:
+            rc, out = F.run(T, d, "summary", target)
+        finally:
+            T.open_read = real
+        check("excel: read commands open the workbook through tracker_tool.open_read", rc == 0 and seen == [target], (rc, seen, out[:200]))
+        S.close_all()
+
+
+def test_close_closes_only_its_own(kind, make):
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        a, b = S.open_store(target), S.open_store(target)
+        a.table(S.MASTER)
+        b.table(S.MASTER)
+        a.close()
+        try:
+            rows = len(list(b.table(S.MASTER)[1]))
+        except Exception as e:  # noqa: BLE001
+            rows = f"{type(e).__name__}: {e}"
+        check(f"{kind}: closing one store leaves another open", rows == len(F.ROWS), rows)
+        b.close()
+        S.close_all()
+
+
 def test_excel_only(kind, make):
     if kind != "excel":
         return

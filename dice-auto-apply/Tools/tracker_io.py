@@ -72,7 +72,12 @@ def read_jobs(path):
     with _Dice():
         st = tracker_store.open_store(str(path), source="dice-auto-apply")
         try:
-            head, it = st.table(MASTER)
+            try:
+                head, it = st.table(MASTER)
+            except tracker_store.Refused:
+                if not st.has_sheet(MASTER):
+                    raise
+                head, it = (), iter(())  # an empty sheet: Dice's own "no Job ID column" refusal below
             hm = header_map(head)
             for c in REQUIRED:
                 need(hm, c)
