@@ -4,7 +4,7 @@ folder from "Master Job Tracker - TEMPLATE.xlsx"; no candidate data, only exampl
 
 Dates are fixed around FIXED_TODAY, the day the golden tests make tracker_tool believe it is (see fixed_today()).
 """
-import contextlib, datetime as _real, io, os, types
+import contextlib, datetime as _real, io, os, re, types
 
 import openpyxl
 
@@ -110,6 +110,13 @@ RETIRED = [  # rows an older tracker may still hold in statuses extend-ranges re
     _job(1022, **{"Pipeline Status": "FOLLOW-UP", "Applied Date": day(-10)}),
 ]
 
+MORE = [  # extra rows for the cases that need them: a second skip by me, and a sent job with a follow-up drafted but not sent
+    _job(1030, **{"Pipeline Status": "SKIPPED", "Skip Reason": "manual: Onsite only",
+                  "Notes": f"{day(-2)}: Skipped by me (was REVIEW): Onsite only"}),
+    _job(1031, **{"Pipeline Status": "EMAIL DRAFTED", "Email Drafted Date": f"{day(-8)} (no resume)", "Email Sent Date": day(-7),
+                  "Notes": f"{day(-8)}: Situation 1, Version A\n\n{day(-1)}: Follow-up #1 (no reply): Version A. Gmail thread fu1031"}),
+]
+
 EXCLUDED = [
     {"Date and Time of Run": f"{day(-40)} 09:00 MT", "Job Title": "Old excluded job"},
     {"Date and Time of Run": f"{day(-20)} 09:00 MT", "Job Title": "Older excluded job"},
@@ -130,9 +137,11 @@ RESUME_DIR = os.path.join("Resumes", "Cloud", "Client 1002")  # created inside t
 RESUME_FILE = "Golden_Cloud_Engineer_1002.docx"  # an empty file in RESUME_DIR: set checks the Resume Filename is in that folder
 
 
-def build_tracker(T, d, name="Golden Test", empty=False, retired=False):
+def build_tracker(T, d, name="Golden Test", empty=False, retired=False, more=False, short_ranges=False):
     """The fixture tracker in d (and d/tracker_path.txt pointing at it), with d/RESUME_DIR created. empty=True: a new tracker with no
-    jobs (for import-feed's first run). retired=True: also the RETIRED rows (for extend-ranges). Returns its path."""
+    jobs (for import-feed's first run). retired=True: also the RETIRED rows (for extend-ranges). more=True: also the MORE rows.
+    short_ranges=True: the Master Tracker's filter and dropdowns end at row 1000, as in an older tracker (for extend-ranges). Returns
+    its path."""
     rc, out = run(T, d, "init", "--name", name, "--folder", d)
     if rc != 0:
         raise RuntimeError("init failed: " + out)
@@ -142,13 +151,25 @@ def build_tracker(T, d, name="Golden Test", empty=False, retired=False):
     if empty:
         return p
     wb = openpyxl.load_workbook(p)
-    rows = ROWS + (RETIRED if retired else [])
+    rows = ROWS + (RETIRED if retired else []) + (MORE if more else [])
     _fill(wb[T.MASTER], rows)
     for row in rows:  # the JD Store keeps Job ID, Job Title, Full Job Description in its first three columns
         wb[T.JDS].append([row["Job ID"], row["Job Title"], f"Synthetic description for {row['Job ID']}: cloud platform work."])
     _fill(wb[T.EXCL], EXCLUDED)
+    if short_ranges:
+        _shorten(wb[T.MASTER], 1000)
     wb.save(p)
     return p
+
+
+def _shorten(ws, end):
+    """Ends the sheet's filter and dropdown ranges at row end."""
+    from openpyxl.worksheet.cell_range import MultiCellRange
+    cut = lambda ref: re.sub(r"^([A-Z]{1,3}\d+:[A-Z]{1,3})\d+$", lambda m: m.group(1) + str(end), str(ref))
+    if ws.auto_filter.ref:
+        ws.auto_filter.ref = cut(ws.auto_filter.ref)
+    for dv in ws.data_validations.dataValidation:
+        dv.sqref = MultiCellRange(" ".join(cut(r) for r in str(dv.sqref).split()))
 
 
 def build_feed(T, d, numbers=(1012, 1014, 1015), name="Master Job Tracker - SHARED.xlsx"):

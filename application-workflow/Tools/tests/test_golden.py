@@ -53,6 +53,8 @@ CASES = [
     ("check-contacts", ["check-contacts", "{T}"]),
     ("skipped", ["skipped", "{T}"]),
     ("skipped all", ["skipped", "{T}", "--all"]),
+    ("skipped with a limit", ["skipped", "{T}", "--limit", "1"]),
+    ("skipped all ignores the limit", ["skipped", "{T}", "--limit", "1", "--all"]),
     # set
     ("set resume fields and status", ["set", "{T}", "JOB-1002", "--set", "Pipeline Status=RESUME CREATED",
                                       "--set", "Resume Filename=Golden_Cloud_Engineer_1002.docx", "--set", "Resume Path={RESUME_DIR}"]),
@@ -70,6 +72,7 @@ CASES = [
     ("set follow-up sent", ["set", "{T}", "JOB-1011", "--followup-sent", "2=" + F.day(0)]),
     ("set submitted", ["set", "{T}", "JOB-1006", "--submitted", F.day(-1)]),
     ("set a note", ["set", "{T}", "JOB-1001", "--note", "Recruiter asked for a call on Friday"]),
+    ("set SKIPPED on an applied job", ["set", "{T}", "JOB-1006", "--set", "Pipeline Status=SKIPPED"]),
     ("set refused: skipped job needs confirmation", ["set", "{T}", "JOB-1007", "--set", "Pipeline Status=RESUME NEEDED"]),
     ("set on a skipped job, confirmed", ["set", "{T}", "JOB-1007", "--set", "Pipeline Status=RESUME NEEDED", "--confirmed-closed"]),
     # call
@@ -95,6 +98,7 @@ CASES = [
     ("add-columns", ["add-columns", "{T}"]),
     ("extend-ranges", ["extend-ranges", "{T}"]),
     ("extend-ranges moves retired statuses", ["extend-ranges", "{T}"]),
+    ("extend-ranges on an older tracker", ["extend-ranges", "{T}"]),
     # import-feed
     ("import-feed refused: first run without a start", ["import-feed", "{T}", "--feed", "{F}"]),
     ("import-feed first run from a start", ["import-feed", "{T}", "--feed", "{F}", "--after", "JOB-1012"]),
@@ -106,6 +110,8 @@ CASES = [
 INIT_CASES = {"init a new tracker"}
 EMPTY_TRACKER_CASES = {"import-feed refused: first run without a start", "import-feed first run from a start"}  # a tracker with no jobs yet
 RETIRED_CASES = {"extend-ranges moves retired statuses"}  # the fixture plus rows in retired statuses
+MORE_CASES = {"skipped with a limit", "skipped all ignores the limit", "reply-check follow-ups only"}  # the fixture plus the MORE rows
+SHORT_RANGE_CASES = {"extend-ranges on an older tracker"}  # filter and dropdowns end at row 1000
 
 
 def norm_out(text, d):
@@ -141,6 +147,11 @@ def snapshot(path, d):
                     continue
                 h = head[c.column - 1] if c.column - 1 < len(head) and head[c.column - 1] else f"col{c.column}"
                 snap[f"{ws.title}!{c.row}:{h}"] = cell_text(c.value, d)
+        if ws.auto_filter.ref:  # row 0: the sheet's filter and dropdown ranges (extend-ranges changes them)
+            snap[f"{ws.title}!0:filter"] = str(ws.auto_filter.ref)
+        dropdowns = sorted(str(dv.sqref) for dv in ws.data_validations.dataValidation)
+        if dropdowns:
+            snap[f"{ws.title}!0:dropdowns"] = dropdowns
     wb.close()
     return snap
 
@@ -158,7 +169,8 @@ def run_case(name, args):
             if name in INIT_CASES:
                 tracker, feed = None, None
             else:
-                tracker = F.build_tracker(T, d, empty=name in EMPTY_TRACKER_CASES, retired=name in RETIRED_CASES)
+                tracker = F.build_tracker(T, d, empty=name in EMPTY_TRACKER_CASES, retired=name in RETIRED_CASES,
+                                         more=name in MORE_CASES, short_ranges=name in SHORT_RANGE_CASES)
                 feed = F.build_feed(T, d)
             argv = [a.replace("{T}", tracker or "").replace("{F}", feed or "").replace("{RESUME_DIR}", os.path.join(d, F.RESUME_DIR))
                     .replace("{D}", d) for a in args]
