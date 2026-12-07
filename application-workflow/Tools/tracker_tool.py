@@ -245,7 +245,7 @@ def dated(note):
 # ---------- read commands ----------
 def cmd_get(a):
     tr = open_tracker(a.tracker)
-    head, it = tr.table(MASTER)
+    head, it = tr.table(MASTER, job=a.job)  # job: a hint (the database reads only that job; a workbook gives every row)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     want = a.job.upper()
@@ -259,7 +259,7 @@ def cmd_get(a):
     out(f"== {want} (full JD from the JD Store sheet) ==")
     jd = None
     if tr.has_sheet(JDS):
-        jh, jit = tr.table(JDS)
+        jh, jit = tr.table(JDS, job=want)
         jm = header_map(jh)
         ji, jt = need(jm, "Job ID", JDS), need(jm, "Full Job Description", JDS)
         for r in jit:

@@ -152,6 +152,41 @@ def test_app_candidate_set():
             S.close_all()
 
 
+def test_partial_loading():
+    """A write command loads only the job it changes; loading every row later keeps that change; a column added in the session is
+    empty in rows loaded after it; table(job=) reads only that job."""
+    with tempfile.TemporaryDirectory() as d:
+        DB.load(F.build_tracker(T, d))
+    st =S.open_store("db:" + DB.CANDIDATE, write=True)
+    try:
+        st.conn.execute("update jobs set extra = extra || '{\"brand new\": \"from the feed\"}'::jsonb where job_id = 'JOB-1004'")
+        k = st.find("job-1003")
+        check("find loads just that job", st._rows is not None and len(st._rows) == 1 and not st._all, len(st._rows or []))
+        st.set(k, "Follow-Up Date", "2026-12-01")
+        st.ensure_column("Brand New", 20)
+        k4 = st.find("JOB-1004")
+        check("a column added in the session is empty in a row loaded after it", st.get(k4, "Brand New") is None, st.get(k4, "Brand New"))
+        rows = dict(st.rows())
+        check("loading every row keeps the change made before", rows[k][st.columns().index("Follow-Up Date")] == "2026-12-01")
+        check("and every row is there", len(rows) == 13, len(rows))
+        st.save()
+        check("saved", st.saved_row(k)[st.columns().index("Follow-Up Date")] == "2026-12-01")
+        check("find of a job not in the tracker", st.find("JOB-9999") is None)
+    finally:
+        st.close()
+        S.close_all()
+    rd = S.open_store("db:" + DB.CANDIDATE)
+    try:
+        head, it = rd.table(S.MASTER, job="JOB-1005")
+        got = list(it)
+        check("table(job=) reads only that job", len(got) == 1 and got[0][list(head).index("Job ID")] == "JOB-1005", got)
+        jh, jit = rd.table(S.JDS, job="job-1005")
+        check("the JD Store too", [r[0] for r in jit] == ["JOB-1005"])
+    finally:
+        rd.close()
+        S.close_all()
+
+
 def test_golden_on_export():
     """Every golden case (except the workbook-only ones) on a workbook that went through the database and back."""
     with open(G.EXPECTED, encoding="utf-8") as f:
