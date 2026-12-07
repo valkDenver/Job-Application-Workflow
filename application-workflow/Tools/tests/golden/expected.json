@@ -1,6 +1,10 @@
 {
  "add-columns": {
   "changes": {
+   "Master Tracker!0:filter": [
+    "A1:AI100000",
+    "A1:AJ100000"
+   ],
    "Master Tracker!1:Resume Created Date": [
     null,
     "Resume Created Date"
@@ -169,6 +173,28 @@
    "1 job(s) in the retired status CALL READY moved to REVIEW.",
    "1 job(s) in the retired status FOLLOW-UP moved to APPLIED.",
    "1 job(s) in the retired status VENDOR CALLED moved to REVIEW."
+  ],
+  "rc": 0
+ },
+ "extend-ranges on an older tracker": {
+  "changes": {
+   "Master Tracker!0:dropdowns": [
+    [
+     "B2:B1000",
+     "Q2:Q1000"
+    ],
+    [
+     "B2:B100000",
+     "Q2:Q100000"
+    ]
+   ],
+   "Master Tracker!0:filter": [
+    "A1:AI1000",
+    "A1:AI100000"
+   ]
+  },
+  "out": [
+   "Extended to row 100000: 1 filters, 2 dropdowns."
   ],
   "rc": 0
  },
@@ -816,8 +842,9 @@
  "reply-check follow-ups only": {
   "changes": {},
   "out": [
-   "0 sent job(s) to check (no Reply Date and sent in the last 7 days, or a follow-up drafted and not recorded as sent), 0 recruiter(s)",
-   "Recruiter Email\tJob ID\tJob Title\tEmail Sent Date\tReply Date\tFollow-ups drafted, not recorded as sent\tLatest Gmail thread in Notes"
+   "1 sent job(s) to check (no Reply Date and sent in the last 7 days, or a follow-up drafted and not recorded as sent), 1 recruiter(s)",
+   "Recruiter Email\tJob ID\tJob Title\tEmail Sent Date\tReply Date\tFollow-ups drafted, not recorded as sent\tLatest Gmail thread in Notes",
+   "avery.collins@example.com\tJOB-1031\tCloud Engineer 1031\t2026-11-11\t-\t#1\tfu1031"
   ],
   "rc": 0
  },
@@ -843,6 +870,22 @@
    "Skipped by me:     1",
    "First contact:     none in this period",
    "Emails drafted are drafts; emails sent are the ones Module 04 found in Gmail sent mail. Resumes and follow-ups count dated Notes lines only."
+  ],
+  "rc": 0
+ },
+ "set SKIPPED on an applied job": {
+  "changes": {
+   "Master Tracker!7:Notes": [
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank",
+    "2026-11-12: Vendor call (recruiter called): Rate 70 C2C, client is a bank\n\n2026-11-18: Pipeline Status set to SKIPPED by Claude (tracker_tool set) (was APPLIED)"
+   ],
+   "Master Tracker!7:Pipeline Status": [
+    "APPLIED",
+    "SKIPPED"
+   ]
+  },
+  "out": [
+   "JOB-1006 updated: Pipeline Status = SKIPPED; Notes: appended 85 characters"
   ],
   "rc": 0
  },
@@ -972,6 +1015,10 @@
  },
  "set resume fields and status": {
   "changes": {
+   "Master Tracker!0:filter": [
+    "A1:AI100000",
+    "A1:AJ100000"
+   ],
    "Master Tracker!1:Resume Created Date": [
     null,
     "Resume Created Date"
@@ -1074,6 +1121,24 @@
   "out": [
    "Skipped: 2 (1 by me, 1 automatic: closed, W2-only and other system drops)",
    "JOB-1007\tCloud Engineer 1007\tStaffing 1007 LLC\tRate too low"
+  ],
+  "rc": 0
+ },
+ "skipped all ignores the limit": {
+  "changes": {},
+  "out": [
+   "Skipped: 3 (2 by me, 1 automatic: closed, W2-only and other system drops)",
+   "JOB-1007\tCloud Engineer 1007\tStaffing 1007 LLC\tRate too low",
+   "JOB-1030\tCloud Engineer 1030\tStaffing 1030 LLC\tOnsite only"
+  ],
+  "rc": 0
+ },
+ "skipped with a limit": {
+  "changes": {},
+  "out": [
+   "Skipped: 3 (2 by me, 1 automatic: closed, W2-only and other system drops)",
+   "JOB-1007\tCloud Engineer 1007\tStaffing 1007 LLC\tRate too low",
+   "(listed 1 of 2 skipped by me; use --limit 0 for all)"
   ],
   "rc": 0
  },
