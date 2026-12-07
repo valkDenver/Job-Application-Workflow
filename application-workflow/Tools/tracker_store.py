@@ -103,10 +103,12 @@ def job_no(v):
     return int(m.group(1)) if m else None
 
 
-def open_store(target, write=False, guard=None, saver=None, source="tracker_tool"):
+def open_store(target, write=False, guard=None, saver=None, reader=None, source="tracker_tool"):
     """The tracker at target. write=True: for a command that changes it (Excel: refused while the workbook is open in Excel). guard and
-    saver replace the Excel lock check and save (Dice keeps its own messages); source names the writer (for the database's change log)."""
-    return ExcelStore(target, write=write, guard=guard, saver=saver)
+    saver replace the Excel lock check and save (Dice keeps its own messages); reader replaces the read-only open (tracker_tool passes
+    its open_read, which the publisher's status page replaces to cache parsed workbooks); source names the writer (for the database's
+    change log)."""
+    return ExcelStore(target, write=write, guard=guard, saver=saver, reader=reader)
 
 
 # ---------- Excel ----------
@@ -206,10 +208,10 @@ class ExcelStore:
     every formula is kept), refuses while it is open in Excel, and save() rewrites the file in place."""
     kind = "excel"
 
-    def __init__(self, path, write=False, guard=None, saver=None):
+    def __init__(self, path, write=False, guard=None, saver=None, reader=None):
         self.path, self.label, self.write = path, os.path.basename(path), write
-        self._saver = saver or save_atomic
-        self._hm, self._wb = {}, None
+        self._saver, self._reader = saver or save_atomic, reader
+        self._hm, self._wb, self._mine = {}, None, []  # _mine: the read-only workbooks this store opened (close() closes them)
         if write:
             (guard or guard_writable)(path)
             self._opened = os.path.getmtime(path)  # the file's time before it is read: changed_since_open() compares it
@@ -222,9 +224,16 @@ class ExcelStore:
         if self._wb is None:
             if self.write:
                 self._wb = openpyxl.load_workbook(self.path)  # formula mode on purpose: keeps every formula
+            elif self._reader:
+                self._wb = self._reader(self.path)  # the caller's open (it closes it)
             else:
-                self._wb = track(openpyxl.load_workbook(self.path, read_only=True, data_only=True))
+                self._wb = self._own(openpyxl.load_workbook(self.path, read_only=True, data_only=True))
         return self._wb
+
+    def _own(self, wb):
+        """A read-only workbook this store opened: closed by close(), or by close_all() when the command ends."""
+        self._mine.append(track(wb))
+        return wb
 
     @property
     def workbook(self):
@@ -329,7 +338,7 @@ class ExcelStore:
         self._opened = os.path.getmtime(self.path)  # its own save is not someone else's
 
     def saved_row(self, key, name=MASTER):
-        chk = track(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
+        chk = self._own(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
         return next(chk[name].iter_rows(min_row=key, max_row=key, values_only=True))
 
     def saved_rows(self, keys, name=MASTER):
@@ -346,7 +355,7 @@ class ExcelStore:
         return abs(os.path.getmtime(self.path) - self._opened) > 0.001
 
     def saved_table(self, name=MASTER):
-        chk = track(openpyxl.load_workbook(self.path, read_only=True))
+        chk = self._own(openpyxl.load_workbook(self.path, read_only=True))
         it = chk[name].iter_rows(values_only=True)
         return next(it, ()), it
 
@@ -372,13 +381,17 @@ class ExcelStore:
             pass  # a read-only folder: the helper starts from nothing next time, nothing else changes
 
     def close(self):
-        """Closes the workbook and the read-back copies (read-only workbooks keep the file open until closed)."""
-        if self._wb is not None:
+        """Closes what this store opened: its workbook and the read-back copies (a read-only workbook keeps the file open until closed).
+        A workbook a reader gave is the reader's to close."""
+        books = list(self._mine) + ([self._wb] if self._wb is not None and self.write else [])
+        for wb in books:
             try:
-                self._wb.close()
+                wb.close()
             except Exception:
                 pass
-        close_all()
+            if wb in _OPEN:
+                _OPEN.remove(wb)
+        self._mine = []
 
     # Excel-only upkeep (extend-ranges): the parts of a tracker that only a workbook has
     def upkeep_dashboard(self, end):

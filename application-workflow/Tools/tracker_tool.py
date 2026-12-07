@@ -198,7 +198,9 @@ def out(s=""):
 def open_tracker(path, write=False):
     """The tracker through the storage layer: a workbook path (Excel), or "db:<candidate>" (the database). write=True for a command
     that changes it (Excel: refused while the workbook is open in Excel)."""
-    return tracker_store.open_store(path, write=write, guard=lambda p: guard_writable(p), saver=lambda wb, p: save_atomic(wb, p))
+    # open_read is looked up when the workbook is read, so a replaced one (the publisher's cache, candidate_status.cache_reads) is used
+    return tracker_store.open_store(path, write=write, guard=lambda p: guard_writable(p), saver=lambda wb, p: save_atomic(wb, p),
+                                    reader=lambda p: open_read(p))
 
 
 def find_job(tr, want):
