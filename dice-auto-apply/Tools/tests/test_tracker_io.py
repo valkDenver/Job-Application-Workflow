@@ -167,6 +167,15 @@ class StorageLayer(unittest.TestCase):
         with self.assertRaises(Refused):
             T.read_jobs(self.path)
 
+    def test_an_empty_sheet_keeps_dices_own_refusal(self):
+        wb = openpyxl.load_workbook(self.path)
+        ws = wb["Master Tracker"]
+        ws.delete_rows(1, ws.max_row)
+        wb.save(self.path)
+        with self.assertRaises(Refused) as e:
+            T.read_jobs(self.path)
+        self.assertEqual(str(e.exception), 'The "Master Tracker" sheet has no "Job ID" column.')
+
 
 def temp_copies():
     import tempfile

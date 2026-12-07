@@ -343,7 +343,7 @@ class ExcelStore:
 
     def saved_rows(self, keys, name=MASTER):
         """{key: row tuple} of the saved workbook, read once (Dice checks a whole batch)."""
-        chk = track(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
+        chk = self._own(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
         want, got = set(keys), {}
         for r, vals in enumerate(chk[name].iter_rows(values_only=True), 1):
             if r in want:
