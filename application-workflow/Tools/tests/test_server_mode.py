@@ -116,6 +116,22 @@ def test_server_mode_refusals():
         check("server mode: init wrote nothing", not os.path.exists(os.path.join(d, "Master Job Tracker - Server_Two.xlsx")))
 
 
+def test_server_mode_refuses_import_feed():
+    """On the server a feed comes only from the owner's feed recording (apply_feed with the feed as data), never from a workbook a
+    candidate sends: a sent workbook could name jobs that are in other candidates' trackers."""
+    with tempfile.TemporaryDirectory() as d:
+        t = F.build_tracker(T, d)
+        f = F.build_feed(T, d)
+        before = open(t, "rb").read()
+        with server_mode():
+            rc, out = F.run(T, d, "import-feed", t, "--feed", f, "--after", "JOB-1012")
+        check("server mode: import-feed refused", rc == 2 and out.strip() ==
+              "REFUSED: On the server, new jobs come from the feed the owner records; import-feed is not run here. Nothing was changed.", out)
+        check("server mode: import-feed changed nothing", open(t, "rb").read() == before)
+        rc, out = F.run(T, d, "import-feed", t, "--feed", f, "--after", "JOB-1012", "--dry-run")
+        check("outside server mode: import-feed still runs", rc == 0, out)
+
+
 def expected_out(case):
     with open(os.path.join(HERE, "golden", "expected.json"), encoding="utf-8") as f:
         return json.load(f)[case]["out"]
