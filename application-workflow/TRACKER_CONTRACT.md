@@ -81,9 +81,10 @@ FOLLOW-UP to APPLIED (follow-ups are tracked in Notes). Until moved, a retired s
 - One line per event: `YYYY-MM-DD: <text>`, separated by a blank line, appended at the end.
 - Calls: `YYYY-MM-DD: Vendor call (recruiter called|I called): <what was discussed>`. A call never changes the status; Vendor Call
   Date keeps the earliest call's day (it moves back when an older call is logged); the same call is not logged twice.
-- Follow-ups: drafted `YYYY-MM-DD: Follow-up #N (<reason>): Version X` (Module 04's draft),
-  sent `YYYY-MM-DD: Follow-up sent: #N`. `reply-check` and `followups` read both; the "Follow-ups so far" column of `followups` counts drafted ones. Email tags: `Situation 1` to `4`, `Version A` to `C`; drafts name their
-  `Gmail thread <id>`.
+- Follow-ups: drafted `YYYY-MM-DD: Follow-up #N (<reason>): Version X` (Module 04's draft), sent
+  `YYYY-MM-DD: Follow-up sent: #N`. `reply-check` and `followups` read both; the "Follow-ups so far" column of `followups` counts
+  drafted ones.
+- Email tags: `Situation 1` to `4`, `Version A` to `C`; drafts name their `Gmail thread <id>`.
 - Dice never writes the same line twice (a retried flush).
 
 ## 6. Follow-ups
