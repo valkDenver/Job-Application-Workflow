@@ -113,6 +113,8 @@ create table if not exists notes (
     source text not null,
     created_at timestamptz not null default now());
 create index if not exists notes_by_job on notes (candidate, job, id);
+create index if not exists jobs_by_upper_id on jobs (upper(job_id));      -- a job by its Job ID in capitals (find, JD Store rows)
+create index if not exists feed_jobs_by_job on feed_jobs (job);           -- which feeds have a job
 create table if not exists events (
     id bigserial primary key,
     candidate text not null references candidates(id),
@@ -550,8 +552,10 @@ def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source=
     n = job_no(job_id)
     owner = candidate if n is None or n < FEED_FIRST_ID else None
     cols = list(dict.fromkeys(list(JOB_COLS.values()) + list(CAND_COLS.values())))
-    rec = conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner is not distinct from %s and job_id = %s",
-                       (owner, job_id)).fetchone()
+    # "owner is null" and "owner = %s" (not "is not distinct from") so the (owner, job_id) index serves the lookup
+    rec = (conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner is null and job_id = %s", (job_id,))
+           if owner is None else
+           conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner = %s and job_id = %s", (owner, job_id))).fetchone()
     created = rec is None
     if created:
         job = {c: vals.get(k) for k, c in JOB_COLS.items() if k != "job id"}
@@ -596,15 +600,20 @@ def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source=
     return jid
 
 
-def _store_jd(conn, candidate, rec, workbook=False):
+def _store_jd(conn, candidate, rec, workbook=False, known=None):
     """A JD Store row of the candidate's tracker (by Job ID). The job's description is set when it has none and no other candidate has the
     job; otherwise a differing description is kept in the candidate's own row. Either way the row takes the candidate's JD order.
+    known: {JOB ID in capitals: job id} of the tracker's jobs when the caller has them (an import), so no lookup is needed.
     Returns the job's id, or None when the tracker has no such job."""
     vals = {norm(h): as_text(v) for h, v in rec.items() if norm(h)}
-    found = conn.execute(
-        """select j.id, j.jd_title, j.description, j.jd_extra from candidates c join feed_jobs fj on fj.feed = c.feed
-             join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
-            where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (candidate, text(vals.get("job id")))).fetchone()
+    if known is not None:
+        jid = known.get(text(vals.get("job id")).upper())
+        found = conn.execute("select id, jd_title, description, jd_extra from jobs where id = %s", (jid,)).fetchone() if jid else None
+    else:
+        found = conn.execute(
+            """select j.id, j.jd_title, j.description, j.jd_extra from candidates c join feed_jobs fj on fj.feed = c.feed
+                 join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
+                where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (candidate, text(vals.get("job id")))).fetchone()
     if found is None:
         return None
     jid, title, desc, jextra = found
@@ -651,7 +660,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                          (candidate, name or candidate, feed, os.path.basename(path), [as_text(h) for h in mh],
                           [as_text(h) for h in jh], [as_text(h) for h in eh]))
             mhm = header_map(mh)
-            n, jobs = 0, []
+            n, jobs, known = 0, [], {}
             for r in mrows:
                 vals = {k: as_text(r[i]) if i < len(r) else None for k, i in mhm.items()}
                 if not text(vals.get("job id")):
@@ -660,8 +669,9 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                 shared = {k: v for k, v in vals.items() if k not in CAND_COLS and k != NOTES}
                 cand = {k: v for k, v in vals.items() if k in CAND_COLS}
                 jobs.append(_insert_job(conn, candidate, feed, shared, cand_vals=cand, notes=vals.get(NOTES), source=source, workbook=True))
+                known.setdefault(text(vals.get("job id")).upper(), jobs[-1])  # the first row of a Job ID, as the tracker's lookups find it
                 n += 1
-            stored = [_store_jd(conn, candidate, dict(zip(jh, r)), workbook=True) for r in jrows if any(v is not None for v in r)]
+            stored = [_store_jd(conn, candidate, dict(zip(jh, r)), workbook=True, known=known) for r in jrows if any(v is not None for v in r)]
             jd = sum(1 for x in stored if x is not None)
             # a shared description this candidate's JD Store does not have stays out of their view
             conn.execute(f"""insert into candidate_jobs (candidate, job, jd, notes_from_job)
@@ -674,6 +684,8 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                     conn.execute('insert into excluded_jobs (candidate, "values") values (%s, %s::jsonb)',
                                  (candidate, json.dumps({norm(h): as_text(r[i]) for i, h in enumerate(eh) if norm(h) and i < len(r) and r[i] is not None})))
                     ex += 1
+            # fresh statistics, so the first commands on this tracker are planned for its real size
+            conn.execute("analyze jobs, feed_jobs, candidate_jobs, notes, excluded_jobs")
         return {"jobs": n, "descriptions": jd, "excluded": ex}
     finally:
         wb.close()
