@@ -22,6 +22,9 @@ The interface (every implementation):
   save()                          writes every change at once; nothing is written before
   saved_row(key) / saved_table(sheet)
                                   the saved state, for the read-back checks after save()
+  saved_rows(keys)                several saved rows at once: {key: row tuple}
+  changed_since_open()            True when someone else saved the tracker after a store opened it for writing (Excel; the database
+                                  refuses such a save per job instead)
   unchanged_since(epoch, job_id)  False when the tracker (Excel: the file; database: that job) changed after that time
   load_state(name) / save_state(name, value)
                                   small helper state kept next to the tracker (unsent --rotate's send-check list)
@@ -44,6 +47,15 @@ KEEP = object()  # set(..., link=KEEP): leave the cell's hyperlink as it is
 
 class Refused(Exception):
     pass
+
+
+class Conflict(Refused):
+    """save() refused because a job changed after this store read it (the database's per-job version check); nothing was written.
+    .current: {column: value} of that job as it is now."""
+
+    def __init__(self, msg, current=None):
+        super().__init__(msg)
+        self.current = current or {}
 
 
 _OPEN = []  # read-only workbooks keep the file open until closed; close them all when a command ends (a long-running helper would otherwise block later saves)
@@ -200,6 +212,7 @@ class ExcelStore:
         self._hm, self._wb = {}, None
         if write:
             (guard or guard_writable)(path)
+            self._opened = os.path.getmtime(path)  # the file's time before it is read: changed_since_open() compares it
         elif not os.path.exists(path):
             raise Refused(f"File not found: {path}")
 
@@ -313,10 +326,24 @@ class ExcelStore:
 
     def save(self):
         self._saver(self.wb, self.path)
+        self._opened = os.path.getmtime(self.path)  # its own save is not someone else's
 
     def saved_row(self, key, name=MASTER):
         chk = track(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
         return next(chk[name].iter_rows(min_row=key, max_row=key, values_only=True))
+
+    def saved_rows(self, keys, name=MASTER):
+        """{key: row tuple} of the saved workbook, read once (Dice checks a whole batch)."""
+        chk = track(openpyxl.load_workbook(self.path, read_only=True, data_only=False))
+        want, got = set(keys), {}
+        for r, vals in enumerate(chk[name].iter_rows(values_only=True), 1):
+            if r in want:
+                got[r] = vals
+        return {k: got.get(k, ()) for k in keys}
+
+    def changed_since_open(self):
+        """True when someone saved the workbook after this store opened it for writing (Dice then starts again)."""
+        return abs(os.path.getmtime(self.path) - self._opened) > 0.001
 
     def saved_table(self, name=MASTER):
         chk = track(openpyxl.load_workbook(self.path, read_only=True))
