@@ -1,9 +1,10 @@
-# NOTE: guard_writable(), save_atomic(), header_map()/need(), the Notes append rule and the RANK list are copies from
-# application-workflow/Tools/tracker_tool.py, so the two flows stay independent (design section 5). If the tracker's columns, status
-# values, Excel-lock handling or Notes format change there, make the same change here (tests/test_contract.py checks the template).
+# NOTE: guard_writable(), save_atomic(), header_map()/need() and the RANK list are copies from application-workflow/Tools/tracker_tool.py,
+# kept with Dice's own messages (design section 5). If the tracker's columns, status values or Excel-lock handling change there, make the
+# same change here (tests/test_contract.py checks the template). The tracker itself is read and written through application-workflow's
+# storage layer, Tools/tracker_store.py (migration Phase 1), so this code runs unchanged on the workbook and on the database.
 """This flow's only reader and writer of the Master Job Tracker (design section 11).
 
-Reading: read_jobs() returns every Master Tracker row as a dict (read-only load, nothing printed).
+Reading: read_jobs() returns every Master Tracker row as a dict (read-only, nothing printed).
 Writing: outcomes are queued in pending_tracker.jsonl the moment they happen; flush() writes the whole queue in ONE load and save,
 restarts if someone else saved the file in between, never moves Pipeline Status backwards, never overwrites a status the user set,
 reads every written cell back, and removes from the queue only what was written.
@@ -14,9 +15,15 @@ import shutil
 import tempfile
 import time
 import uuid
+import sys
 from pathlib import Path
 
 from dice_apply_common import Refused, append_jsonl, norm, read_jsonl, text, today, write_jsonl
+
+AW_TOOLS = Path(__file__).resolve().parents[2] / "application-workflow" / "Tools"
+if str(AW_TOOLS) not in sys.path:
+    sys.path.append(str(AW_TOOLS))  # appended, so Dice's own modules win any name clash
+import tracker_store  # noqa: E402
 
 MASTER = "Master Tracker"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
@@ -41,33 +48,52 @@ def need(hm, name):
     return i
 
 
+class _Dice:
+    """Turns the storage layer's refusals into Dice's own (the message is the same)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, err, tb):
+        if isinstance(err, tracker_store.Refused):
+            raise Refused(str(err)) from err
+        return False
+
+
+def is_workbook(path):
+    return not str(path).startswith("db:")
+
+
 # ---------- reading ----------
 def read_jobs(path):
     """All Master Tracker rows that have a Job ID, as dicts keyed by the COLUMNS names ('' when a column is missing)."""
-    import openpyxl
-    if not os.path.exists(path):
+    if is_workbook(path) and not os.path.exists(path):
         raise Refused(f"Tracker not found: {path}")
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    try:
-        if MASTER not in wb.sheetnames:
-            raise Refused(f'The workbook has no "{MASTER}" sheet.')
-        it = wb[MASTER].iter_rows(values_only=True)
-        hm = header_map(next(it, ()))
-        for c in REQUIRED:
-            need(hm, c)
-        idx = {c: hm.get(norm(c)) for c in COLUMNS}
-        jobs = []
-        for n, r in enumerate(it, start=2):
-            g = lambda c: text(r[idx[c]]) if idx[c] is not None and idx[c] < len(r) else ""
-            if not g("Job ID").upper().startswith("JOB-"):
-                continue
-            j = {c: g(c) for c in COLUMNS}
-            j["Job ID"] = j["Job ID"].upper()
-            j["_row"] = n
-            jobs.append(j)
-        return jobs
-    finally:
-        wb.close()
+    with _Dice():
+        st = tracker_store.open_store(str(path), source="dice-auto-apply")
+        try:
+            try:
+                head, it = st.table(MASTER)
+            except tracker_store.Refused:
+                if not st.has_sheet(MASTER):
+                    raise
+                head, it = (), iter(())  # an empty sheet: Dice's own "no Job ID column" refusal below
+            hm = header_map(head)
+            for c in REQUIRED:
+                need(hm, c)
+            idx = {c: hm.get(norm(c)) for c in COLUMNS}
+            jobs = []
+            for n, r in enumerate(it, start=2):
+                g = lambda c: text(r[idx[c]]) if idx[c] is not None and idx[c] < len(r) else ""
+                if not g("Job ID").upper().startswith("JOB-"):
+                    continue
+                j = {c: g(c) for c in COLUMNS}
+                j["Job ID"] = j["Job ID"].upper()
+                j["_row"] = n
+                jobs.append(j)
+            return jobs
+        finally:
+            st.close()
 
 
 # ---------- the queue ----------
@@ -170,24 +196,25 @@ def backup_once_a_day(path, rt):
     return dest
 
 
-def _apply(ws, hm, row, item, report):
-    """Apply one queued item to one row. Returns {column: expected value} for the read-back check."""
-    def cell(name):
-        return ws.cell(row, need(hm, name) + 1)
+def _apply(st, hm, row, item, report):
+    """Apply one queued item to one row of the open tracker st (tracker_store). Returns {column: expected value} for the read-back check."""
+    def get(name):
+        need(hm, name)
+        return st.get(row, name)
 
     def set_if_empty(name, v):
-        if v and norm(name) in hm and not text(cell(name).value):
-            cell(name).value = v
+        if v and norm(name) in hm and not text(get(name)):
+            st.set(row, name, v)
             written[name] = v
 
     written, notes, jid = {}, [], item["job"]
-    cur = text(cell("Pipeline Status").value).upper()
+    cur = text(get("Pipeline Status")).upper()
     if item["kind"] == "applied":
         if cur in USER_FINAL:
             if cur != "APPLIED":
                 report.append(f"{jid} TRACKER_CHANGED: status is {cur}, kept")
         else:
-            cell("Pipeline Status").value = "APPLIED"
+            st.set(row, "Pipeline Status", "APPLIED")
             written["Pipeline Status"] = "APPLIED"
         set_if_empty("Applied Date", item.get("applied_date") or item.get("queued") or today())  # the submit day, not the write day
         set_if_empty("Resume Path", item.get("resume_path"))
@@ -198,59 +225,57 @@ def _apply(ws, hm, row, item, report):
             line += f" Pipeline Status set to APPLIED by dice-auto-apply (was {cur or 'blank'})."
         notes.append(line)
     for line in notes:
-        nc = cell("Notes")
-        old = text(nc.value)
-        if line in old:
+        if line in text(get("Notes")):
             continue  # the same line is never written twice (a flush retried after a crash)
-        nc.value = (old + "\n\n" if old else "") + line
+        st.append_note(row, line)
     return written
 
 
 def flush(path, rt, tries=3):
-    """Write every queued item in one load and save. Returns (written_count, report_lines). Raises Refused when it cannot write."""
-    import openpyxl
+    """Write every queued item in one load and save. Returns (written_count, report_lines). Raises Refused when it cannot write.
+    The tracker is opened through tracker_store: a workbook (Dice's own lock check and in-place save) or, later, the database."""
     items = queue_items(rt)
     if not items:
         return 0, []
     last_err = None
     for _ in range(tries):
-        guard_writable(path)
-        before = os.path.getmtime(path)
-        wb = openpyxl.load_workbook(path)  # formula mode on purpose: keeps every formula
-        if MASTER not in wb.sheetnames:
-            raise Refused(f'The workbook has no "{MASTER}" sheet.')
-        ws = wb[MASTER]
-        hm = header_map([c.value for c in ws[1]])
-        idc = need(hm, "Job ID") + 1
-        rows = {text(ws.cell(r, idc).value).upper(): r for r in range(2, ws.max_row + 1)}
-        report, checks, done, dropped = [], [], [], []
-        for it in items:
-            row = rows.get(it["job"].upper())
-            if row is None:
-                report.append(f"{it['job']} is no longer in the tracker; its update was dropped")
-                dropped.append(it["id"])
-                continue
-            checks.append((row, _apply(ws, hm, row, it, report)))
-            done.append(it["id"])
-        if abs(os.path.getmtime(path) - before) > 0.001:
-            last_err = "the tracker was saved by someone else while updating; trying again"
-            time.sleep(1)
-            continue  # someone saved in between: throw this load away and start again
-        backup_once_a_day(path, rt)
-        save_atomic(wb, path)
-        chk = openpyxl.load_workbook(path, read_only=True, data_only=False)
-        try:
-            cache = {}
-            for r in chk[MASTER].iter_rows(min_row=1, values_only=True):
-                cache[len(cache) + 1] = r
-            for row, written in checks:
-                got = cache.get(row, ())
-                for name, v in written.items():
-                    i = need(hm, name)
-                    if text(got[i] if i < len(got) else None) != text(v):
-                        raise Refused(f"Read-back check failed for row {row} ({name}). The queue was kept; check the file.")
-        finally:
-            chk.close()
+        with _Dice():
+            st = tracker_store.open_store(str(path), write=True, guard=lambda p: guard_writable(p),
+                                          saver=lambda wb, p: save_atomic(wb, p), source="dice-auto-apply")
+            try:
+                hm = header_map(st.columns(MASTER))
+                need(hm, "Job ID")
+                rows = {text(vals[hm["job id"]] if hm["job id"] < len(vals) else None).upper(): r for r, vals in st.rows(MASTER)}
+                report, checks, done, dropped = [], [], [], []
+                for it in items:
+                    row = rows.get(it["job"].upper())
+                    if row is None:
+                        report.append(f"{it['job']} is no longer in the tracker; its update was dropped")
+                        dropped.append(it["id"])
+                        continue
+                    checks.append((row, _apply(st, hm, row, it, report)))
+                    done.append(it["id"])
+                if st.changed_since_open():
+                    last_err = "the tracker was saved by someone else while updating; trying again"
+                    time.sleep(1)
+                    continue  # someone saved in between: throw this load away and start again
+                if is_workbook(path):
+                    backup_once_a_day(path, rt)
+                try:
+                    st.save()
+                except tracker_store.Conflict:  # the database: a job changed since it was read; nothing was written
+                    last_err = "the tracker was changed by someone else while updating; trying again"
+                    time.sleep(1)
+                    continue
+                got_rows = st.saved_rows([row for row, _ in checks])
+                for row, written in checks:
+                    got = got_rows.get(row, ())
+                    for name, v in written.items():
+                        i = need(hm, name)
+                        if text(got[i] if i < len(got) else None) != text(v):
+                            raise Refused(f"Read-back check failed for row {row} ({name}). The queue was kept; check the file.")
+            finally:
+                st.close()
         _queue_remove(rt, set(done) | set(dropped))
         return len(done), report
     raise Refused(last_err or "Could not write the tracker.")

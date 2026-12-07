@@ -88,6 +88,9 @@ def test_write_round_trip(kind, make):
         notes = row[hm["notes"]]
         check(f"{kind}: saved value", row[hm["follow-up date"]] == "2026-11-20", row[hm["follow-up date"]])
         check(f"{kind}: notes appended after a blank line", notes.endswith("abc1004\n\n2026-11-18: first\n\n2026-11-18: second"), notes)
+        both = st.saved_rows([k, st.find("JOB-1001")])
+        check(f"{kind}: saved_rows reads several rows at once", both[k] == row and both[st.find("JOB-1001")][0] == "JOB-1001")
+        check(f"{kind}: nobody else saved", not st.changed_since_open())
         st.close()
         st = S.open_store(target)
         _, rows = master(st)
@@ -179,10 +182,16 @@ def test_excel_only(kind, make):
     if kind != "excel":
         return
     with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        st = S.open_store(target, write=True)
+        st.columns()
+        later = time.time() + 5
+        os.utime(target, (later, later))
+        check("excel: a save by someone else after opening is seen", st.changed_since_open())
+        st.close()
         missing = os.path.join(d, "none.xlsx")
         check("excel: missing file refused", refused(lambda: S.open_store(missing)) == f"File not found: {missing}")
         check("excel: missing file refused for writing", refused(lambda: S.open_store(missing, write=True)) == f"File not found: {missing}")
-        target = make(d)
         seen = []
         st = S.open_store(target, write=True, guard=lambda p: seen.append(p), saver=lambda wb, p: seen.append("saved"))
         st.save()

@@ -13,8 +13,8 @@ Every rule here was read from the code, not from memory. The tests that hold the
 | `dice-auto-apply/Tools/tests/test_contract.py` | Dice's columns and statuses against the template |
 | `Tools/tests/test_store.py` | The storage layer's reads and writes, on every implementation |
 
-`tracker_tool.py` reads and writes through one storage layer, `Tools/tracker_store.py` (migration Phase 1): the rules below stay in
-the writers; the storage layer knows only sheets, rows, cells and Notes. Excel is the default; Excel-only behaviour (the lock file, the
+Both writers read and write through one storage layer, `Tools/tracker_store.py` (migration Phase 1): the rules below stay in the
+writers; the storage layer knows only sheets, rows, cells and Notes. Excel is the default; Excel-only behaviour (the lock file, the
 in-place save, the file-time check, dropdowns, formulas, the Dashboard) lives in its Excel implementation.
 
 A change to a rule changes this file, the code and the expected results of those tests in the same pull request.
