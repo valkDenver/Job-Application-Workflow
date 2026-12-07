@@ -26,13 +26,12 @@ def excel_target(d):
     return F.build_tracker(T, d)
 
 
+import db_backend  # noqa: E402  (golden/db_backend.py: the database side of the tests, skipped without a test database)
+
 BACKENDS = {"excel": excel_target}
-try:
-    import db_backend  # noqa: E402  (golden/db_backend.py: the database side of the tests, skipped without a test database)
-    if db_backend.available():
-        BACKENDS["db"] = db_backend.target
-except ImportError:
-    pass
+DB_SKIPPED = db_backend.why_not()
+if not DB_SKIPPED:
+    BACKENDS["db"] = db_backend.target
 
 
 def refused(fn):
@@ -145,6 +144,38 @@ def test_same_rules_as_tracker_tool(kind, make):
     check("the Refused tracker_tool raises is the store's", T.Refused is S.Refused)
 
 
+def test_database_only(kind, make):
+    if kind != "db":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        a, b = S.open_store(target, write=True, source="test a"), S.open_store(target, write=True, source="test b")
+        ka, kb = a.find("JOB-1002"), b.find("JOB-1002")
+        check("db: a job the candidate never acted on has version 0 or more", a.version(ka) >= 0)
+        a.set(ka, "Follow-Up Date", "2026-11-20")
+        a.save()
+        b.set(kb, "Follow-Up Date", "2026-11-25")
+        b.append_note(kb, "2026-11-18: from b")
+        msg = refused(b.save)
+        check("db: a save based on an older version is refused", msg and "changed by someone else" in msg, msg)
+        try:
+            b.save()
+        except S.Conflict as e:
+            check("db: the refusal carries the job as it is now", e.current.get("Follow-Up Date") == "2026-11-20", e.current)
+        c = S.open_store(target, write=True)
+        kc = c.find("JOB-1002")
+        check("db: nothing of the refused save was written", c.get(kc, "Follow-Up Date") == "2026-11-20"
+              and "from b" not in (c.get(kc, "Notes") or ""), c.get(kc, "Notes"))
+        check("db: Notes are only added to", refused(lambda: c.set(c.find("JOB-1001"), "Notes", "something else")) == "Notes are only added to in the database; earlier notes are never replaced.")
+        check("db: a job that changed after a time is not unchanged", not c.unchanged_since(time.time() - 3600, "JOB-1002")
+              and c.unchanged_since(time.time() + 5, "JOB-1002"))
+        log = c.conn.execute("select field, old_value, new_value, source from events where job = %s order by id", (kc,)).fetchall()
+        check("db: each change is logged with who made it", log == [("Follow-Up Date", None, "2026-11-20", "test a")], log)
+        for st in (a, b, c):
+            st.close()
+        S.close_all()
+
+
 def test_excel_only(kind, make):
     if kind != "excel":
         return
@@ -179,4 +210,4 @@ if __name__ == "__main__":
             T.dt = real_dt
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL)); sys.exit(1)
-    print("all tests passed (" + ", ".join(BACKENDS) + ")")
+    print("all tests passed (" + ", ".join(BACKENDS) + (f"; database skipped: {DB_SKIPPED}" if DB_SKIPPED else "") + ")")

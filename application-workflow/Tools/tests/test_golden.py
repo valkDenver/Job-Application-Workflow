@@ -6,6 +6,11 @@ or an intended change whose new expected results the owner reviews before they a
   python Tools/tests/test_golden.py            prints "all tests passed", or each difference
   python Tools/tests/test_golden.py --update   records the current results as expected (review the diff of expected.json before committing)
 
+Every case runs on each storage implementation (tracker_store.py, migration Phase 1): the workbook, and the database when
+TRACKER_TEST_DATABASE_URL names a local Postgres test database (golden/db_backend.py; skipped otherwise, and the result line says so).
+Both must give the expected output and the expected changes to the Master Tracker, JD Store and Excluded Jobs; the expected results are
+recorded from the workbook only. The database copy of the fixture must also read back exactly like the workbook before each case.
+
 Offline; temporary folders only; never touches a real tracker, tracker_path.txt or feed. What it does not compare: cell formatting,
 dropdowns and formulas (extend-ranges and add-columns change those; their printed output and cell values are compared).
 """
@@ -19,6 +24,7 @@ sys.path.insert(0, GOLDEN)
 import openpyxl
 import tracker_tool as T
 import fixtures as F
+import db_backend as DB
 
 EXPECTED = os.path.join(GOLDEN, "expected.json")
 COMMANDS = ["get", "related", "followups", "next-id", "drafted-notes", "last-run", "summary", "unsent", "reply-check", "call", "report",
@@ -112,6 +118,9 @@ EMPTY_TRACKER_CASES = {"import-feed refused: first run without a start", "import
 RETIRED_CASES = {"extend-ranges moves retired statuses"}  # the fixture plus rows in retired statuses
 MORE_CASES = {"skipped with a limit", "skipped all ignores the limit", "reply-check follow-ups only"}  # the fixture plus the MORE rows
 SHORT_RANGE_CASES = {"extend-ranges on an older tracker"}  # filter and dropdowns end at row 1000
+# Cases only a workbook has, and why. Every other case runs on the database too.
+EXCEL_ONLY = {"init a new tracker": "init makes a new workbook from the template; a database tracker is made by import (tracker_store_db)",
+              "extend-ranges on an older tracker": "it changes only a workbook's filter and dropdown ranges, which the database has none of"}
 
 
 def norm_out(text, d):
@@ -161,7 +170,12 @@ def changes(before, after):
     return {k: [before.get(k), after.get(k)] for k in keys if before.get(k) != after.get(k)}
 
 
-def run_case(name, args):
+def data_sheets(snap):
+    """The cells of the sheets the database also has (row 0, a workbook's filter and dropdown ranges, left out)."""
+    return {k: v for k, v in snap.items() if k.split("!")[0] in DB.DATA_SHEETS and not k.split("!")[1].startswith("0:")}
+
+
+def run_case(name, args, backend="excel"):
     real_dt = T.dt
     T.dt = F.fixed_datetime_module()
     try:
@@ -172,8 +186,18 @@ def run_case(name, args):
                 tracker = F.build_tracker(T, d, empty=name in EMPTY_TRACKER_CASES, retired=name in RETIRED_CASES,
                                          more=name in MORE_CASES, short_ranges=name in SHORT_RANGE_CASES)
                 feed = F.build_feed(T, d)
-            argv = [a.replace("{T}", tracker or "").replace("{F}", feed or "").replace("{RESUME_DIR}", os.path.join(d, F.RESUME_DIR))
+            target = tracker
+            if backend == "db":  # the same fixture, copied into the database; it must read back exactly like the workbook
+                workbook = data_sheets(snapshot(tracker, d))
+                target = DB.load(tracker)
+                before = DB.snapshot(target, cell_text, d)
+                if before != workbook:
+                    return {"import": "the database copy of the fixture differs from the workbook: " + str(changes(workbook, before))[:600]}
+            argv = [a.replace("{T}", target or "").replace("{F}", feed or "").replace("{RESUME_DIR}", os.path.join(d, F.RESUME_DIR))
                     .replace("{D}", d) for a in args]
+            if backend == "db":
+                rc, out = F.run(T, d, *argv)
+                return {"rc": rc, "out": norm_out(out, d), "changes": changes(before, DB.snapshot(target, cell_text, d))}
             before = snapshot(tracker, d) if tracker else {}
             rc, out = F.run(T, d, *argv)
             if name in INIT_CASES:
@@ -222,11 +246,28 @@ def main(argv):
                     e, g = expected[name], json.loads(json.dumps(results[name]))
                     diff = [f"{k}: expected {e.get(k)!r} got {g.get(k)!r}" for k in sorted(set(e) | set(g)) if e.get(k) != g.get(k)]
                     problems.append(f"{name}: differs\n    " + "\n    ".join(d[:800] for d in diff))
+    skipped = DB.why_not()
+    if not update and not skipped and os.path.exists(EXPECTED):  # the database: the same cases, the same expected results
+        with open(EXPECTED, encoding="utf-8") as f:
+            expected = json.load(f)
+        for name, args in CASES:
+            if name in EXCEL_ONLY:
+                continue
+            got = json.loads(json.dumps(run_case(name, args, "db")))
+            e = dict(expected[name], changes=data_sheets(expected[name]["changes"]))
+            if got != e:
+                diff = [f"{k}: expected {e.get(k)!r} got {got.get(k)!r}" for k in sorted(set(e) | set(got)) if e.get(k) != got.get(k)]
+                problems.append(f"{name} (database): differs\n    " + "\n    ".join(x[:800] for x in diff))
+            elif any(k.split("!")[0] not in DB.DATA_SHEETS for k in expected[name]["changes"]):
+                # a workbook's filter and dropdown ranges (row 0) may change with a column; another sheet changing means the database misses it
+                problems.append(f"{name} (database): the workbook also changes sheets the database does not have")
     if problems:
         print("FAILED:\n  " + "\n  ".join(problems))
         return 1
     if not update:
-        print("all tests passed")
+        where = "workbook" + (f"; database skipped: {skipped}" if skipped else
+                              f" and database ({len(CASES) - len(EXCEL_ONLY)} cases; Excel only: {', '.join(EXCEL_ONLY)})")
+        print(f"all tests passed ({where})")
     return 0
 
 
