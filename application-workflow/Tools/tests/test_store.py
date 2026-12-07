@@ -1,0 +1,173 @@
+"""Tests for the tracker storage layer (tracker_store.py, migration Phase 1): the reads and writes the commands make, run on every
+storage implementation the machine has. Excel always runs; the database runs when TRACKER_TEST_DATABASE_URL names a Postgres database
+the tests may fill (see test_golden.py). Offline, temporary folders and a throwaway schema only; synthetic data from golden/fixtures.py.
+
+  python Tools/tests/test_store.py      prints "all tests passed" (and which implementations ran)
+"""
+import datetime as _real, os, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.join(HERE, "golden"))
+import tracker_tool as T
+import tracker_store as S
+import fixtures as F
+
+FAIL = []
+
+
+def check(name, ok, detail=""):
+    if not ok:
+        FAIL.append(name + (": " + str(detail)[:500] if detail else ""))
+
+
+def excel_target(d):
+    return F.build_tracker(T, d)
+
+
+BACKENDS = {"excel": excel_target}
+try:
+    import db_backend  # noqa: E402  (golden/db_backend.py: the database side of the tests, skipped without a test database)
+    if db_backend.available():
+        BACKENDS["db"] = db_backend.target
+except ImportError:
+    pass
+
+
+def refused(fn):
+    try:
+        fn()
+    except S.Refused as e:
+        return str(e)
+    return None
+
+
+def master(st):
+    head, it = st.table(S.MASTER)
+    return list(head), [list(r) for r in it]
+
+
+def test_read(kind, make):
+    with tempfile.TemporaryDirectory() as d:
+        st = S.open_store(make(d))
+        head, rows = master(st)
+        check(f"{kind}: header in template order", head[:3] == ["Job ID", "Priority", "Source Portal"], head[:3])
+        ids = [r[0] for r in rows]
+        check(f"{kind}: rows in tracker order", ids[:3] == ["JOB-1001", "JOB-1002", "JOB-1003"] and len(ids) == len(F.ROWS), ids)
+        check(f"{kind}: rows as long as the header", all(len(r) == len(head) for r in rows))
+        jh, jit = st.table(S.JDS)
+        jd = {r[0]: r[2] for r in jit}
+        check(f"{kind}: JD Store", list(jh)[:3] == ["Job ID", "Job Title", "Full Job Description"]
+              and jd.get("JOB-1003") == "Synthetic description for JOB-1003: cloud platform work.", jd.get("JOB-1003"))
+        eh, eit = st.table(S.EXCL)
+        check(f"{kind}: Excluded Jobs", len(list(eit)) == len(F.EXCLUDED))
+        check(f"{kind}: has_sheet", st.has_sheet(S.MASTER) and not st.has_sheet("No Such Sheet"))
+        check(f"{kind}: missing sheet refused", refused(lambda: st.table("No Such Sheet")) == 'The workbook has no "No Such Sheet" sheet.')
+        check(f"{kind}: label names the tracker", st.label == "Master Job Tracker - Golden_Test.xlsx", st.label)
+        st.close()
+
+
+def test_write_round_trip(kind, make):
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        st = S.open_store(target, write=True)
+        k = st.find("job-1004")
+        check(f"{kind}: find ignores case", k is not None)
+        check(f"{kind}: find unknown job", st.find("JOB-9999") is None)
+        check(f"{kind}: get", st.get(k, "Pipeline Status") == "EMAIL DRAFTED", st.get(k, "Pipeline Status"))
+        check(f"{kind}: get refuses an unknown column", refused(lambda: st.get(k, "No Such Column")) == 'The "Master Tracker" sheet has no "No Such Column" column.')
+        st.set(k, "Follow-Up Date", "2026-11-20")
+        st.set(k, "Resume Path", "https://example.com/r", link="https://example.com/r")
+        st.append_note(k, "2026-11-18: first")
+        st.append_note(k, "2026-11-18: second")
+        check(f"{kind}: reads see unsaved writes", st.get(k, "Follow-Up Date") == "2026-11-20")
+        st.save()
+        row = st.saved_row(k)
+        hm = T.header_map(st.columns())
+        notes = row[hm["notes"]]
+        check(f"{kind}: saved value", row[hm["follow-up date"]] == "2026-11-20", row[hm["follow-up date"]])
+        check(f"{kind}: notes appended after a blank line", notes.endswith("abc1004\n\n2026-11-18: first\n\n2026-11-18: second"), notes)
+        st.close()
+        st = S.open_store(target)
+        _, rows = master(st)
+        check(f"{kind}: a new reader sees the save", any(r[0] == "JOB-1004" and r[hm["follow-up date"]] == "2026-11-20" for r in rows))
+        st.close()
+
+
+def test_columns_and_rows(kind, make):
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        st = S.open_store(target, write=True)
+        n = len([h for h in st.columns() if h])
+        col, added = st.ensure_column("Resume Created Date", 18)
+        check(f"{kind}: column added at the end", (col, added) == (n + 1, True), (col, added, n))
+        check(f"{kind}: column added once", st.ensure_column("resume created date", 18) == (n + 1, False))
+        k = st.find("JOB-1002")
+        st.set(k, "Resume Created Date", "2026-11-18")
+        added = st.append_rows(S.MASTER, [{"Job ID": "JOB-1050", "Job Title": "New job", "Job URL": "https://example.com/jobs/1050", "Notes": ""}])
+        st.append_rows(S.JDS, [{"Job ID": "JOB-1050", "Job Title": "New job", "Full Job Description": "Feed text"}])
+        excl = st.rows(S.EXCL)
+        st.delete_rows(S.EXCL, [excl[0][0], excl[1][0]])
+        st.save()
+        st.close()
+        st = S.open_store(target)
+        head, rows = master(st)
+        hm = T.header_map(head)
+        check(f"{kind}: new column saved", head[n] == "Resume Created Date" and rows[1][n] == "2026-11-18", head[n:])
+        check(f"{kind}: row appended last", rows[-1][0] == "JOB-1050" and rows[-1][hm["job title"]] == "New job"
+              and rows[-1][hm["notes"]] is None, rows[-1][:5])
+        check(f"{kind}: JD appended", [r[2] for r in st.table(S.JDS)[1] if r[0] == "JOB-1050"] == ["Feed text"])
+        left = [r[S.header_map(st.table(S.EXCL)[0])["job title"]] for r in st.table(S.EXCL)[1]]
+        check(f"{kind}: excluded rows deleted", left == ["Latest run's excluded job"], left)
+        st.close()
+
+
+def test_state_and_unchanged(kind, make):
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        st = S.open_store(target)
+        check(f"{kind}: no state yet", st.load_state("sendcheck") is None)
+        st.save_state("sendcheck", {"checked": {"JOB-1004": "2026-11-18"}})
+        again = S.open_store(target)
+        check(f"{kind}: state kept", again.load_state("sendcheck") == {"checked": {"JOB-1004": "2026-11-18"}})
+        again.close()
+        check(f"{kind}: changed long ago", not st.unchanged_since(1, "JOB-1001"))
+        check(f"{kind}: unchanged since now", st.unchanged_since(time.time() + 0.5, "JOB-1001") or kind != "excel")
+        st.close()
+
+
+def test_same_rules_as_tracker_tool(kind, make):
+    check("retired statuses leave the dropdowns", set(S.RETIRED_STATUS_NAMES) == set(T.RETIRED_STATUSES), S.RETIRED_STATUS_NAMES)
+    check("the Refused tracker_tool raises is the store's", T.Refused is S.Refused)
+
+
+def test_excel_only(kind, make):
+    if kind != "excel":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        missing = os.path.join(d, "none.xlsx")
+        check("excel: missing file refused", refused(lambda: S.open_store(missing)) == f"File not found: {missing}")
+        check("excel: missing file refused for writing", refused(lambda: S.open_store(missing, write=True)) == f"File not found: {missing}")
+        target = make(d)
+        seen = []
+        st = S.open_store(target, write=True, guard=lambda p: seen.append(p), saver=lambda wb, p: seen.append("saved"))
+        st.save()
+        check("excel: guard and saver can be given (Dice keeps its own)", seen == [target, "saved"], seen)
+        check("excel: workbook handed to Excel-only upkeep", st.workbook is not None)
+        st.close()
+
+
+if __name__ == "__main__":
+    for kind, make in BACKENDS.items():
+        real_dt = T.dt
+        T.dt = F.fixed_datetime_module()
+        try:
+            for name, fn in list(globals().items()):
+                if name.startswith("test_") and callable(fn):
+                    fn(kind, make)
+        finally:
+            T.dt = real_dt
+    if FAIL:
+        print("FAILED:\n  " + "\n  ".join(FAIL)); sys.exit(1)
+    print("all tests passed (" + ", ".join(BACKENDS) + ")")
