@@ -1662,6 +1662,8 @@ def _read_txt(path):
 
 
 def cmd_import_feed(a):
+    if SERVER_MODE:  # a workbook a candidate sends could name jobs in other candidates' trackers: the owner records feeds (apply_feed)
+        raise Refused("On the server, new jobs come from the feed the owner records; import-feed is not run here. Nothing was changed.")
     feed = a.feed or _read_txt(FEED_TXT)
     if not feed:
         raise Refused("Give your job feed file with --feed \"<feed file>\" (the Master Job Tracker - SHARED.xlsx or Job Feed - <name>.xlsx shared with you). "
