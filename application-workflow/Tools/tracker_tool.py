@@ -144,7 +144,7 @@ Job feed command (candidate-only):
 
 Exit code 0 = done, 2 = refused or not found (the message says why).
 """
-import argparse, datetime as dt, os, re, sys
+import argparse, contextlib, datetime as dt, io, os, re, sys
 import openpyxl
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1197,6 +1197,11 @@ def clean_resume_path(v, filename):
     v = re.sub(r"^\s*RESUME PATH:\s*", "", v, flags=re.I).strip().strip('"').strip("'").strip()
     if re.match(r"^https?://", v, re.I):
         return v
+    if SERVER_MODE:  # the candidate's computer checked the folder and the file (local_checks); the server's disk is not theirs
+        import ntpath, posixpath
+        if not (ntpath.isabs(v) or posixpath.isabs(v)):
+            raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
+        return v
     if not os.path.isabs(v):
         raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
     if os.path.isfile(v):
@@ -1221,6 +1226,9 @@ def resume_path_change(tr, r, job, changes, report):
         changes["Resume Path"] = clean_resume_path(changes["Resume Path"], filename)
     elif col is None:
         report.append("Resume Path not filled: the tracker has no Resume Path column")
+        return []
+    elif SERVER_MODE:  # the resume folders are on the candidate's computer: local_checks looks there before the command is sent
+        report.append('Resume Path not filled: give it with --set "Resume Path=<full path>"')
         return []
     else:
         import resume_path
@@ -1447,7 +1455,7 @@ def cmd_edit(a):
             v = v.upper()
             if v not in RANK and v != "SKIPPED":
                 raise Refused(f'"{v}" is not a Pipeline Status value.')
-        if f == "Resume Path" and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
+        if f == "Resume Path" and not SERVER_MODE and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
             v = os.path.dirname(os.path.normpath(v))
         changes[f] = v
     if not changes and not (a.note or "").strip():
@@ -1583,6 +1591,10 @@ TEMPLATE_NAME = "Master Job Tracker - TEMPLATE.xlsx"
 TRACKER_TXT = os.path.join(APP_FOLDER, "tracker_path.txt")
 FEED_TXT = os.path.join(APP_FOLDER, "feed_path.txt")
 FEED_FIRST_ID = 1001  # feed Job IDs start here; a candidate's own jobs are below it
+# True only on the candidate platform's server, which runs these commands on a candidate's database tracker: then no step reads or
+# writes the server's own disk for a candidate (the Resume Path checks and search, edit's file-path step, init). Those checks run on
+# the candidate's computer first (local_checks). False everywhere else, which is today's behaviour.
+SERVER_MODE = False
 EXAMPLE_SHEETS = (MASTER, JDS, EXCL)
 
 
@@ -1599,6 +1611,8 @@ def example_rows(ws):
 
 
 def cmd_init(a):
+    if SERVER_MODE:
+        raise Refused("A database tracker is made by import, not init. Nothing was changed.")
     part = file_safe_name(a.name)
     if not part:
         raise Refused("Give your name with --name, for example --name \"Asha Rao\" (letters or digits).")
@@ -1761,12 +1775,15 @@ def _remember_feed(a, feed):
         out("Saved the feed's location in feed_path.txt; next time run it without --feed.")
 
 
-def main(argv):
-    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def build_parser(allow_abbrev=True):
+    """The command-line parser (main uses it as it is; the platform's server passes allow_abbrev=False, so an option is only ever
+    its full name)."""
+    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                allow_abbrev=allow_abbrev)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, job=False):
-        s = sub.add_parser(name)
+        s = sub.add_parser(name, allow_abbrev=allow_abbrev)
         s.add_argument("tracker")
         if job:
             s.add_argument("job")
@@ -1847,11 +1864,15 @@ def main(argv):
     s.add_argument("--from", dest="from_id")
     s.add_argument("--after", dest="after_id")
     s.add_argument("--dry-run", action="store_true", dest="dry_run")
-    s = sub.add_parser("init")
+    s = sub.add_parser("init", allow_abbrev=allow_abbrev)
     s.add_argument("--name", required=True)
     s.add_argument("--folder")
     s.set_defaults(fn=cmd_init)
-    a = p.parse_args(argv)
+    return p
+
+
+def run_args(a):
+    """Runs parsed arguments: 0, or 2 after printing "REFUSED: ..."; whatever the command opened is closed."""
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
@@ -1864,6 +1885,54 @@ def main(argv):
     finally:
         close_all()
     return 0
+
+
+def main(argv):
+    return run_args(build_parser().parse_args(argv))
+
+
+def local_checks(argv, current=None):
+    """The checks that read the candidate's own disk, run on their computer before a command goes to the platform's server (which
+    runs it in SERVER_MODE). Returns the arguments to send: a Resume Path given to set is checked as set checks it today and replaced
+    by the folder it resolves to; for set with a Resume Filename and no Resume Path, the one folder holding that file (resume_path
+    find) is added; edit keeps only the folder of a pasted file path. Raises Refused with today's message. current(job, column) gives
+    a cell of the job as the tracker has it now (the Resume Filename when the arguments do not give one). Any other command, and
+    arguments argparse refuses, come back unchanged."""
+    argv = list(argv)
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            a = build_parser(allow_abbrev=False).parse_args(argv)
+    except SystemExit:
+        return argv
+    if a.cmd not in ("set", "edit") or not a.set:
+        return argv
+    sets = []  # (index in argv, prefix, "Field=Value")
+    for i, tok in enumerate(argv):
+        if tok == "--set" and i + 1 < len(argv):
+            sets.append((i + 1, "", argv[i + 1]))
+        elif tok.startswith("--set="):
+            sets.append((i, "--set=", tok[len("--set="):]))
+    field = lambda item: norm(item.split("=", 1)[0]) if "=" in item else ""
+    job = a.job.upper()
+    paths = [(i, pre, item) for i, pre, item in sets if field(item) == norm("Resume Path")]
+    names = [item.split("=", 1)[1].strip() for _, _, item in sets if field(item) == norm("Resume Filename")]
+    if a.cmd == "edit":
+        for i, pre, item in paths:
+            k, v = item.split("=", 1)
+            if os.path.isfile(v.strip()):
+                argv[i] = f"{pre}{k}={os.path.dirname(os.path.normpath(v.strip()))}"
+        return argv
+    filename = names[-1] if names else (text(current(job, "Resume Filename")) if current else "")
+    for i, pre, item in paths:
+        k, v = item.split("=", 1)
+        if v.strip():
+            argv[i] = f"{pre}{k}={clean_resume_path(v, filename)}"
+    if not paths and names and names[-1]:
+        import resume_path
+        hits = resume_path.find_resumes(job, names[-1])
+        if len(hits) == 1:
+            argv += ["--set", f"Resume Path={os.path.dirname(hits[0])}"]
+    return argv
 
 
 if __name__ == "__main__":

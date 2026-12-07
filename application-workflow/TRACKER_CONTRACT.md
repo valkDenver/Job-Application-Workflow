@@ -77,7 +77,9 @@ FOLLOW-UP to APPLIED (follow-ups are tracked in Notes). Until moved, a retired s
 - **Resume Path:** `set` takes an http(s) link as it is, or an absolute local path: an existing folder that holds the Resume
   Filename, or a full file path with that name (its folder is stored). `edit` keeps only the folder of a pasted file path and does not
   check that the folder exists. Dice writes the path it was given unchecked (section 8). The local checks read the candidate's own
-  disk, so any writer that is not on that computer must run them there first.
+  disk, so any writer that is not on that computer must run them there first: a server that runs `tracker_tool` on a database
+  tracker sets `SERVER_MODE` (no step reads its own disk; `init` is refused), and the candidate's computer runs
+  `tracker_tool.local_checks` on the arguments before sending them (the same checks and refusals as `set` and `edit` today).
 - **Resume Created Date** is filled the first time a job's Resume Path is set.
 - **Dice** writes Applied Date, Resume Path and Resume Filename only when the cell is empty.
 
