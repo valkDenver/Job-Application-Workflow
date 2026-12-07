@@ -10,6 +10,11 @@ own rows: a column the candidate changed shows their value, any other the job's 
 
   python tracker_store_db.py import "<tracker.xlsx>" --candidate <id> [--feed <id>]
                                   copies a workbook tracker into the database (the database must not have that candidate yet)
+  python tracker_store_db.py export --candidate <id> "<new.xlsx>"
+                                  writes the candidate's tracker as a new workbook (the template's sheets, the candidate's columns
+                                  and rows): the way back to Excel; import then export gives the same data, cell for cell
+  python tracker_store_db.py compare --candidate <id> "<tracker.xlsx>"
+                                  lists every cell where the workbook and the database tracker differ (nothing: they are the same)
 
 A job is shared: the first import (or feed) that brings it in writes its values. A later candidate's workbook that holds the same job
 with other values (an edited rate, a custom column, another description) keeps those values in that candidate's own row, so each candidate
@@ -232,6 +237,8 @@ class DbStore:
         if row is None:
             self.close()
             raise Refused(f'No tracker in the database for "{candidate}".')
+        with database_errors("read the tracker"):  # row-level security, where the database has it, keys on this
+            self.conn.execute("select set_config('app.candidate', %s, false)", (candidate,))
         self.label = row[0]
         self._cols = {MASTER: list(row[1]), JDS: list(row[2]), EXCL: list(row[3])}
         self._added_cols = []
@@ -635,6 +642,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
         eh, erows = sheet_rows(EXCL)
         feed = feed or candidate
         with database_errors("import the tracker"), conn.transaction():
+            conn.execute("select set_config('app.candidate', %s, false)", (candidate,))  # row-level security, where the database has it
             if conn.execute("select 1 from candidates where id = %s", (candidate,)).fetchone():
                 raise Refused(f'The database already has a tracker for "{candidate}".')
             conn.execute("insert into feeds (id) values (%s) on conflict do nothing", (feed,))
@@ -671,6 +679,120 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
         wb.close()
 
 
+DATA_SHEETS = (MASTER, JDS, EXCL)
+TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Master Job Tracker - TEMPLATE.xlsx")
+
+
+def export_tables(conn, candidate):
+    """The candidate's tracker as plain data: {"name": tracker name, "sheets": {sheet: {"columns": [...], "rows": [[...], ...]}}}
+    for the Master Tracker, JD Store and Excluded Jobs, values as the database keeps them (text, None for empty). JSON-safe."""
+    st = DbStore(candidate, conn=conn)
+    try:
+        sheets = {}
+        for name in DATA_SHEETS:
+            head, it = st.table(name)
+            sheets[name] = {"columns": list(head), "rows": [list(r) for r in it]}
+        return {"name": st.label, "sheets": sheets}
+    finally:
+        st.close()
+
+
+def _link(header, value):
+    return norm(header) in ("job url", "resume path") and isinstance(value, str) and value.lower().startswith(("http://", "https://"))
+
+
+def write_workbook(tables, path):
+    """A new workbook at path from export_tables' data: the template's sheets (its EXAMPLE rows removed, as tracker_tool init does),
+    each data sheet's header row replaced by the tables' columns and its rows written as given. Text stays text (a value starting with
+    "=" is never a formula); a Job URL or Resume Path link is clickable. Needs no database. Returns counts."""
+    import openpyxl
+    if os.path.exists(path):
+        raise Refused(f"{path} already exists; export writes a new file only. Nothing was changed.")
+    if not os.path.isfile(TEMPLATE):
+        raise Refused(f"The template is missing: {TEMPLATE}.")
+    wb = openpyxl.load_workbook(TEMPLATE)
+    counts = {}
+    for name in DATA_SHEETS:
+        data = (tables.get("sheets") or {}).get(name)
+        if name not in wb.sheetnames or data is None:
+            continue
+        ws = wb[name]
+        for r in reversed([r for r in range(2, ws.max_row + 1) if text(ws.cell(r, 1).value).upper() == "EXAMPLE"]):
+            ws.delete_rows(r)
+        cols = list(data["columns"])
+        for c in range(1, max(ws.max_column, len(cols)) + 1):
+            ws.cell(1, c).value = cols[c - 1] if c <= len(cols) else None
+        for r, vals in enumerate(data["rows"], 2):
+            for c, v in enumerate(vals, 1):
+                if v is None or v == "":
+                    continue
+                cell = ws.cell(r, c)
+                cell.value = v
+                if isinstance(v, str):
+                    cell.data_type = "s"
+                    if c <= len(cols) and _link(cols[c - 1], v):
+                        cell.hyperlink = v
+        counts[name] = len(data["rows"])
+    wb.save(path)
+    return counts
+
+
+def export_workbook(conn, candidate, path):
+    """export_tables then write_workbook (the server sends the tables; the owner's computer writes the workbook)."""
+    if os.path.exists(path):
+        raise Refused(f"{path} already exists; export writes a new file only. Nothing was changed.")
+    return write_workbook(export_tables(conn, candidate), path)
+
+
+def _non_empty(rows):
+    """[(row number in the sheet, row values)] of the rows that hold any value."""
+    return [(i, r) for i, r in enumerate(rows, 2) if any(v not in (None, "") for v in r)]
+
+
+def compare_workbook(conn, candidate, path, limit=None):
+    """Every difference between a workbook tracker and the candidate's database tracker, as text lines (none: the same). Columns are
+    compared by position, rows in order (empty rows skipped), cells as the database keeps them (as_text)."""
+    import openpyxl
+    tables = export_tables(conn, candidate)["sheets"]
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    diffs = []
+    try:
+        for name in DATA_SHEETS:
+            mine = tables[name]
+            if name not in wb.sheetnames:
+                diffs.append(f"{name}: the workbook has no such sheet")
+                continue
+            it = wb[name].iter_rows(values_only=True)
+            head = [as_text(h) for h in next(it, ())]
+            while head and head[-1] in (None, ""):
+                head.pop()
+            cols = [as_text(h) for h in mine["columns"]]
+            while cols and cols[-1] in (None, ""):
+                cols.pop()
+            if head != cols:
+                diffs.append(f"{name}: columns differ: workbook {head} / database {cols}")
+                continue
+            book = _non_empty([[as_text(v) for v in r[:len(head)]] + [None] * (len(head) - len(r)) for r in it])
+            base = _non_empty([[as_text(v) for v in r] for r in mine["rows"]])
+            for k in range(max(len(book), len(base))):
+                if k >= len(base):
+                    diffs.append(f"{name} row {book[k][0]}: only in the workbook: {[v for v in book[k][1] if v not in (None, '')][:4]}")
+                    continue
+                if k >= len(book):
+                    diffs.append(f"{name}: database row {k + 1} is not in the workbook: {[v for v in base[k][1] if v not in (None, '')][:4]}")
+                    continue
+                (rn, a), (_, b) = book[k], base[k]
+                for c, h in enumerate(head):
+                    x, y = _blank(a[c] if c < len(a) else None), _blank(b[c] if c < len(b) else None)
+                    if x != y:
+                        diffs.append(f"{name} row {rn}: {h}: workbook {x!r} / database {y!r}")
+                if limit and len(diffs) >= limit:
+                    return diffs
+    finally:
+        wb.close()
+    return diffs
+
+
 def main(argv):
     import argparse
     p = argparse.ArgumentParser(prog="tracker_store_db.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -680,9 +802,26 @@ def main(argv):
     s.add_argument("--candidate", required=True)
     s.add_argument("--name")
     s.add_argument("--feed")
+    for cmd in ("export", "compare"):
+        s = sub.add_parser(cmd)
+        s.add_argument("--candidate", required=True)
+        s.add_argument("workbook")
     a = p.parse_args(argv)
     try:
         conn = connect()
+        if a.cmd == "export":
+            n = export_workbook(conn, a.candidate, a.workbook)
+            print(f"Exported db:{a.candidate} to {a.workbook}: " + ", ".join(f"{v} {k} row(s)" for k, v in n.items()) + ".")
+            return 0
+        if a.cmd == "compare":
+            diffs = compare_workbook(conn, a.candidate, a.workbook)
+            if not diffs:
+                print(f"The same: {a.workbook} and db:{a.candidate} hold the same data.")
+                return 0
+            print(f"{len(diffs)} difference(s) between {a.workbook} and db:{a.candidate}" + (" (the first 50)" if len(diffs) > 50 else "") + ":")
+            for line in diffs[:50]:
+                print("  " + line)
+            return 1
         n = import_workbook(conn, a.workbook, a.candidate, name=a.name, feed=a.feed)
         print(f"Imported {n['jobs']} job(s), {n['descriptions']} description(s) and {n['excluded']} excluded row(s) as db:{a.candidate}.")
         return 0

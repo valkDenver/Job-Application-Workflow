@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 sys.path.insert(0, os.path.join(HERE, "golden"))
+sys.path.insert(0, HERE)
 import openpyxl
 import tracker_tool as T
 import fixtures as F
@@ -183,6 +184,51 @@ def test_local_checks_finds_resume():
                   got == ["set", t, "JOB-1002", "--set", "Resume Filename=Nowhere.docx"], got)
         finally:
             resume_path.find_resumes = real
+
+
+def feed_data(path):
+    """A feed workbook as RowsFeed's data (what the publisher sends when it records feed jobs on the platform)."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        it = wb[T.MASTER].iter_rows(values_only=True)
+        cols = list(next(it))
+        rows = [list(r) for r in it]
+        jit = wb[T.JDS].iter_rows(values_only=True)
+        jcols = list(next(jit))
+        jd = {r[0]: dict(zip(jcols, r)) for r in jit if r and r[0]}
+    finally:
+        wb.close()
+    return cols, rows, jd
+
+
+def test_apply_feed_from_rows():
+    """apply_feed with the feed given as data gives what import-feed gives from the workbook: the same output and the same tracker."""
+    with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+        t1, t2 = F.build_tracker(T, d1, empty=True), F.build_tracker(T, d2, empty=True)
+        f1 = F.build_feed(T, d1)
+        rc, out1 = F.run(T, d1, "import-feed", t1, "--feed", f1, "--after", "JOB-1012")
+        cols, rows, jd = feed_data(f1)
+        buf = io.StringIO()
+        tr = T.open_tracker(t2, write=True)
+        try:
+            with contextlib.redirect_stdout(buf):
+                T.apply_feed(tr, T.RowsFeed(cols, rows, jd), after_id="JOB-1012")
+        finally:
+            tr.close()
+            T.close_all()
+        first = out1.splitlines()[0]
+        check("apply_feed from data: same result line as import-feed", buf.getvalue().splitlines() == [first], (buf.getvalue(), out1))
+        snap = lambda p, d: {k: v for k, v in __import__("test_golden").snapshot(p, d).items()}
+        check("apply_feed from data: same tracker as import-feed", snap(t1, d1) == snap(t2, d2))
+        buf = io.StringIO()
+        tr = T.open_tracker(t2, write=True)
+        try:
+            with contextlib.redirect_stdout(buf):
+                T.apply_feed(tr, T.RowsFeed(cols, rows, jd))
+        finally:
+            tr.close()
+            T.close_all()
+        check("apply_feed from data again: no new jobs", buf.getvalue().startswith("No new jobs"), buf.getvalue())
 
 
 def main():

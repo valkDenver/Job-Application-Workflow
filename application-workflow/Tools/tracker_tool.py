@@ -1674,26 +1674,80 @@ def cmd_import_feed(a):
     if a.from_id and a.after_id:
         raise Refused("Give --from or --after, not both.")
     tr = open_tracker(a.tracker, write=True)
+    apply_feed(tr, WorkbookFeed(feed), a.from_id, a.after_id, a.dry_run)
+    _remember_feed(a, feed)
 
+
+class WorkbookFeed:
+    """A feed workbook (Master Job Tracker - SHARED.xlsx or Job Feed - <name>.xlsx) as apply_feed reads it."""
+
+    def __init__(self, path):
+        self.path, self.fw = path, None
+
+    def rows(self):
+        """(header row, iterator of Master Tracker row tuples)."""
+        self.fw = open_read(self.path)
+        return rows_of(sheet(self.fw, MASTER))
+
+    def descriptions(self, want):
+        """{JOB ID in capitals: {header: value}} of the JD Store rows of the wanted jobs (the first row of each)."""
+        jd = {}
+        if JDS in self.fw.sheetnames:
+            jhead, jit = rows_of(self.fw[JDS])
+            jhm = header_map(jhead)
+            j_id = jhm.get(norm("Job ID"))
+            if j_id is not None:
+                jcols = [h for h in jhead if text(h)]
+                for r in jit:
+                    k = text(r[j_id] if j_id < len(r) else None).upper()
+                    if k in want and k not in jd:
+                        jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
+        return jd
+
+    def close(self):
+        if self.fw is not None:
+            self.fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
+
+
+class RowsFeed:
+    """A feed given as data (the publisher recording new feed jobs on the platform): columns, row lists in that order, and
+    {Job ID: {header: value}} descriptions."""
+
+    def __init__(self, columns, rows, descriptions=None):
+        self.columns, self._rows, self._jd = list(columns), rows, descriptions or {}
+
+    def rows(self):
+        return tuple(self.columns), iter(tuple(r) for r in self._rows)
+
+    def descriptions(self, want):
+        return {text(k).upper(): v for k, v in self._jd.items() if text(k).upper() in want}
+
+    def close(self):
+        pass
+
+
+def apply_feed(tr, feed, from_id=None, after_id=None, dry_run=False):
+    """import-feed's rules, on an open tracker (write mode) and a feed (WorkbookFeed or RowsFeed): the feed's jobs from the start
+    (from_id, after_id, or the one after the tracker's highest feed job) that the tracker does not have yet are added, with their
+    descriptions, and the result is printed. Raises Refused as import-feed does."""
     thm = header_map(tr.columns(MASTER))
     tr.columns(JDS)  # refuses a tracker without a JD Store
     t_id = need(thm, "Job ID", MASTER)
     mine = {text(vals[t_id] if t_id < len(vals) else None).upper() for _, vals in tr.rows(MASTER)} - {""}
     mine_nos = {n for n in (job_no(x) for x in mine) if n is not None}  # matched by number, as get and list do (JOB-01047 = JOB-1047)
     have_feed = [n for n in mine_nos if n >= FEED_FIRST_ID]
-    if a.from_id or a.after_id:
-        n = job_no(a.from_id or a.after_id)
+    if from_id or after_id:
+        n = job_no(from_id or after_id)
         if n is None:
-            raise Refused(f"{a.from_id or a.after_id} is not a Job ID like JOB-1234.")
-        floor = n if a.from_id else n + 1
+            raise Refused(f"{from_id or after_id} is not a Job ID like JOB-1234.")
+        floor = n if from_id else n + 1
     elif have_feed:
         floor = max(have_feed) + 1
     else:
         raise Refused("Your tracker has no feed jobs yet, so say where to start: --after JOB-#### (the starting Job ID you were given: "
                       "the jobs above it are added) or --from JOB-#### (that job and the ones after it).")
 
-    fw = open_read(feed)
-    head, it = rows_of(sheet(fw, MASTER))
+    head, it = feed.rows()
     fhm = header_map(head)
     f_id = need(fhm, "Job ID", MASTER + " sheet of the feed")
     feed_cols = [h for h in head if text(h)]
@@ -1711,27 +1765,16 @@ def cmd_import_feed(a):
         new.append((n, {h: (r[fhm[norm(h)]] if fhm[norm(h)] < len(r) else None) for h in feed_cols}))
     new.sort(key=lambda x: x[0])
     want = {f"JOB-{n:04d}" for n, _ in new} | {text(row["Job ID"]).upper() for _, row in new}
-    jd = {}
-    if JDS in fw.sheetnames:
-        jhead, jit = rows_of(fw[JDS])
-        jhm = header_map(jhead)
-        j_id = jhm.get(norm("Job ID"))
-        if j_id is not None:
-            jcols = [h for h in jhead if text(h)]
-            for r in jit:
-                k = text(r[j_id] if j_id < len(r) else None).upper()
-                if k in want and k not in jd:
-                    jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
-    fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
+    jd = feed.descriptions(want)
+    feed.close()
 
     if not new:
         out(f"No new jobs: the feed's last job is {('JOB-%04d' % feed_max) if feed_max else 'none'}, and you already have every job "
             f"from JOB-{floor:04d} on." + (f" ({skipped} already in your tracker.)" if skipped else ""))
-        _remember_feed(a, feed)
         return
     first, last = f"JOB-{new[0][0]:04d}", f"JOB-{new[-1][0]:04d}"
     missing_jd = [text(row["Job ID"]) for _, row in new if text(row["Job ID"]).upper() not in jd]
-    if a.dry_run:
+    if dry_run:
         out(f"Would add {len(new)} job(s), {first} to {last}, with {len(new) - len(missing_jd)} description(s)"
             + (f"; {skipped} already in your tracker" if skipped else "") + ". Nothing was changed.")
         return
@@ -1765,7 +1808,6 @@ def cmd_import_feed(a):
         out(f"No description in the feed for {len(missing_jd)} job(s): {', '.join(missing_jd[:5])}{' ...' if len(missing_jd) > 5 else ''}.")
     if added_cols:
         out("Columns added at the end of your Master Tracker: " + ", ".join(added_cols) + ".")
-    _remember_feed(a, feed)
 
 
 def _remember_feed(a, feed):
