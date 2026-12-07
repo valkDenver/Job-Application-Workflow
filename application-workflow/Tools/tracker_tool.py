@@ -1708,7 +1708,7 @@ def cmd_import_feed(a):
                 k = text(r[j_id] if j_id < len(r) else None).upper()
                 if k in want and k not in jd:
                     jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
-    close_all()
+    fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
 
     if not new:
         out(f"No new jobs: the feed's last job is {('JOB-%04d' % feed_max) if feed_max else 'none'}, and you already have every job "

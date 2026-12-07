@@ -43,6 +43,7 @@ def _load(name, path):
 
 TT = _load("aw_tracker_tool_for_golden_io", AW_TOOLS / "tracker_tool.py")
 F = _load("aw_golden_fixtures_for_golden_io", AW_TOOLS / "tests" / "golden" / "fixtures.py")
+DB = _load("aw_golden_db_for_golden_io", AW_TOOLS / "tests" / "golden" / "db_backend.py")  # the tracker in a local test database
 TODAY = F.FIXED_TODAY.isoformat()
 
 # (case name, queued items: (job, kind, note, applied_date, resume_path, resume_filename))
@@ -126,6 +127,40 @@ class GoldenTrackerIO(unittest.TestCase):
         for name, r in self.results.items():
             with self.subTest(case=name):
                 self.assertEqual((r["queue_left"], r["saves"]), (0, 1))
+
+
+def run_case_db(items):
+    """The same case with the fixture tracker copied into the test database (migration Phase 1: flush() writes through tracker_store)."""
+    real_dt = TT.dt
+    TT.dt = F.fixed_datetime_module()
+    try:
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(IO, "today", lambda: TODAY):
+            target = DB.load(F.build_tracker(TT, d))
+            rt = Path(d) / "rt"
+            rt.mkdir()
+            for job, kind, note, applied, rpath, rfile in items:
+                IO.queue_add(rt, job, kind, note, applied_date=applied, resume_path=rpath, resume_filename=rfile)
+            before = DB.snapshot(target, _cell, d)
+            n, report = IO.flush(target, rt)
+            after = DB.snapshot(target, _cell, d)
+            keys = sorted(set(before) | set(after))
+            return {"written": n, "report": report, "queue_left": len(IO.queue_items(rt)),
+                    "changes": {k: [before.get(k), after.get(k)] for k in keys if before.get(k) != after.get(k)}}
+    finally:
+        TT.dt = real_dt
+
+
+@unittest.skipIf(DB.why_not(), f"database: {DB.why_not()}")
+class GoldenTrackerIODatabase(unittest.TestCase):
+    """Every case again on the database: the same count, report lines and changed cells as the workbook's expected results."""
+    maxDiff = None
+
+    def test_every_case_matches_on_the_database(self):
+        expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
+        for name, items in CASES.items():
+            with self.subTest(case=name):
+                want = {k: v for k, v in expected[name].items() if k != "saves"}  # the workbook's save count; the database has no file
+                self.assertEqual(json.loads(json.dumps(run_case_db(items))), want)
 
 
 class SameRulesAsTrackerTool(unittest.TestCase):

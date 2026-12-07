@@ -3,8 +3,8 @@ through one interface, with one implementation per kind of storage. The commands
 tools; this file only knows sheets, rows, cells and Notes.
 
   open_store(target)              a tracker for reading; open_store(target, write=True) for a command that changes it
-  target                          a workbook path (Excel, the default and what every candidate uses today); the database
-                                  implementation comes next and is chosen by its own kind of target
+  target                          a workbook path (Excel, the default and what every candidate uses today), or "db:<candidate>"
+                                  for that candidate's tracker in the database (tracker_store_db.py)
 
 The interface (every implementation):
   label                           the tracker's name for printed text (the workbook's file name)
@@ -106,9 +106,15 @@ def job_no(v):
 def open_store(target, write=False, guard=None, saver=None, reader=None, source="tracker_tool"):
     """The tracker at target. write=True: for a command that changes it (Excel: refused while the workbook is open in Excel). guard and
     saver replace the Excel lock check and save (Dice keeps its own messages); reader replaces the read-only open (tracker_tool passes
-    its open_read, which the publisher's status page replaces to cache parsed workbooks); source names the writer (for the database's
-    change log)."""
+    its open_read, which the publisher's status page replaces to cache parsed workbooks); source names the writer in the database's
+    change log."""
+    if str(target).startswith(DB_PREFIX):
+        import tracker_store_db
+        return tracker_store_db.DbStore(str(target)[len(DB_PREFIX):], write=write, source=source)
     return ExcelStore(target, write=write, guard=guard, saver=saver, reader=reader)
+
+
+DB_PREFIX = "db:"  # "db:<candidate>": that candidate's tracker in the database TRACKER_DATABASE_URL names (tracker_store_db.py)
 
 
 # ---------- Excel ----------

@@ -26,13 +26,12 @@ def excel_target(d):
     return F.build_tracker(T, d)
 
 
+import db_backend  # noqa: E402  (golden/db_backend.py: the database side of the tests, skipped without a test database)
+
 BACKENDS = {"excel": excel_target}
-try:
-    import db_backend  # noqa: E402  (golden/db_backend.py: the database side of the tests, skipped without a test database)
-    if db_backend.available():
-        BACKENDS["db"] = db_backend.target
-except ImportError:
-    pass
+DB_SKIPPED = db_backend.why_not()
+if not DB_SKIPPED:
+    BACKENDS["db"] = db_backend.target
 
 
 def refused(fn):
@@ -145,6 +144,145 @@ def test_same_rules_as_tracker_tool(kind, make):
     check("the Refused tracker_tool raises is the store's", T.Refused is S.Refused)
 
 
+def test_database_only(kind, make):
+    if kind != "db":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        a, b = S.open_store(target, write=True, source="test a"), S.open_store(target, write=True, source="test b")
+        ka, kb = a.find("JOB-1002"), b.find("JOB-1002")
+        check("db: a job the candidate never acted on has version 0 or more", a.version(ka) >= 0)
+        a.set(ka, "Follow-Up Date", "2026-11-20")
+        a.save()
+        b.set(kb, "Follow-Up Date", "2026-11-25")
+        b.append_note(kb, "2026-11-18: from b")
+        msg = refused(b.save)
+        check("db: a save based on an older version is refused", msg and "changed by someone else" in msg, msg)
+        try:
+            b.save()
+        except S.Conflict as e:
+            check("db: the refusal carries the job as it is now", e.current.get("Follow-Up Date") == "2026-11-20", e.current)
+        c = S.open_store(target, write=True)
+        kc = c.find("JOB-1002")
+        check("db: nothing of the refused save was written", c.get(kc, "Follow-Up Date") == "2026-11-20"
+              and "from b" not in (c.get(kc, "Notes") or ""), c.get(kc, "Notes"))
+        check("db: Notes are only added to", refused(lambda: c.set(c.find("JOB-1001"), "Notes", "something else")) == "Notes are only added to in the database; earlier notes are never replaced.")
+        check("db: a job that changed after a time is not unchanged", not c.unchanged_since(time.time() - 3600, "JOB-1002")
+              and c.unchanged_since(time.time() + 5, "JOB-1002"))
+        log = c.conn.execute("select field, old_value, new_value, source from events where job = %s order by id", (kc,)).fetchall()
+        check("db: each change is logged with who made it", log == [("Follow-Up Date", None, "2026-11-20", "test a")], log)
+        for st in (a, b, c):
+            st.close()
+        S.close_all()
+
+
+def test_database_review_fixes(kind, make):
+    if kind != "db":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+        # 4: a store closes its own connection, and only that
+        a, b = S.open_store(target), S.open_store(target)
+        a.close()
+        check("db: close() closes the store's own connection", a.conn.closed and not b.conn.closed)
+        b.close()
+        # 5: two writers adding different columns at the same time keep both
+        a, b = S.open_store(target, write=True), S.open_store(target, write=True)
+        a.ensure_column("Column A", 18)
+        b.ensure_column("Column B", 18)
+        a.save()
+        b.save()
+        cols = S.open_store(target).columns()
+        check("db: concurrent column adds keep both", "Column A" in cols and "Column B" in cols, cols[-3:])
+        # 6: the change log has added rows, deleted Excluded Jobs rows and added columns; a set to the same value changes nothing
+        c = S.open_store(target, write=True, source="test c")
+        k = c.find("JOB-1004")
+        v0 = c.version(k)
+        c.set(k, "Pipeline Status", c.get(k, "Pipeline Status"))
+        c.save()
+        same = S.open_store(target, write=True)
+        check("db: a set to the same value does not bump the version", same.version(same.find("JOB-1004")) == v0, (v0, same.version(same.find("JOB-1004"))))
+        c.append_rows(S.MASTER, [{"Job ID": "JOB-1060", "Job Title": "Added"}])
+        c.delete_rows(S.EXCL, [c.rows(S.EXCL)[0][0]])
+        c.save()
+        log = [r[0] for r in c.conn.execute("select field from events where source = 'test c' order by id").fetchall()]
+        check("db: the log has the added row and the deleted Excluded Jobs row, and no same-value set",
+              "Pipeline Status" not in log and "row added" in log and "Excluded Jobs row deleted" in log, log)
+        log = [r[0] for r in c.conn.execute("select field from events where field = 'column added'").fetchall()]
+        check("db: the log has the added columns", len(log) == 2, log)
+        # 7: database errors are refusals with a plain message, not tracebacks
+        e = S.open_store(target, write=True)
+        e.conn.close()
+        msg = refused(lambda: e.table(S.MASTER))
+        check("db: a lost connection is a refusal", msg is not None and "database" in msg, msg)
+        f = S.open_store(target, write=True)
+        f.append_rows(S.MASTER, [{"Job ID": "JOB-1060", "Job Title": "Again"}])  # the same job added twice to the same feed
+        g = S.open_store(target, write=True)
+        g.set(g.find("JOB-1003"), "Follow-Up Date", "2026-12-01")
+        g.conn.close()
+        msg = refused(g.save)
+        check("db: a failed save is a refusal saying nothing was changed", msg is not None and "Nothing was changed" in msg, msg)
+        for st in (c, same, f):
+            st.close()
+        S.close_all()
+
+
+def test_test_database_set_but_unreachable_fails(kind, make):
+    """3: TRACKER_TEST_DATABASE_URL set but no database there: the run fails instead of saying "database skipped"."""
+    if kind != "excel":
+        return
+    saved = os.environ.get("TRACKER_TEST_DATABASE_URL")
+    os.environ["TRACKER_TEST_DATABASE_URL"] = "postgresql://postgres@localhost:1/none"
+    try:
+        try:
+            db_backend.why_not()
+            outcome = "returned"
+        except SystemExit as e:
+            outcome = f"exit {e.code}"
+    finally:
+        if saved is None:
+            os.environ.pop("TRACKER_TEST_DATABASE_URL", None)
+        else:
+            os.environ["TRACKER_TEST_DATABASE_URL"] = saved
+    check("an unreachable test database fails the run", outcome.startswith("exit") and outcome != "exit 0", outcome)
+
+
+def test_database_candidates_keep_their_own_values(kind, make):
+    """Two candidates' workbooks hold the same shared jobs with different values. Each must read back exactly their own workbook, and the
+    second import must not change what the first candidate sees (the job, its custom columns, Notes and JD are shared rows)."""
+    if kind != "db":
+        return
+    import openpyxl
+    with tempfile.TemporaryDirectory() as d:
+        a_path = F.build_tracker(T, d, name="Cand A")
+        b_path = F.build_tracker(T, os.path.join(d, "b") if os.makedirs(os.path.join(d, "b")) is None else d, name="Cand B")
+        for p, flag in ((a_path, "A"), (b_path, "B")):  # a custom column both trackers have, with different values
+            wb = openpyxl.load_workbook(p)
+            ws = wb[S.MASTER]
+            ws.cell(1, ws.max_column + 1).value = "Custom Column"
+            col = ws.max_column
+            for r in range(2, ws.max_row + 1):
+                ws.cell(r, col).value = f"{flag} {r}"
+            wb.save(p)
+        wb = openpyxl.load_workbook(b_path)  # B's own values for shared jobs, a different JD, a JD B lacks, empty cells A has filled
+        ws, jd = wb[S.MASTER], wb[S.JDS]
+        head = [c.value for c in ws[1]]
+        cell = lambda r, h: ws.cell(r, head.index(h) + 1)
+        cell(3, "Hourly Rate").value, cell(3, "Red Flags").value, cell(3, "Verification Notes").value = "$99/hr", "B flag", "B checked"
+        cell(4, "Seniority").value, cell(5, "Priority").value, cell(4, "Notes").value = None, "Tier 9", "B's own note"
+        jd.cell(3, 3).value = "B's description"
+        jd.delete_rows(4)
+        wb.save(b_path)
+        a = db_backend.load(a_path, "cand_a")
+        a_before = db_backend.snapshot(a, lambda v, _: v, d)
+        b = db_backend.load(b_path, "cand_b", fresh=False)
+        check("db: the second candidate reads back exactly their own workbook", db_backend.snapshot(b, lambda v, _: v, d) == db_backend.workbook_data(b_path),
+              {k: v for k, v in db_backend.snapshot(b, lambda v, _: v, d).items() if db_backend.workbook_data(b_path).get(k) != v})
+        check("db: the first candidate still reads back exactly their own workbook", db_backend.snapshot(a, lambda v, _: v, d) == a_before,
+              {k: v for k, v in db_backend.snapshot(a, lambda v, _: v, d).items() if a_before.get(k) != v})
+        S.close_all()
+
+
 def test_excel_reads_use_tracker_tools_open_read(kind, make):
     """The publisher's status page replaces tracker_tool.open_read to cache parsed workbooks (candidate_status.cache_reads); the read
     commands must still go through it."""
@@ -212,4 +350,4 @@ if __name__ == "__main__":
             T.dt = real_dt
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL)); sys.exit(1)
-    print("all tests passed (" + ", ".join(BACKENDS) + ")")
+    print("all tests passed (" + ", ".join(BACKENDS) + (f"; database skipped: {DB_SKIPPED}" if DB_SKIPPED else "") + ")")
