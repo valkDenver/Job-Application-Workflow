@@ -9,7 +9,9 @@ tools; this file only knows sheets, rows, cells and Notes.
 The interface (every implementation):
   label                           the tracker's name for printed text (the workbook's file name)
   has_sheet(sheet)                Master Tracker, JD Store, Excluded Jobs
-  table(sheet)                    (header row, iterator of row tuples in header order): the read commands' view of a sheet
+  table(sheet, job=None)          (header row, iterator of row tuples in header order): the read commands' view of a sheet. job is a
+                                  hint that only that job's rows are needed (the database reads just those; a workbook gives every
+                                  row); the caller filters either way
   columns(sheet)                  the header row, as it is now (with the columns added in this session)
   rows(sheet)                     [(row key, row tuple)] for a command that changes rows; keys are what get/set/delete_rows take
   find(job_id)                    the Master Tracker row key of a job (the first one, Job ID compared in capitals), or None
@@ -254,7 +256,7 @@ class ExcelStore:
             raise Refused(f'The workbook has no "{name}" sheet.')
         return self.wb[name]
 
-    def table(self, name):
+    def table(self, name, job=None):
         ws = self._ws(name)
         it = ws.iter_rows(values_only=True)
         try:

@@ -144,7 +144,7 @@ Job feed command (candidate-only):
 
 Exit code 0 = done, 2 = refused or not found (the message says why).
 """
-import argparse, datetime as dt, os, re, sys
+import argparse, contextlib, datetime as dt, io, os, re, sys
 import openpyxl
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -245,7 +245,7 @@ def dated(note):
 # ---------- read commands ----------
 def cmd_get(a):
     tr = open_tracker(a.tracker)
-    head, it = tr.table(MASTER)
+    head, it = tr.table(MASTER, job=a.job)  # job: a hint (the database reads only that job; a workbook gives every row)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     want = a.job.upper()
@@ -259,7 +259,7 @@ def cmd_get(a):
     out(f"== {want} (full JD from the JD Store sheet) ==")
     jd = None
     if tr.has_sheet(JDS):
-        jh, jit = tr.table(JDS)
+        jh, jit = tr.table(JDS, job=want)
         jm = header_map(jh)
         ji, jt = need(jm, "Job ID", JDS), need(jm, "Full Job Description", JDS)
         for r in jit:
@@ -1197,6 +1197,11 @@ def clean_resume_path(v, filename):
     v = re.sub(r"^\s*RESUME PATH:\s*", "", v, flags=re.I).strip().strip('"').strip("'").strip()
     if re.match(r"^https?://", v, re.I):
         return v
+    if SERVER_MODE:  # the candidate's computer checked the folder and the file (local_checks); the server's disk is not theirs
+        import ntpath, posixpath
+        if not (ntpath.isabs(v) or posixpath.isabs(v)):
+            raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
+        return v
     if not os.path.isabs(v):
         raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
     if os.path.isfile(v):
@@ -1221,6 +1226,9 @@ def resume_path_change(tr, r, job, changes, report):
         changes["Resume Path"] = clean_resume_path(changes["Resume Path"], filename)
     elif col is None:
         report.append("Resume Path not filled: the tracker has no Resume Path column")
+        return []
+    elif SERVER_MODE:  # the resume folders are on the candidate's computer: local_checks looks there before the command is sent
+        report.append('Resume Path not filled: give it with --set "Resume Path=<full path>"')
         return []
     else:
         import resume_path
@@ -1447,7 +1455,7 @@ def cmd_edit(a):
             v = v.upper()
             if v not in RANK and v != "SKIPPED":
                 raise Refused(f'"{v}" is not a Pipeline Status value.')
-        if f == "Resume Path" and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
+        if f == "Resume Path" and not SERVER_MODE and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
             v = os.path.dirname(os.path.normpath(v))
         changes[f] = v
     if not changes and not (a.note or "").strip():
@@ -1583,6 +1591,10 @@ TEMPLATE_NAME = "Master Job Tracker - TEMPLATE.xlsx"
 TRACKER_TXT = os.path.join(APP_FOLDER, "tracker_path.txt")
 FEED_TXT = os.path.join(APP_FOLDER, "feed_path.txt")
 FEED_FIRST_ID = 1001  # feed Job IDs start here; a candidate's own jobs are below it
+# True only on the candidate platform's server, which runs these commands on a candidate's database tracker: then no step reads or
+# writes the server's own disk for a candidate (the Resume Path checks and search, edit's file-path step, init). Those checks run on
+# the candidate's computer first (local_checks). False everywhere else, which is today's behaviour.
+SERVER_MODE = False
 EXAMPLE_SHEETS = (MASTER, JDS, EXCL)
 
 
@@ -1599,6 +1611,8 @@ def example_rows(ws):
 
 
 def cmd_init(a):
+    if SERVER_MODE:
+        raise Refused("A database tracker is made by import, not init. Nothing was changed.")
     part = file_safe_name(a.name)
     if not part:
         raise Refused("Give your name with --name, for example --name \"Asha Rao\" (letters or digits).")
@@ -1660,26 +1674,80 @@ def cmd_import_feed(a):
     if a.from_id and a.after_id:
         raise Refused("Give --from or --after, not both.")
     tr = open_tracker(a.tracker, write=True)
+    apply_feed(tr, WorkbookFeed(feed), a.from_id, a.after_id, a.dry_run)
+    _remember_feed(a, feed)
 
+
+class WorkbookFeed:
+    """A feed workbook (Master Job Tracker - SHARED.xlsx or Job Feed - <name>.xlsx) as apply_feed reads it."""
+
+    def __init__(self, path):
+        self.path, self.fw = path, None
+
+    def rows(self):
+        """(header row, iterator of Master Tracker row tuples)."""
+        self.fw = open_read(self.path)
+        return rows_of(sheet(self.fw, MASTER))
+
+    def descriptions(self, want):
+        """{JOB ID in capitals: {header: value}} of the JD Store rows of the wanted jobs (the first row of each)."""
+        jd = {}
+        if JDS in self.fw.sheetnames:
+            jhead, jit = rows_of(self.fw[JDS])
+            jhm = header_map(jhead)
+            j_id = jhm.get(norm("Job ID"))
+            if j_id is not None:
+                jcols = [h for h in jhead if text(h)]
+                for r in jit:
+                    k = text(r[j_id] if j_id < len(r) else None).upper()
+                    if k in want and k not in jd:
+                        jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
+        return jd
+
+    def close(self):
+        if self.fw is not None:
+            self.fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
+
+
+class RowsFeed:
+    """A feed given as data (the publisher recording new feed jobs on the platform): columns, row lists in that order, and
+    {Job ID: {header: value}} descriptions."""
+
+    def __init__(self, columns, rows, descriptions=None):
+        self.columns, self._rows, self._jd = list(columns), rows, descriptions or {}
+
+    def rows(self):
+        return tuple(self.columns), iter(tuple(r) for r in self._rows)
+
+    def descriptions(self, want):
+        return {text(k).upper(): v for k, v in self._jd.items() if text(k).upper() in want}
+
+    def close(self):
+        pass
+
+
+def apply_feed(tr, feed, from_id=None, after_id=None, dry_run=False):
+    """import-feed's rules, on an open tracker (write mode) and a feed (WorkbookFeed or RowsFeed): the feed's jobs from the start
+    (from_id, after_id, or the one after the tracker's highest feed job) that the tracker does not have yet are added, with their
+    descriptions, and the result is printed. Raises Refused as import-feed does."""
     thm = header_map(tr.columns(MASTER))
     tr.columns(JDS)  # refuses a tracker without a JD Store
     t_id = need(thm, "Job ID", MASTER)
     mine = {text(vals[t_id] if t_id < len(vals) else None).upper() for _, vals in tr.rows(MASTER)} - {""}
     mine_nos = {n for n in (job_no(x) for x in mine) if n is not None}  # matched by number, as get and list do (JOB-01047 = JOB-1047)
     have_feed = [n for n in mine_nos if n >= FEED_FIRST_ID]
-    if a.from_id or a.after_id:
-        n = job_no(a.from_id or a.after_id)
+    if from_id or after_id:
+        n = job_no(from_id or after_id)
         if n is None:
-            raise Refused(f"{a.from_id or a.after_id} is not a Job ID like JOB-1234.")
-        floor = n if a.from_id else n + 1
+            raise Refused(f"{from_id or after_id} is not a Job ID like JOB-1234.")
+        floor = n if from_id else n + 1
     elif have_feed:
         floor = max(have_feed) + 1
     else:
         raise Refused("Your tracker has no feed jobs yet, so say where to start: --after JOB-#### (the starting Job ID you were given: "
                       "the jobs above it are added) or --from JOB-#### (that job and the ones after it).")
 
-    fw = open_read(feed)
-    head, it = rows_of(sheet(fw, MASTER))
+    head, it = feed.rows()
     fhm = header_map(head)
     f_id = need(fhm, "Job ID", MASTER + " sheet of the feed")
     feed_cols = [h for h in head if text(h)]
@@ -1697,27 +1765,16 @@ def cmd_import_feed(a):
         new.append((n, {h: (r[fhm[norm(h)]] if fhm[norm(h)] < len(r) else None) for h in feed_cols}))
     new.sort(key=lambda x: x[0])
     want = {f"JOB-{n:04d}" for n, _ in new} | {text(row["Job ID"]).upper() for _, row in new}
-    jd = {}
-    if JDS in fw.sheetnames:
-        jhead, jit = rows_of(fw[JDS])
-        jhm = header_map(jhead)
-        j_id = jhm.get(norm("Job ID"))
-        if j_id is not None:
-            jcols = [h for h in jhead if text(h)]
-            for r in jit:
-                k = text(r[j_id] if j_id < len(r) else None).upper()
-                if k in want and k not in jd:
-                    jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
-    fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
+    jd = feed.descriptions(want)
+    feed.close()
 
     if not new:
         out(f"No new jobs: the feed's last job is {('JOB-%04d' % feed_max) if feed_max else 'none'}, and you already have every job "
             f"from JOB-{floor:04d} on." + (f" ({skipped} already in your tracker.)" if skipped else ""))
-        _remember_feed(a, feed)
         return
     first, last = f"JOB-{new[0][0]:04d}", f"JOB-{new[-1][0]:04d}"
     missing_jd = [text(row["Job ID"]) for _, row in new if text(row["Job ID"]).upper() not in jd]
-    if a.dry_run:
+    if dry_run:
         out(f"Would add {len(new)} job(s), {first} to {last}, with {len(new) - len(missing_jd)} description(s)"
             + (f"; {skipped} already in your tracker" if skipped else "") + ". Nothing was changed.")
         return
@@ -1751,7 +1808,6 @@ def cmd_import_feed(a):
         out(f"No description in the feed for {len(missing_jd)} job(s): {', '.join(missing_jd[:5])}{' ...' if len(missing_jd) > 5 else ''}.")
     if added_cols:
         out("Columns added at the end of your Master Tracker: " + ", ".join(added_cols) + ".")
-    _remember_feed(a, feed)
 
 
 def _remember_feed(a, feed):
@@ -1761,12 +1817,15 @@ def _remember_feed(a, feed):
         out("Saved the feed's location in feed_path.txt; next time run it without --feed.")
 
 
-def main(argv):
-    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def build_parser(allow_abbrev=True):
+    """The command-line parser (main uses it as it is; the platform's server passes allow_abbrev=False, so an option is only ever
+    its full name)."""
+    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                allow_abbrev=allow_abbrev)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, job=False):
-        s = sub.add_parser(name)
+        s = sub.add_parser(name, allow_abbrev=allow_abbrev)
         s.add_argument("tracker")
         if job:
             s.add_argument("job")
@@ -1847,11 +1906,15 @@ def main(argv):
     s.add_argument("--from", dest="from_id")
     s.add_argument("--after", dest="after_id")
     s.add_argument("--dry-run", action="store_true", dest="dry_run")
-    s = sub.add_parser("init")
+    s = sub.add_parser("init", allow_abbrev=allow_abbrev)
     s.add_argument("--name", required=True)
     s.add_argument("--folder")
     s.set_defaults(fn=cmd_init)
-    a = p.parse_args(argv)
+    return p
+
+
+def run_args(a):
+    """Runs parsed arguments: 0, or 2 after printing "REFUSED: ..."; whatever the command opened is closed."""
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
@@ -1864,6 +1927,54 @@ def main(argv):
     finally:
         close_all()
     return 0
+
+
+def main(argv):
+    return run_args(build_parser().parse_args(argv))
+
+
+def local_checks(argv, current=None):
+    """The checks that read the candidate's own disk, run on their computer before a command goes to the platform's server (which
+    runs it in SERVER_MODE). Returns the arguments to send: a Resume Path given to set is checked as set checks it today and replaced
+    by the folder it resolves to; for set with a Resume Filename and no Resume Path, the one folder holding that file (resume_path
+    find) is added; edit keeps only the folder of a pasted file path. Raises Refused with today's message. current(job, column) gives
+    a cell of the job as the tracker has it now (the Resume Filename when the arguments do not give one). Any other command, and
+    arguments argparse refuses, come back unchanged."""
+    argv = list(argv)
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            a = build_parser(allow_abbrev=False).parse_args(argv)
+    except SystemExit:
+        return argv
+    if a.cmd not in ("set", "edit") or not a.set:
+        return argv
+    sets = []  # (index in argv, prefix, "Field=Value")
+    for i, tok in enumerate(argv):
+        if tok == "--set" and i + 1 < len(argv):
+            sets.append((i + 1, "", argv[i + 1]))
+        elif tok.startswith("--set="):
+            sets.append((i, "--set=", tok[len("--set="):]))
+    field = lambda item: norm(item.split("=", 1)[0]) if "=" in item else ""
+    job = a.job.upper()
+    paths = [(i, pre, item) for i, pre, item in sets if field(item) == norm("Resume Path")]
+    names = [item.split("=", 1)[1].strip() for _, _, item in sets if field(item) == norm("Resume Filename")]
+    if a.cmd == "edit":
+        for i, pre, item in paths:
+            k, v = item.split("=", 1)
+            if os.path.isfile(v.strip()):
+                argv[i] = f"{pre}{k}={os.path.dirname(os.path.normpath(v.strip()))}"
+        return argv
+    filename = names[-1] if names else (text(current(job, "Resume Filename")) if current else "")
+    for i, pre, item in paths:
+        k, v = item.split("=", 1)
+        if v.strip():
+            argv[i] = f"{pre}{k}={clean_resume_path(v, filename)}"
+    if not paths and names and names[-1]:
+        import resume_path
+        hits = resume_path.find_resumes(job, names[-1])
+        if len(hits) == 1:
+            argv += ["--set", f"Resume Path={os.path.dirname(hits[0])}"]
+    return argv
 
 
 if __name__ == "__main__":

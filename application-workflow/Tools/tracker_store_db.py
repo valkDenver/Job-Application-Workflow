@@ -10,6 +10,11 @@ own rows: a column the candidate changed shows their value, any other the job's 
 
   python tracker_store_db.py import "<tracker.xlsx>" --candidate <id> [--feed <id>]
                                   copies a workbook tracker into the database (the database must not have that candidate yet)
+  python tracker_store_db.py export --candidate <id> "<new.xlsx>"
+                                  writes the candidate's tracker as a new workbook (the template's sheets, the candidate's columns
+                                  and rows): the way back to Excel; import then export gives the same data, cell for cell
+  python tracker_store_db.py compare --candidate <id> "<tracker.xlsx>"
+                                  lists every cell where the workbook and the database tracker differ (nothing: they are the same)
 
 A job is shared: the first import (or feed) that brings it in writes its values. A later candidate's workbook that holds the same job
 with other values (an edited rate, a custom column, another description) keeps those values in that candidate's own row, so each candidate
@@ -108,6 +113,8 @@ create table if not exists notes (
     source text not null,
     created_at timestamptz not null default now());
 create index if not exists notes_by_job on notes (candidate, job, id);
+create index if not exists jobs_by_upper_id on jobs (upper(job_id));      -- a job by its Job ID in capitals (find, JD Store rows)
+create index if not exists feed_jobs_by_job on feed_jobs (job);           -- which feeds have a job
 create table if not exists events (
     id bigserial primary key,
     candidate text not null references candidates(id),
@@ -206,7 +213,7 @@ select j.id, j.job_id, j.jd_title, j.description, j.jd_extra, cj.jd
   join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
   left join candidate_jobs cj on cj.candidate = c.id and cj.job = j.id
  where c.id = %s and case when cj.jd is null then j.description is not null or j.jd_title is not null
-                          else cj.jd ->> 'hidden' is null end
+                          else cj.jd ->> 'hidden' is null end {where}
  order by coalesce(cj.jd_seq, j.jd_seq), fj.position"""
 
 
@@ -232,10 +239,15 @@ class DbStore:
         if row is None:
             self.close()
             raise Refused(f'No tracker in the database for "{candidate}".')
+        with database_errors("read the tracker"):  # row-level security, where the database has it, keys on this
+            self.conn.execute("select set_config('app.candidate', %s, false)", (candidate,))
         self.label = row[0]
         self._cols = {MASTER: list(row[1]), JDS: list(row[2]), EXCL: list(row[3])}
         self._added_cols = []
-        self._rows = None  # Master Tracker rows, loaded on first use (write mode keeps every change here until save)
+        # Master Tracker rows, loaded on first use (write mode keeps every change here until save): find() loads only the job it is asked
+        # for, and anything that needs every row (rows, table, append_rows) loads them all, keeping the rows already loaded
+        self._rows, self._by_key, self._all = None, {}, False
+        self._plans = {}
         self._appended = {MASTER: [], JDS: []}
         self._deleted = []
         self._next_key = -1
@@ -257,46 +269,84 @@ class DbStore:
         with database_errors("read the tracker"):
             return self.conn.execute(sql, dict({"c": self.candidate}, **(args or {}))).fetchall()
 
+    def _plan(self, cols):
+        """Where each of cols comes from in a view record: worked out once per column list, not once per cell (a 12,000-job tracker
+        has 400,000 cells)."""
+        key = tuple(cols)
+        plan = self._plans.get(key)
+        if plan is None:
+            cand_order = list(CAND_COLS.values())
+            plan = []
+            for h in cols:
+                k = norm(h)
+                if not k:
+                    plan.append(("none", None, None))
+                elif k == "job id":
+                    plan.append(("id", None, None))
+                elif k == NOTES:
+                    plan.append(("notes", None, None))
+                elif k in CAND_COLS:  # the candidate's value, else the job's
+                    c = CAND_COLS[k]
+                    plan.append(("cand", 6 + _N_JOB + cand_order.index(c), 6 + _JOB_TEXT.index(c)))
+                elif k in FEED_COLS:
+                    plan.append(("rec", k, 2 if k == "priority" else 3))
+                elif k in JOB_COLS:
+                    plan.append(("rec", k, 6 + _JOB_TEXT.index(JOB_COLS[k])))
+                else:
+                    plan.append(("extra", k, None))
+            self._plans[key] = plan
+        return plan
+
     def _values(self, rec, cols):
         """One view record -> the row tuple in the order of cols."""
-        job_id, priority, tier, job_notes, cand_notes = rec[1:6]
-        job = dict(zip(_JOB_TEXT, rec[6:6 + _N_JOB]))
-        cand = dict(zip(CAND_COLS.values(), rec[6 + _N_JOB:_AT]))
-        jextra, cextra, notes_from_job = rec[_AT] or {}, rec[_AT + 1] or {}, rec[_AT + 5]
+        cextra = rec[_AT + 1] or {}
         out = []
-        for h in cols:
-            k = norm(h)
-            if not k:
+        for kind, a, b in self._plan(cols):
+            if kind == "none":
                 v = None
-            elif k == "job id":
-                v = job_id
-            elif k == NOTES:
-                v = "\n\n".join(x for x in ((job_notes if notes_from_job else None), cand_notes) if x) or None
-            elif k in CAND_COLS:
-                c = CAND_COLS[k]
-                v = cand[c] if cand[c] is not None else job[c]
-            elif k in cextra:
-                v = cextra[k]
-            elif k in FEED_COLS:
-                v = priority if k == "priority" else tier
-            elif k in JOB_COLS:
-                v = job[JOB_COLS[k]]
+            elif kind == "id":
+                v = rec[1]
+            elif kind == "notes":
+                v = "\n\n".join(x for x in ((rec[4] if rec[_AT + 5] else None), rec[5]) if x) or None
+            elif kind == "cand":
+                v = rec[a] if rec[a] is not None else rec[b]
+            elif a in cextra:  # a value this candidate's copy of a shared job differs in
+                v = cextra[a]
+            elif kind == "rec":
+                v = rec[b]
             else:
-                v = jextra.get(k)
-            out.append(_blank(v))
+                v = (rec[_AT] or {}).get(a)
+            out.append(None if v is None or v == "" else v)
         return tuple(out)
 
+    def _row_from(self, rec):
+        vals = list(self._values(rec, self._cols[MASTER]))
+        if self._added_cols:  # a column added in this session is empty in every row until the command fills it
+            hm = header_map(self._cols[MASTER])
+            for name in self._added_cols:
+                vals[hm[norm(name)]] = None
+        return _Row(rec[0], vals, rec[_AT + 2], rec[_AT + 2] > 0, rec[1])
+
     def _load(self):
-        if self._rows is None:
-            self._rows = []
-            for rec in self._query():
-                self._rows.append(_Row(rec[0], list(self._values(rec, self._cols[MASTER])), rec[_AT + 2], rec[_AT + 2] > 0, rec[1]))
-            self._by_key = {r.key: r for r in self._rows}
+        """Every Master Tracker row (the rows already loaded are kept, with their changes)."""
+        if not self._all:
+            have = self._by_key
+            rows = [have.get(rec[0]) or self._row_from(rec) for rec in self._query()]
+            rows += [r for r in (self._rows or []) if r.new]
+            self._rows, self._by_key, self._all = rows, {r.key: r for r in rows}, True
         return self._rows
 
-    def _jd_rows(self):
+    def _row(self, key):
+        r = self._by_key.get(key)
+        if r is None:
+            self._load()
+            r = self._by_key[key]
+        return r
+
+    def _jd_rows(self, job=None):
+        sql = _JD_VIEW.replace("{where}", "and upper(j.job_id) = %s" if job else "")
         with database_errors("read the JD Store"):
-            return self.conn.execute(_JD_VIEW, (self.candidate,)).fetchall()
+            return self.conn.execute(sql, (self.candidate, text(job).upper()) if job else (self.candidate,)).fetchall()
 
     def _jd_values(self, rec, cols):
         _, job_id, title, desc, extra, own = rec
@@ -309,13 +359,19 @@ class DbStore:
         with database_errors("read Excluded Jobs"):
             return self.conn.execute('select id, "values" from excluded_jobs where candidate = %s order by id', (self.candidate,)).fetchall()
 
-    def table(self, name):
+    def table(self, name, job=None):
+        """job: only that job's rows are needed (a hint: the database reads just those; the caller still filters)."""
         self._check(name)
         cols = self._cols[name]
         if name == MASTER:
-            rows = [tuple(r.vals) for r in self._load()] if self.write else [self._values(rec, cols) for rec in self._query()]
+            if self.write:
+                rows = [tuple(r.vals) for r in self._load()]
+            elif job:
+                rows = [self._values(rec, cols) for rec in self._query("and upper(j.job_id) = %(job)s", {"job": text(job).upper()})]
+            else:
+                rows = [self._values(rec, cols) for rec in self._query()]
         elif name == JDS:
-            rows = [self._jd_values(rec, cols) for rec in self._jd_rows()]
+            rows = [self._jd_values(rec, cols) for rec in self._jd_rows(job)]
         else:
             rows = [tuple(_blank((vals or {}).get(norm(h))) for h in cols) for _, vals in self._excluded()]
         return tuple(cols), iter(rows)
@@ -332,26 +388,33 @@ class DbStore:
     def find(self, job, name=MASTER):
         need(header_map(self._cols[MASTER]), "Job ID", MASTER)
         want = text(job).upper()
-        return next((r.key for r in self._load() if text(r.job_id).upper() == want), None)
+        if self._all:
+            return next((r.key for r in self._rows if text(r.job_id).upper() == want), None)
+        recs = self._query("and upper(j.job_id) = %(job)s", {"job": want})  # the first row of that Job ID, in tracker order
+        if not recs:
+            return None
+        key = recs[0][0]
+        if key not in self._by_key:
+            r = self._row_from(recs[0])
+            self._rows = (self._rows or []) + [r]
+            self._by_key[key] = r
+        return key
 
     def _idx(self, col):
         return need(header_map(self._cols[MASTER]), col, MASTER)
 
     def get(self, key, col, name=MASTER):
         i = self._idx(col)
-        self._load()
-        return self._by_key[key].vals[i]
+        return self._row(key).vals[i]
 
     def version(self, key):
         """The version of the job's row this store read (0: the candidate never acted on it)."""
-        self._load()
-        return self._by_key[key].version
+        return self._row(key).version
 
     # ----- writing (kept in memory until save)
     def set(self, key, col, value, link=KEEP, name=MASTER):
         i = self._idx(col)
-        self._load()
-        r = self._by_key[key]
+        r = self._row(key)
         if norm(col) == NOTES:
             old = text(r.vals[i])
             new = text(value)
@@ -372,8 +435,7 @@ class DbStore:
 
     def append_note(self, key, line):
         i = self._idx("Notes")
-        self._load()
-        r = self._by_key[key]
+        r = self._row(key)
         old = text(r.vals[i])
         r.vals[i] = (old + "\n\n" if old else "") + line
         r.notes.append(line)
@@ -386,7 +448,7 @@ class DbStore:
         pos = next((i for i, h in enumerate(cols) if h in (None, "")), len(cols))
         if pos == len(cols):
             cols.append(col_name)
-            for r in self._load():
+            for r in self._rows or []:  # rows loaded later get the column from _row_from
                 r.vals.append(None)
         else:
             cols[pos] = col_name
@@ -441,7 +503,8 @@ class DbStore:
                                                      (self.candidate, list(self._deleted))).fetchall():
                         _event(self.conn, self.candidate, None, "Excluded Jobs row deleted", json.dumps(vals, sort_keys=True), None, self.source)
         # saved: read it again on next use (new rows have their ids, versions went up, other writers' columns are in)
-        self._rows, self._appended[JDS], self._deleted, self._added_cols = None, [], [], []
+        self._rows, self._by_key, self._all = None, {}, False
+        self._appended[JDS], self._deleted, self._added_cols = [], [], []
 
     def _save_row(self, r):
         cand = {CAND_COLS[k]: ("" if v is None else v) for k, v in r.dirty.items() if k in CAND_COLS}
@@ -543,8 +606,10 @@ def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source=
     n = job_no(job_id)
     owner = candidate if n is None or n < FEED_FIRST_ID else None
     cols = list(dict.fromkeys(list(JOB_COLS.values()) + list(CAND_COLS.values())))
-    rec = conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner is not distinct from %s and job_id = %s",
-                       (owner, job_id)).fetchone()
+    # "owner is null" and "owner = %s" (not "is not distinct from") so the (owner, job_id) index serves the lookup
+    rec = (conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner is null and job_id = %s", (job_id,))
+           if owner is None else
+           conn.execute(f"select id, {', '.join(cols)}, notes, extra from jobs where owner = %s and job_id = %s", (owner, job_id))).fetchone()
     created = rec is None
     if created:
         job = {c: vals.get(k) for k, c in JOB_COLS.items() if k != "job id"}
@@ -589,15 +654,20 @@ def _insert_job(conn, candidate, feed, vals, cand_vals=None, notes=None, source=
     return jid
 
 
-def _store_jd(conn, candidate, rec, workbook=False):
+def _store_jd(conn, candidate, rec, workbook=False, known=None):
     """A JD Store row of the candidate's tracker (by Job ID). The job's description is set when it has none and no other candidate has the
     job; otherwise a differing description is kept in the candidate's own row. Either way the row takes the candidate's JD order.
+    known: {JOB ID in capitals: job id} of the tracker's jobs when the caller has them (an import), so no lookup is needed.
     Returns the job's id, or None when the tracker has no such job."""
     vals = {norm(h): as_text(v) for h, v in rec.items() if norm(h)}
-    found = conn.execute(
-        """select j.id, j.jd_title, j.description, j.jd_extra from candidates c join feed_jobs fj on fj.feed = c.feed
-             join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
-            where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (candidate, text(vals.get("job id")))).fetchone()
+    if known is not None:
+        jid = known.get(text(vals.get("job id")).upper())
+        found = conn.execute("select id, jd_title, description, jd_extra from jobs where id = %s", (jid,)).fetchone() if jid else None
+    else:
+        found = conn.execute(
+            """select j.id, j.jd_title, j.description, j.jd_extra from candidates c join feed_jobs fj on fj.feed = c.feed
+                 join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
+                where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (candidate, text(vals.get("job id")))).fetchone()
     if found is None:
         return None
     jid, title, desc, jextra = found
@@ -635,6 +705,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
         eh, erows = sheet_rows(EXCL)
         feed = feed or candidate
         with database_errors("import the tracker"), conn.transaction():
+            conn.execute("select set_config('app.candidate', %s, false)", (candidate,))  # row-level security, where the database has it
             if conn.execute("select 1 from candidates where id = %s", (candidate,)).fetchone():
                 raise Refused(f'The database already has a tracker for "{candidate}".')
             conn.execute("insert into feeds (id) values (%s) on conflict do nothing", (feed,))
@@ -643,7 +714,7 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                          (candidate, name or candidate, feed, os.path.basename(path), [as_text(h) for h in mh],
                           [as_text(h) for h in jh], [as_text(h) for h in eh]))
             mhm = header_map(mh)
-            n, jobs = 0, []
+            n, jobs, known = 0, [], {}
             for r in mrows:
                 vals = {k: as_text(r[i]) if i < len(r) else None for k, i in mhm.items()}
                 if not text(vals.get("job id")):
@@ -652,8 +723,9 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                 shared = {k: v for k, v in vals.items() if k not in CAND_COLS and k != NOTES}
                 cand = {k: v for k, v in vals.items() if k in CAND_COLS}
                 jobs.append(_insert_job(conn, candidate, feed, shared, cand_vals=cand, notes=vals.get(NOTES), source=source, workbook=True))
+                known.setdefault(text(vals.get("job id")).upper(), jobs[-1])  # the first row of a Job ID, as the tracker's lookups find it
                 n += 1
-            stored = [_store_jd(conn, candidate, dict(zip(jh, r)), workbook=True) for r in jrows if any(v is not None for v in r)]
+            stored = [_store_jd(conn, candidate, dict(zip(jh, r)), workbook=True, known=known) for r in jrows if any(v is not None for v in r)]
             jd = sum(1 for x in stored if x is not None)
             # a shared description this candidate's JD Store does not have stays out of their view
             conn.execute(f"""insert into candidate_jobs (candidate, job, jd, notes_from_job)
@@ -666,9 +738,125 @@ def import_workbook(conn, path, candidate, name=None, feed=None, source="import"
                     conn.execute('insert into excluded_jobs (candidate, "values") values (%s, %s::jsonb)',
                                  (candidate, json.dumps({norm(h): as_text(r[i]) for i, h in enumerate(eh) if norm(h) and i < len(r) and r[i] is not None})))
                     ex += 1
+            # fresh statistics, so the first commands on this tracker are planned for its real size
+            conn.execute("analyze jobs, feed_jobs, candidate_jobs, notes, excluded_jobs")
         return {"jobs": n, "descriptions": jd, "excluded": ex}
     finally:
         wb.close()
+
+
+DATA_SHEETS = (MASTER, JDS, EXCL)
+TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Master Job Tracker - TEMPLATE.xlsx")
+
+
+def export_tables(conn, candidate):
+    """The candidate's tracker as plain data: {"name": tracker name, "sheets": {sheet: {"columns": [...], "rows": [[...], ...]}}}
+    for the Master Tracker, JD Store and Excluded Jobs, values as the database keeps them (text, None for empty). JSON-safe."""
+    st = DbStore(candidate, conn=conn)
+    try:
+        sheets = {}
+        for name in DATA_SHEETS:
+            head, it = st.table(name)
+            sheets[name] = {"columns": list(head), "rows": [list(r) for r in it]}
+        return {"name": st.label, "sheets": sheets}
+    finally:
+        st.close()
+
+
+def _link(header, value):
+    return norm(header) in ("job url", "resume path") and isinstance(value, str) and value.lower().startswith(("http://", "https://"))
+
+
+def write_workbook(tables, path):
+    """A new workbook at path from export_tables' data: the template's sheets (its EXAMPLE rows removed, as tracker_tool init does),
+    each data sheet's header row replaced by the tables' columns and its rows written as given. Text stays text (a value starting with
+    "=" is never a formula); a Job URL or Resume Path link is clickable. Needs no database. Returns counts."""
+    import openpyxl
+    if os.path.exists(path):
+        raise Refused(f"{path} already exists; export writes a new file only. Nothing was changed.")
+    if not os.path.isfile(TEMPLATE):
+        raise Refused(f"The template is missing: {TEMPLATE}.")
+    wb = openpyxl.load_workbook(TEMPLATE)
+    counts = {}
+    for name in DATA_SHEETS:
+        data = (tables.get("sheets") or {}).get(name)
+        if name not in wb.sheetnames or data is None:
+            continue
+        ws = wb[name]
+        for r in reversed([r for r in range(2, ws.max_row + 1) if text(ws.cell(r, 1).value).upper() == "EXAMPLE"]):
+            ws.delete_rows(r)
+        cols = list(data["columns"])
+        for c in range(1, max(ws.max_column, len(cols)) + 1):
+            ws.cell(1, c).value = cols[c - 1] if c <= len(cols) else None
+        for r, vals in enumerate(data["rows"], 2):
+            for c, v in enumerate(vals, 1):
+                if v is None or v == "":
+                    continue
+                cell = ws.cell(r, c)
+                cell.value = v
+                if isinstance(v, str):
+                    cell.data_type = "s"
+                    if c <= len(cols) and _link(cols[c - 1], v):
+                        cell.hyperlink = v
+        counts[name] = len(data["rows"])
+    wb.save(path)
+    return counts
+
+
+def export_workbook(conn, candidate, path):
+    """export_tables then write_workbook (the server sends the tables; the owner's computer writes the workbook)."""
+    if os.path.exists(path):
+        raise Refused(f"{path} already exists; export writes a new file only. Nothing was changed.")
+    return write_workbook(export_tables(conn, candidate), path)
+
+
+def _non_empty(rows):
+    """[(row number in the sheet, row values)] of the rows that hold any value."""
+    return [(i, r) for i, r in enumerate(rows, 2) if any(v not in (None, "") for v in r)]
+
+
+def compare_workbook(conn, candidate, path, limit=None):
+    """Every difference between a workbook tracker and the candidate's database tracker, as text lines (none: the same). Columns are
+    compared by position, rows in order (empty rows skipped), cells as the database keeps them (as_text)."""
+    import openpyxl
+    tables = export_tables(conn, candidate)["sheets"]
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    diffs = []
+    try:
+        for name in DATA_SHEETS:
+            mine = tables[name]
+            if name not in wb.sheetnames:
+                diffs.append(f"{name}: the workbook has no such sheet")
+                continue
+            it = wb[name].iter_rows(values_only=True)
+            head = [as_text(h) for h in next(it, ())]
+            while head and head[-1] in (None, ""):
+                head.pop()
+            cols = [as_text(h) for h in mine["columns"]]
+            while cols and cols[-1] in (None, ""):
+                cols.pop()
+            if head != cols:
+                diffs.append(f"{name}: columns differ: workbook {head} / database {cols}")
+                continue
+            book = _non_empty([[as_text(v) for v in r[:len(head)]] + [None] * (len(head) - len(r)) for r in it])
+            base = _non_empty([[as_text(v) for v in r] for r in mine["rows"]])
+            for k in range(max(len(book), len(base))):
+                if k >= len(base):
+                    diffs.append(f"{name} row {book[k][0]}: only in the workbook: {[v for v in book[k][1] if v not in (None, '')][:4]}")
+                    continue
+                if k >= len(book):
+                    diffs.append(f"{name}: database row {k + 1} is not in the workbook: {[v for v in base[k][1] if v not in (None, '')][:4]}")
+                    continue
+                (rn, a), (_, b) = book[k], base[k]
+                for c, h in enumerate(head):
+                    x, y = _blank(a[c] if c < len(a) else None), _blank(b[c] if c < len(b) else None)
+                    if x != y:
+                        diffs.append(f"{name} row {rn}: {h}: workbook {x!r} / database {y!r}")
+                if limit and len(diffs) >= limit:
+                    return diffs
+    finally:
+        wb.close()
+    return diffs
 
 
 def main(argv):
@@ -680,9 +868,26 @@ def main(argv):
     s.add_argument("--candidate", required=True)
     s.add_argument("--name")
     s.add_argument("--feed")
+    for cmd in ("export", "compare"):
+        s = sub.add_parser(cmd)
+        s.add_argument("--candidate", required=True)
+        s.add_argument("workbook")
     a = p.parse_args(argv)
     try:
         conn = connect()
+        if a.cmd == "export":
+            n = export_workbook(conn, a.candidate, a.workbook)
+            print(f"Exported db:{a.candidate} to {a.workbook}: " + ", ".join(f"{v} {k} row(s)" for k, v in n.items()) + ".")
+            return 0
+        if a.cmd == "compare":
+            diffs = compare_workbook(conn, a.candidate, a.workbook)
+            if not diffs:
+                print(f"The same: {a.workbook} and db:{a.candidate} hold the same data.")
+                return 0
+            print(f"{len(diffs)} difference(s) between {a.workbook} and db:{a.candidate}" + (" (the first 50)" if len(diffs) > 50 else "") + ":")
+            for line in diffs[:50]:
+                print("  " + line)
+            return 1
         n = import_workbook(conn, a.workbook, a.candidate, name=a.name, feed=a.feed)
         print(f"Imported {n['jobs']} job(s), {n['descriptions']} description(s) and {n['excluded']} excluded row(s) as db:{a.candidate}.")
         return 0
