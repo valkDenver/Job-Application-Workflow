@@ -100,6 +100,9 @@ def test_table_and_dice():
     check("table: columns and rows in column order", C.table(opener=opener, env=ENV) == (["Job ID", "Company"], [["JOB-1001", "A"], ["JOB-1002", ""]]))
     got = C.dice([{"id": "a", "job": "JOB-1001", "kind": "applied"}], opener=opener, env=ENV)
     check("dice: the server's answer", got == {"done": ["a"], "dropped": [], "report": []}, got)
+    mine = []
+    check("me: posted to /api/me", C.me(opener=lambda req, timeout=None: mine.append(req) or Answer({"candidate": "alex", "name": "A"}), env=ENV)
+          == {"candidate": "alex", "name": "A"} and mine[-1].full_url.endswith("/api/me"), mine)
     check("dice: posted to /api/dice with a longer timeout", sent[-1][0].full_url.endswith("/api/dice") and sent[-1][1] == 300, sent[-1])
 
 

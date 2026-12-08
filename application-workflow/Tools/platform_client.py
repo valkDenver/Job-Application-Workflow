@@ -105,6 +105,11 @@ def run(argv, opener=None, env=None):
     return obj["exit"], obj["output"]
 
 
+def me(opener=None, env=None):
+    """Who the platform signs these tools in as: {"candidate", "name"}."""
+    return send("/api/me", {}, opener, env)
+
+
 def table(opener=None, env=None):
     """The Master Tracker on the platform: (columns, rows as lists in column order)."""
     obj = send("/api/tracker", {}, opener, env)
