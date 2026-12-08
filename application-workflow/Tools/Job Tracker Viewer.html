@@ -182,7 +182,7 @@ function loadData(name,nj,sig,quiet){try{
  $('welcome').hidden=true;$('app').hidden=false;$('ftoggle').hidden=false;applyFiltersOpen();buildFilters();restoreFilters();if(moreActive())moreOpen=true;render();
  if(sj){if(!(editDirty&&shownJob===sj['Job ID']))show(sj)}else $('detail').replaceChildren(el('div','empty','Select a job to see its details and full description.'));
  lastSig=sig;$('reload').hidden=false;if(!API&&!window.showOpenFilePicker){$('reload').textContent='Reload (re-select file)';$('reload').title='This browser cannot re-read the file by itself: choose the same workbook again, or drag it onto the page.';const t=$('src').textContent;if(!/re-select/.test(t))setSrc(t+' · after each run: Reload, then pick the file again')}return true
- }catch(e){if(quiet){$('autoNote').textContent='(file busy, retrying)';return false}showErr('Could not read the workbook: '+e.message);return false}}
+ }catch(e){if(quiet){$('autoNote').textContent='(file busy, retrying)';return false}showErr((PORTAL?'Could not show your tracker: ':'Could not read the workbook: ')+e.message);return false}}
 
 /* ---------- helper mode: the viewer is served by tracker_server.py, so it can load, refresh and save by itself ---------- */
 let serverMtime=0,toastT=null,apiSeen=null;
@@ -195,7 +195,7 @@ async function pollApi(){if(!autoOn||polling||document.hidden)return;if(PORTAL&&
  if((PORTAL?s.stamp:s.mtime)!==serverMtime)await apiLoad(true);else $('autoNote').textContent=''}catch{$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)'}finally{polling=false}}
 function startApi(){['open','open2'].forEach(i=>$(i).hidden=true);$('reload').hidden=false;$('autoL').hidden=false;setSrc('Loading '+API.name+' …');if(PORTAL)portalExtras();apiLoad(false)}
 async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(PORTAL?Object.assign({t:(shownJob===payload.job&&shownT)||jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload))});
- const o=await r.json();if(!o.ok){if(PORTAL&&o.current){shownT=o.current._t||shownT;toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
+ const o=await r.json();if(!o.ok){if(PORTAL&&o.current){shownT=o.current._t||shownT;toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||o.error||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
  toast(okText||(PORTAL?'Saved ✓':'Saved to the workbook ✓'));editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast((PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: ')+e.message,true);return false}}
 
 /* ---------- portal mode: the platform serves this page for the signed-in candidate; rows and changes go to its JSON routes ---------- */
@@ -221,7 +221,7 @@ function portalExtras(){const b=document.createElement('button');b.textContent='
  $('q').addEventListener('input',portalSearch)}
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
- const o=await r.json();if(!o.ok){toast(o.message||'Could not log the call.',true);return false}
+ const o=await r.json();if(!o.ok){toast(o.message||o.error||'Could not log the call.',true);return false}
  toast('Call logged \u2713');await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast((PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: ')+e.message,true);return false}}
 const callCount=j=>(String(j['Notes']||'').match(/\d{4}-\d{2}-\d{2}[:,]?\s*Vendor call \(/gi)||[]).length;
 

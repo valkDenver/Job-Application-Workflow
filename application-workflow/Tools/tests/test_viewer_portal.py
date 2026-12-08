@@ -37,6 +37,10 @@ def main():
     check("a refused portal edit shows the current values", "if(PORTAL&&o.current){" in code and "Changed since you opened it" in code)
     check("descriptions are loaded when a job is opened, in portal mode only", "if(PORTAL&&j.jd===undefined)loadJd(j,pre)" in code)
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
+    check("a refused save or call shows the platform's reason (its answers carry 'error'; pre-merge review F3)",
+          "toast(o.message||o.error||'Could not save.',true)" in code and "toast(o.message||o.error||'Could not log the call.',true)" in code)
+    check("loadData's failure never says 'workbook' in the portal",
+          "showErr((PORTAL?'Could not show your tracker: ':'Could not read the workbook: ')+e.message)" in code)
     check("an edit carries the time the job was shown, not one a background reload refreshed (review C1)",
           "shownJob=j['Job ID'];shownT=j._t||loadedAt;" in code and "t:(shownJob===payload.job&&shownT)||jobT(payload.job)" in code)
     check("after a refused edit the next save uses the current values' time", "shownT=o.current._t||shownT;" in code)

@@ -125,6 +125,22 @@ class OfflineDbMode(unittest.TestCase):
         self.assertEqual(T.queue_items(self.rt), [])
         self.assertTrue(all(k <= T.PLATFORM_BATCH for k in T.PLATFORM.sent), T.PLATFORM.sent)
 
+    def test_db_mode_needs_no_workbook(self):
+        """In database mode the tracker is on the platform: Dice runs even when the old workbook is gone (pre-merge review F5)."""
+        import argparse
+        import dice_apply
+        missing = str(self.d / "gone" / "Master Job Tracker - X.xlsx")
+        T.PLATFORM = FakePlatform()
+        self.assertEqual(str(dice_apply.tracker_path(argparse.Namespace(tracker=missing))), str(Path(missing)))
+
+        class Excel(FakePlatform):
+            def backend(self):
+                return "excel"
+        T.PLATFORM = Excel()
+        with self.assertRaises(Exception) as e:
+            dice_apply.tracker_path(argparse.Namespace(tracker=missing))
+        self.assertIn("Tracker not found", str(e.exception))
+
     def test_excel_mode_unchanged(self):
         class Excel(FakePlatform):
             def backend(self):

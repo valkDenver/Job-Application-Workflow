@@ -4,6 +4,7 @@ real tracker_path.txt, feed_path.txt or any real feed.
   python Tools/tests/test_import_feed.py      prints "all tests passed"
 """
 import contextlib, io, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

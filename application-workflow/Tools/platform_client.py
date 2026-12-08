@@ -19,7 +19,6 @@ APP_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SWITCH = "platform.json"
 TIMEOUT, DICE_TIMEOUT = 60, 300
 WRITES = {"set", "edit", "call", "skip", "reopen", "add-columns", "prune-excluded", "extend-ranges", "dice"}
-NO_KEY_HINT = "Get a key for your tools in the portal (Get a key for my tools) and put it in PLATFORM_KEY."
 
 
 class PlatformError(Exception):
@@ -59,7 +58,7 @@ def _unknown(write):
 
 
 def _no_redirects():
-    """urllib's opener without redirects: a redirect (for example Cloudflare's sign-in page, or a wrong PLATFORM_URL) would carry the
+    """urllib's opener without redirects: a redirect (for example the sign-in service's login page, or a wrong PLATFORM_URL) would carry the
     secret and the key to another address; it is reported as a refused sign-in instead."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
@@ -89,6 +88,14 @@ def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
     opener = opener or OPENER.open
     unreadable = f"The platform's answer could not be read. " + ("Check with get before repeating it." if write else "Nothing was changed.")
     try:
+        for k, v in headers.items():  # a stray character pasted into a setting: said plainly, never a traceback
+            v.encode("latin-1")
+            if "\n" in v or "\r" in v:
+                raise ValueError(k)
+    except (UnicodeEncodeError, ValueError):
+        raise PlatformError("A setting holds a character it cannot hold (PLATFORM_CLIENT_ID, PLATFORM_CLIENT_SECRET or PLATFORM_KEY): "
+                            "check your settings and type them again. Nothing was changed.") from None
+    try:
         try:
             with opener(req, timeout=timeout) as r:
                 status, ctype, data = r.status, r.headers.get("Content-Type", ""), _unpack(r.read(), r.headers)
@@ -110,7 +117,7 @@ def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
     if 300 <= status < 400:
         raise PlatformError("The platform did not accept your sign-in (PLATFORM_CLIENT_ID / PLATFORM_CLIENT_SECRET, or PLATFORM_URL); "
                             "ask the owner. Nothing was changed.")
-    if ctype.startswith("text/html"):  # Cloudflare's own page, not the platform's answer
+    if ctype.startswith("text/html"):  # the sign-in service's own page, not the platform's answer
         if status in (401, 403) or 200 <= status < 300:
             raise PlatformError("The platform did not accept your sign-in (PLATFORM_CLIENT_ID / PLATFORM_CLIENT_SECRET); ask the "
                                 "owner. Nothing was changed.")

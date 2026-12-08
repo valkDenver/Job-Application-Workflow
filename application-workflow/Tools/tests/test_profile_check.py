@@ -4,6 +4,7 @@ temporary folder.
   python Tools/tests/test_profile_check.py      prints "all tests passed"
 """
 import datetime as dt, os, re, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

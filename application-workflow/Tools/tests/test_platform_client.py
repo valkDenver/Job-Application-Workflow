@@ -153,7 +153,7 @@ def test_server_errors_and_writes():
 def test_gzipped_error_and_no_redirects():
     import gzip
     err = urllib.error.HTTPError("https://portal.example.com/x", 403, "x", {"Content-Type": "application/json", "Content-Encoding": "gzip"},
-                                 io.BytesIO(gzip.compress(json.dumps({"error": C.NO_KEY_HINT}).encode())))
+                                 io.BytesIO(gzip.compress(json.dumps({"error": "Get a key for your tools in the portal (Get a key for my tools) and put it in PLATFORM_KEY."}).encode())))
     why = refused(lambda: C.run(["get", "t", "JOB-1"], env=ENV, opener=lambda req, timeout=None: (_ for _ in ()).throw(err)))
     check("a gzipped error answer is unpacked (review M4)", why and "PLATFORM_KEY" in why, why)
     redirect = http_error(302, b"", "text/plain")
@@ -163,16 +163,31 @@ def test_gzipped_error_and_no_redirects():
         type(h).__name__ == "HTTPRedirectHandler" for h in C.OPENER.handlers), [type(h).__name__ for h in C.OPENER.handlers])
 
 
+def test_odd_characters_in_settings():
+    """A stray character in a pasted secret or key is a plain message, not a traceback (pre-merge review F7)."""
+    for k, v in (("PLATFORM_CLIENT_SECRET", "secret" + chr(10) + "more"), ("PLATFORM_KEY", "k" + chr(0x2019) + "ey")):
+        why = refused(lambda: C.run(["get", "t", "JOB-1"], env=dict(ENV, **{k: v}),
+                                    opener=lambda req, timeout=None: Answer({"exit": 0, "output": ""})))
+        check(f"{k} with an odd character: a plain message", why is not None and "settings" in why and v not in why, why)
+
+
+def test_no_hosting_names():
+    """The public client names no hosting provider (the platform's address and sign-in are the owner's settings)."""
+    src = open(C.__file__, encoding="utf-8").read().lower() + open(__file__, encoding="utf-8").read().lower()
+    word = "cloud" + "flare"
+    check("no provider name in the client or its tests", word not in src)
+
+
 def test_failures_are_plain():
     cases = [
         ("unreachable", "get", urllib.error.URLError(OSError("no route")), "could not be reached"),
         ("timeout on a read", "summary", socket.timeout("timed out"), "did not answer in time"),
         ("timeout on a write", "set", socket.timeout("timed out"), "may or may not be saved"),
         ("Access refused the token", "get", http_error(403, b"<html>Access</html>", "text/html"), "did not accept your sign-in"),
-        ("Cloudflare 524 on a write", "edit", http_error(524, b"<html>524</html>", "text/html"), "may or may not be saved"),
-        ("Cloudflare 524 on a read", "get", http_error(524, b"<html>524</html>", "text/html"), "did not answer in time"),
+        ("a 524 timeout page on a write", "edit", http_error(524, b"<html>524</html>", "text/html"), "may or may not be saved"),
+        ("a 524 timeout page on a read", "get", http_error(524, b"<html>524</html>", "text/html"), "did not answer in time"),
         ("platform down", "get", http_error(502, b"<html>502</html>", "text/html"), "restarting or down"),
-        ("no personal key", "get", http_error(403, json.dumps({"error": C.NO_KEY_HINT}).encode(), "application/json"), "PLATFORM_KEY"),
+        ("no personal key", "get", http_error(403, json.dumps({"error": "Get a key for your tools in the portal (Get a key for my tools) and put it in PLATFORM_KEY."}).encode(), "application/json"), "PLATFORM_KEY"),
         ("a refusal of the platform", "get", http_error(415, b'{"error": "Send the body as application/json."}', "application/json"),
          "Send the body as application/json."),
         ("not JSON", "get", Answer(b"garbage", 200, "text/plain"), "could not be read"),

@@ -207,6 +207,20 @@ def test_switch_overridden_for_tests():
     check("the golden fixtures set it for every test run", os.environ.get("TRACKER_BACKEND") == "excel")
 
 
+def test_every_test_file_stays_in_excel_mode():
+    """Every test file that runs the tools sets TRACKER_BACKEND=excel (directly or through the golden fixtures), so a test run on a
+    computer in database mode never reaches a real platform (pre-merge review, I2b follow-up)."""
+    import glob
+    exempt = {"test_platform_client.py", "test_viewer_portal.py"}  # the switch's own tests; a static read of the page
+    missing = []
+    for f in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
+        name = os.path.basename(f)
+        s = open(f, encoding="utf-8").read()
+        if name not in exempt and "import fixtures" not in s and 'os.environ["TRACKER_BACKEND"] = "excel"' not in s:
+            missing.append(name)
+    check("every test file is in Excel mode", not missing, missing)
+
+
 def test_helper_refuses_in_db_mode():
     """In database mode the local viewer helper would show a workbook that is no longer kept up to date: it refuses to start and points
     to the portal (review I2)."""

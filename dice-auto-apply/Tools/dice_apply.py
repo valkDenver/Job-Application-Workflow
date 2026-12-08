@@ -108,7 +108,7 @@ def tracker_path(a):
         p = Path(TRACKER_TXT.read_text(encoding="utf-8").strip().strip('"')).expanduser()
     else:
         raise Usage("No tracker is set. Run doctor --fix (it copies application-workflow's tracker_path.txt) or config set tracker=<path>.")
-    if not p.exists():
+    if not p.exists() and T.platform() is None:  # database mode: the tracker is on the platform, the workbook may be gone
         raise Usage(f"Tracker not found: {p}")
     return p
 

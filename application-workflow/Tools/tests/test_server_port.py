@@ -5,6 +5,7 @@ helper then moves on to the next port. Offline, 127.0.0.1 only.
   python Tools/tests/test_server_port.py      prints "all tests passed"
 """
 import os, sys
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))

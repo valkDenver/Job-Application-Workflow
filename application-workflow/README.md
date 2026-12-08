@@ -168,7 +168,8 @@ What you set once (the owner tells you when):
 3. Create the file `platform.json` in this folder with `{"tracker_backend": "db"}` (it stays on your computer; git ignores it).
 4. Run `python Tools/setup_check.py`: it says `tracker: on the platform, as <you>`.
 
-Nothing new to install. Resume files stay on your computer, and their checks still run there. Every tracker step needs the internet;
+Nothing new to install. Resume files stay on your computer, and their checks still run there. Use the portal instead of "Start
+Tracker Viewer" (in database mode the local viewer says so and does not start: the workbook is no longer kept up to date). Every tracker step needs the internet;
 if the portal cannot be reached, the step stops with a plain message and nothing is changed. Going back to Excel is the owner's export of
 your tracker plus deleting `platform.json`.
 
