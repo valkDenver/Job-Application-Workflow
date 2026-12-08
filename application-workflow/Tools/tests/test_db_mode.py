@@ -174,6 +174,65 @@ def test_resume_path_companies():
         T.open_read = real
 
 
+def test_option_before_the_tracker():
+    """The tracker is whichever argument argparse took as the tracker, wherever it stands; it is never sent (review M2)."""
+    with tempfile.TemporaryDirectory() as d:
+        t = F.build_tracker(T, d)
+
+        class Rec(FakePlatform):
+            def run(self, argv):
+                self.calls.append(list(argv))
+                return 0, "ok" + chr(10)
+        c = Rec(d=d)
+        rc, out = run_main(c, d, "related", "--limit", "3", t, "JOB-1003")
+        sent = c.calls[-1]
+        check("an option before the tracker: kept, and the path is not sent", rc == 0 and t not in sent[2:] and sent[0] == "related"
+              and "--limit" in sent and "3" in sent and "JOB-1003" in sent, sent)
+
+
+def test_switch_overridden_for_tests():
+    """TRACKER_BACKEND=excel wins over platform.json, so a test run never reaches a real platform (review I2b)."""
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "platform.json"), "w", encoding="utf-8") as f:
+            f.write('{"tracker_backend": "db"}')
+        saved = os.environ.pop("TRACKER_BACKEND", None)
+        try:
+            check("the switch file says db", platform_client.backend(d) == "db")
+            os.environ["TRACKER_BACKEND"] = "excel"
+            check("TRACKER_BACKEND=excel overrides it", platform_client.backend(d) == "excel")
+        finally:
+            os.environ.pop("TRACKER_BACKEND", None)
+            if saved is not None:
+                os.environ["TRACKER_BACKEND"] = saved
+    check("the golden fixtures set it for every test run", os.environ.get("TRACKER_BACKEND") == "excel")
+
+
+def test_helper_refuses_in_db_mode():
+    """In database mode the local viewer helper would show a workbook that is no longer kept up to date: it refuses to start and points
+    to the portal (review I2)."""
+    import tracker_server as TS
+    with tempfile.TemporaryDirectory() as d:
+        t = F.build_tracker(T, d)
+        try:
+            TS.main([t, "--no-browser"], client=FakePlatform(d=d))
+            check("helper refused in db mode", False)
+        except SystemExit as e:
+            check("helper refused in db mode, pointing to the portal", "portal" in str(e.code) and "database mode" in str(e.code), e.code)
+
+
+def test_resume_path_keeps_the_platforms_refusal():
+    import resume_path as RP
+
+    class Down(FakePlatform):
+        def run(self, argv):
+            return 2, "REFUSED: The tracker could not be read (database). Nothing was changed." + chr(10)
+    try:
+        RP.job_companies("t", "JOB-1003", client=Down())
+        check("resume_path: a platform refusal", False)
+    except RP.Refused as e:
+        check("resume_path: a refusal other than 'not in the tracker' is said as it is (review M12)", "could not be read" in str(e), str(e))
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

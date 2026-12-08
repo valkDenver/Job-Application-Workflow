@@ -26,6 +26,7 @@ if str(AW_TOOLS) not in sys.path:
 import tracker_store  # noqa: E402
 
 PLATFORM = None  # platform_client, or a stand-in in tests (migration Phase 3: database mode)
+PLATFORM_BATCH = 200  # items per request to the platform (it takes at most 500); a long queue goes in parts
 
 
 def platform():
@@ -264,15 +265,20 @@ def flush(path, rt, tries=3):
         return 0, []
     client = platform()
     if client is not None:
-        try:
-            got = client.dice(items)
-        except client.PlatformError as e:
-            raise Refused(str(e)) from None
-        ours = {i["id"] for i in items}
-        done = [i for i in got.get("done") or [] if i in ours]
-        dropped = [i for i in got.get("dropped") or [] if i in ours]
-        _queue_remove(rt, set(done) | set(dropped))
-        return len(done), list(got.get("report") or [])
+        written, report = 0, []
+        for k in range(0, len(items), PLATFORM_BATCH):  # each part leaves the queue once the platform confirms it
+            part = items[k:k + PLATFORM_BATCH]
+            try:
+                got = client.dice(part)
+            except client.PlatformError as e:
+                raise Refused(str(e) + (f" ({written} update(s) were written before this.)" if written else "")) from None
+            ours = {i["id"] for i in part}
+            done = [i for i in got.get("done") or [] if i in ours]
+            dropped = [i for i in got.get("dropped") or [] if i in ours]
+            _queue_remove(rt, set(done) | set(dropped))
+            written += len(done)
+            report += list(got.get("report") or [])
+        return written, report
     done, dropped, report = write_items(
         lambda: tracker_store.open_store(str(path), write=True, guard=lambda p: guard_writable(p),
                                          saver=lambda wb, p: save_atomic(wb, p), source="dice-auto-apply"),

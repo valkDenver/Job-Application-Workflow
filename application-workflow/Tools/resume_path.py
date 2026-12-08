@@ -253,7 +253,10 @@ def job_companies(tracker, job, client=None):
         except client.PlatformError as e:
             raise Refused(str(e)) from None
         if rc != 0:
-            raise Refused(f"{job} was not found in the tracker.")
+            why = got.strip()
+            if "is not in the Master Tracker" in why or not why:
+                raise Refused(f"{job} was not found in the tracker.")
+            raise Refused(why[len("REFUSED: "):] if why.startswith("REFUSED: ") else why)
         g = lambda n: (re.search(r"^" + re.escape(n) + r": (.*)$", got, re.M) or [None, ""])[1].strip()
         return g("Company"), g("Staffing Company")
     wb = tt.open_read(tracker)

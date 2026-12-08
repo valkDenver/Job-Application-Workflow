@@ -1962,7 +1962,10 @@ def run_on_platform(argv, a, client):
         return m.group(1) if m else ""
     try:
         argv = local_checks(argv, current)
-        rc, got = client.run(argv)
+        rest = list(argv[1:])
+        if a.tracker in rest:  # the tracker can stand after options (related --limit 3 <tracker> ...): it is never sent
+            rest.remove(a.tracker)
+        rc, got = client.run([argv[0], a.tracker] + rest)
     except (Refused, client.PlatformError) as e:
         out("REFUSED: " + str(e))
         return 2

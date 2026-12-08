@@ -33,10 +33,16 @@ def main():
     check("the helper's token header is sent only when the helper gave a token", "API&&API.token?{'X-Token':API.token}:{}" in code)
     check("a dropped file never replaces the portal's tracker", "&&!PORTAL)loadFile(e.dataTransfer.files[0])" in code)
     check("portal edits carry the job's last change, the helper's the workbook's time",
-          "PORTAL?Object.assign({t:jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload)" in code)
+          "PORTAL?Object.assign({t:(shownJob===payload.job&&shownT)||jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload)" in code)
     check("a refused portal edit shows the current values", "if(PORTAL&&o.current){" in code and "Changed since you opened it" in code)
     check("descriptions are loaded when a job is opened, in portal mode only", "if(PORTAL&&j.jd===undefined)loadJd(j,pre)" in code)
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
+    check("an edit carries the time the job was shown, not one a background reload refreshed (review C1)",
+          "shownJob=j['Job ID'];shownT=j._t||loadedAt;" in code and "t:(shownJob===payload.job&&shownT)||jobT(payload.job)" in code)
+    check("after a refused edit the next save uses the current values' time", "shownT=o.current._t||shownT;" in code)
+    check("portal errors say what to do (reload to sign in again), not 'helper'",
+          code.count("PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)'") == 2
+          and code.count("PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: '") == 2)
     check("the portal never says 'workbook' about saving", "el('span','',PORTAL?'saves to your tracker':'saves to the workbook')" in code
           and code.count("PORTAL?'Saved ") == 2, code.count("PORTAL?'Saved "))
     check("a search restored after a reload also asks the platform (descriptions are not in the list)",

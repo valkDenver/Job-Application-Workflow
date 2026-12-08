@@ -1,6 +1,8 @@
 """Builds small synthetic trackers and resume folders for the unit tests. Made-up names only (design section 14)."""
 import os
 import sys
+
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 import tempfile
 from pathlib import Path
 

@@ -13,7 +13,7 @@ The settings are user environment variables (never in a file):
 Python's standard library only, so database mode installs nothing. Nothing is ever retried by itself: a change whose answer was lost
 is reported as unknown, to be checked with get.
 """
-import gzip, json, os, socket, urllib.error, urllib.request
+import gzip, http.client, json, os, socket, urllib.error, urllib.request, zlib
 
 APP_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SWITCH = "platform.json"
@@ -27,7 +27,10 @@ class PlatformError(Exception):
 
 
 def backend(folder=APP_FOLDER):
-    """ "db" only when platform.json says exactly {"tracker_backend": "db"}; otherwise "excel"."""
+    """ "db" only when platform.json says exactly {"tracker_backend": "db"}; otherwise "excel". The environment variable
+    TRACKER_BACKEND=excel overrides the file (the tests set it, so a test run never reaches a real platform)."""
+    if os.environ.get("TRACKER_BACKEND") == "excel":
+        return "excel"
     try:
         with open(os.path.join(folder, SWITCH), encoding="utf-8") as f:
             data = json.load(f)
@@ -55,22 +58,42 @@ def _unknown(write):
     return "The platform did not answer in time. Nothing was changed; try again in a minute."
 
 
+def _no_redirects():
+    """urllib's opener without redirects: a redirect (for example Cloudflare's sign-in page, or a wrong PLATFORM_URL) would carry the
+    secret and the key to another address; it is reported as a refused sign-in instead."""
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    opener = urllib.request.build_opener(NoRedirect)
+    opener.handlers[:] = [h for h in opener.handlers if type(h) is not urllib.request.HTTPRedirectHandler]
+    return opener
+
+
+OPENER = _no_redirects()
+
+
+def _unpack(data, headers):
+    if (headers.get("Content-Encoding", "") if headers else "") == "gzip":
+        return gzip.decompress(data)
+    return data
+
+
 def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
-    """POST body as JSON to the platform's path; the answer as a dict, or PlatformError with a plain message."""
+    """POST body as JSON to the platform's path; the answer as a dict, or PlatformError with a plain message (never a traceback)."""
     url, cid, secret, key = settings(env)
     headers = {"Content-Type": "application/json", "CF-Access-Client-Id": cid, "CF-Access-Client-Secret": secret,
                "User-Agent": "tracker-tools", "Accept-Encoding": "gzip"}
     if key:
         headers["X-Tool-Key"] = key
     req = urllib.request.Request(url + path, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
-    opener = opener or urllib.request.urlopen
+    opener = opener or OPENER.open
+    unreadable = f"The platform's answer could not be read. " + ("Check with get before repeating it." if write else "Nothing was changed.")
     try:
-        with opener(req, timeout=timeout) as r:
-            status, ctype, data = r.status, r.headers.get("Content-Type", ""), r.read()
-            if r.headers.get("Content-Encoding", "") == "gzip":
-                data = gzip.decompress(data)
-    except urllib.error.HTTPError as e:
-        status, ctype, data = e.code, (e.headers.get("Content-Type", "") if e.headers else ""), e.read()
+        try:
+            with opener(req, timeout=timeout) as r:
+                status, ctype, data = r.status, r.headers.get("Content-Type", ""), _unpack(r.read(), r.headers)
+        except urllib.error.HTTPError as e:
+            status, ctype, data = e.code, (e.headers.get("Content-Type", "") if e.headers else ""), _unpack(e.read() or b"", e.headers)
     except (socket.timeout, TimeoutError):
         raise PlatformError(_unknown(write)) from None
     except urllib.error.URLError as e:
@@ -78,22 +101,31 @@ def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
             raise PlatformError(_unknown(write)) from None
         raise PlatformError(f"The platform could not be reached ({type(e.reason).__name__}). Nothing was changed; try again when "
                             "you are online.") from None
+    except (gzip.BadGzipFile, EOFError, zlib.error):
+        raise PlatformError(unreadable) from None
+    except (OSError, http.client.HTTPException) as e:  # a reset or a cut answer after the request went out
+        if write:
+            raise PlatformError(_unknown(write)) from None
+        raise PlatformError(f"The platform could not be reached ({type(e).__name__}). Nothing was changed; try again in a minute.") from None
+    if 300 <= status < 400:
+        raise PlatformError("The platform did not accept your sign-in (PLATFORM_CLIENT_ID / PLATFORM_CLIENT_SECRET, or PLATFORM_URL); "
+                            "ask the owner. Nothing was changed.")
     if ctype.startswith("text/html"):  # Cloudflare's own page, not the platform's answer
         if status in (401, 403) or 200 <= status < 300:
             raise PlatformError("The platform did not accept your sign-in (PLATFORM_CLIENT_ID / PLATFORM_CLIENT_SECRET); ask the "
                                 "owner. Nothing was changed.")
-        if status == 524:
+        if status == 524 or (write and status >= 500):
             raise PlatformError(_unknown(write))
         raise PlatformError(f"The platform is restarting or down ({status}). Nothing was changed; try again in a few minutes.")
     try:
         obj = json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise PlatformError(f"The platform's answer ({status}) could not be read. " +
-                            ("Check with get before repeating it." if write else "Nothing was changed.")) from None
+        raise PlatformError(unreadable) from None
     if status != 200 or not isinstance(obj, dict):
-        why = obj.get("error") if isinstance(obj, dict) else None
-        raise PlatformError(str(why or f"The platform refused the request ({status}).") + ("" if "changed" in str(why or "") else
-                                                                                           " Nothing was changed."))
+        why = str((obj.get("error") if isinstance(obj, dict) else None) or f"The platform refused the request ({status}).")
+        if write and status >= 500:
+            raise PlatformError(why + " The change may or may not be saved. Check with get before repeating it.")
+        raise PlatformError(why + ("" if "changed" in why else " Nothing was changed."))
     return obj
 
 
@@ -101,7 +133,8 @@ def run(argv, opener=None, env=None):
     """tracker_tool <command> <tracker> <args> on the platform: (exit code, printed text). The tracker path is never sent: the platform
     always uses the signed-in candidate's own tracker."""
     command = argv[0]
-    obj = send("/api/run", {"command": command, "args": list(argv[2:])}, opener, env, write=command in WRITES)
+    write = command in WRITES or (command == "unsent" and "--rotate" in argv)
+    obj = send("/api/run", {"command": command, "args": list(argv[2:])}, opener, env, write=write)
     if not isinstance(obj.get("exit"), int) or not isinstance(obj.get("output"), str):
         raise PlatformError("The platform's answer could not be read. Check with get before repeating it.")
     return obj["exit"], obj["output"]

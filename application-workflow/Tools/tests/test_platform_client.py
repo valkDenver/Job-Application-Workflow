@@ -119,6 +119,50 @@ def test_gzipped_answer():
     check("the client says it accepts gzip", sent[0].get_header("Accept-encoding") == "gzip", sent[0].headers)
 
 
+def test_connection_failures_after_sending():
+    """Errors that urllib does not wrap (a reset, a cut answer, a broken gzip) are plain messages too; for a write: unknown (review I3)."""
+    import http.client
+    cases = [("reset on a write", "call", ConnectionResetError(10054, "reset"), "may or may not be saved"),
+             ("disconnected on a write", "edit", http.client.RemoteDisconnected("closed"), "may or may not be saved"),
+             ("reset on a read", "get", ConnectionResetError(10054, "reset"), "could not be reached")]
+    for name, cmd, exc, want in cases:
+        def opener(req, timeout=None, exc=exc):
+            raise exc
+        why = refused(lambda: C.run([cmd, "t", "JOB-1001"], opener=opener, env=ENV))
+        check(f"{name}: plain", why is not None and want in why, why)
+
+    class Cut(Answer):
+        def read(self, *a):
+            raise http.client.IncompleteRead(b"{")
+    why = refused(lambda: C.run(["set", "t", "JOB-1"], opener=lambda req, timeout=None: Cut(b""), env=ENV))
+    check("a cut answer on a write: unknown", why and "may or may not be saved" in why, why)
+    bad = Answer(b"not gzip")
+    bad.headers["Content-Encoding"] = "gzip"
+    why = refused(lambda: C.run(["get", "t", "JOB-1"], opener=lambda req, timeout=None: bad, env=ENV))
+    check("a broken gzip answer: plain", why and "could not be read" in why, why)
+
+
+def test_server_errors_and_writes():
+    why = refused(lambda: C.run(["edit", "t", "JOB-1"], env=ENV, opener=lambda req, timeout=None: (_ for _ in ()).throw(
+        http_error(500, b'{"error": "The server hit an unexpected error."}', "application/json"))))
+    check("a 500 on a write: check with get, not 'nothing was changed' (review M3)", why and "Check with get" in why and "Nothing was changed" not in why, why)
+    why = refused(lambda: C.run(["unsent", "t", "--rotate"], env=ENV, opener=lambda req, timeout=None: (_ for _ in ()).throw(socket.timeout("t"))))
+    check("unsent --rotate counts as a write", why and "may or may not be saved" in why, why)
+
+
+def test_gzipped_error_and_no_redirects():
+    import gzip
+    err = urllib.error.HTTPError("https://portal.example.com/x", 403, "x", {"Content-Type": "application/json", "Content-Encoding": "gzip"},
+                                 io.BytesIO(gzip.compress(json.dumps({"error": C.NO_KEY_HINT}).encode())))
+    why = refused(lambda: C.run(["get", "t", "JOB-1"], env=ENV, opener=lambda req, timeout=None: (_ for _ in ()).throw(err)))
+    check("a gzipped error answer is unpacked (review M4)", why and "PLATFORM_KEY" in why, why)
+    redirect = http_error(302, b"", "text/plain")
+    why = refused(lambda: C.run(["get", "t", "JOB-1"], env=ENV, opener=lambda req, timeout=None: (_ for _ in ()).throw(redirect)))
+    check("a redirect is not followed: the sign-in was not accepted (review M5)", why and "did not accept your sign-in" in why, why)
+    check("the default opener follows no redirects", C.OPENER is not None and not any(
+        type(h).__name__ == "HTTPRedirectHandler" for h in C.OPENER.handlers), [type(h).__name__ for h in C.OPENER.handlers])
+
+
 def test_failures_are_plain():
     cases = [
         ("unreachable", "get", urllib.error.URLError(OSError("no route")), "could not be reached"),

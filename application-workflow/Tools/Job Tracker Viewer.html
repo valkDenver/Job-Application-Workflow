@@ -192,11 +192,11 @@ async function apiLoad(quiet){if(PORTAL)return portalLoad(quiet);try{const r=awa
  const mt=+r.headers.get('X-Mtime');try{const sr=await fetch('/api/seen',{headers:apiHead(),cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}const f=new File([await r.blob()],API.name,{lastModified:Math.round(mt*1000)});const ok=await loadFile(f,quiet);
  if(ok){serverMtime=mt;$('autoNote').textContent=''}return ok}catch(e){$('autoNote').textContent='(helper not reachable)';if(!quiet)showErr('Could not reach the viewer helper: '+e.message);return false}}
 async function pollApi(){if(!autoOn||polling||document.hidden)return;if(PORTAL&&Date.now()-lastPoll<30000)return;lastPoll=Date.now();polling=true;try{const s=PORTAL?await portalPost('/api/stat',{}):await (await fetch('/api/stat',{headers:apiHead(),cache:'no-store'})).json();
- if((PORTAL?s.stamp:s.mtime)!==serverMtime)await apiLoad(true);else $('autoNote').textContent=''}catch{$('autoNote').textContent='(helper not reachable)'}finally{polling=false}}
+ if((PORTAL?s.stamp:s.mtime)!==serverMtime)await apiLoad(true);else $('autoNote').textContent=''}catch{$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)'}finally{polling=false}}
 function startApi(){['open','open2'].forEach(i=>$(i).hidden=true);$('reload').hidden=false;$('autoL').hidden=false;setSrc('Loading '+API.name+' …');if(PORTAL)portalExtras();apiLoad(false)}
-async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(PORTAL?Object.assign({t:jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload))});
- const o=await r.json();if(!o.ok){if(PORTAL&&o.current){toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
- toast(okText||(PORTAL?'Saved ✓':'Saved to the workbook ✓'));editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
+async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(PORTAL?Object.assign({t:(shownJob===payload.job&&shownT)||jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload))});
+ const o=await r.json();if(!o.ok){if(PORTAL&&o.current){shownT=o.current._t||shownT;toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
+ toast(okText||(PORTAL?'Saved ✓':'Saved to the workbook ✓'));editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast((PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: ')+e.message,true);return false}}
 
 /* ---------- portal mode: the platform serves this page for the signed-in candidate; rows and changes go to its JSON routes ---------- */
 let lastPoll=0,loadedAt=0,jdHits={q:'',ids:new Set()},searchT=null;const jdCache={};
@@ -206,7 +206,7 @@ async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{})
  try{const sr=await fetch('/api/seen',{cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}
  const cols=t.columns||[],ts=t.t||[];const nj=(t.rows||[]).map((r,i)=>{const o={};cols.forEach((c,k)=>{o[c]=r[k]==null?'':String(r[k])});o._t=ts[i]||0;return o}).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
  const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}return ok
- }catch(e){$('autoNote').textContent='(portal not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
+ }catch(e){$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
 const jobT=id=>{const j=jobs.find(x=>x['Job ID']===id);return (j&&j._t)||loadedAt};
 async function loadJd(j,pre){const id=j['Job ID'];try{const o=await portalPost('/api/jd',{job:id});j.jd=jdCache[id]=String(o.description||'')}catch(e){j.jd=undefined;if(shownJob===id)pre.textContent='(could not load the description: '+e.message+')';return}
  if(shownJob===id)pre.textContent=j.jd||'(not available)'}
@@ -222,7 +222,7 @@ function portalExtras(){const b=document.createElement('button');b.textContent='
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
  const o=await r.json();if(!o.ok){toast(o.message||'Could not log the call.',true);return false}
- toast('Call logged \u2713');await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
+ toast('Call logged \u2713');await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast((PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: ')+e.message,true);return false}}
 const callCount=j=>(String(j['Notes']||'').match(/\d{4}-\d{2}-\d{2}[:,]?\s*Vendor call \(/gi)||[]).length;
 
 /* ---------- opening: remembers the file in Chrome/Edge so Reload is one click ---------- */
@@ -284,7 +284,7 @@ const G={'Overview':['Job Title','Company','Staffing Company','Location / Work A
 
 /* ---------- helpers: select/navigate, copy, contact links, saved filters, new-since-last-visit ---------- */
 const saveSeen=()=>{try{localStorage.setItem(fileKey,JSON.stringify([...seen]))}catch{}};
-let apiBase=null,editDirty=false,shownJob=null;
+let apiBase=null,editDirty=false,shownJob=null,shownT=0;
 function baselineCheck(auto){
  let base=API?(apiBase||{}):(()=>{try{return JSON.parse(localStorage.getItem('base:'+fileKey))||{}}catch{return {}}})();
  const nb={};
@@ -464,7 +464,7 @@ function restoreFilters(){try{const o=JSON.parse(localStorage.getItem(FKEY));if(
  ['q','minRate','dDate','sort'].forEach(i=>{if(typeof o[i]!=='string')return;if(i==='sort'&&![...$('sort').options].some(x=>x.value===o[i]))return;$(i).value=o[i]});
  for(const k in state)document.querySelectorAll('#'+ids[k]+' .chip').forEach(c=>{if(Array.isArray(sets[k])&&sets[k].includes(c.textContent)){state[k].add(c.textContent);c.classList.add('on')}});
  document.querySelectorAll('#fRec .chip').forEach(c=>{const key=Object.keys(recChecks).find(x=>x===c.textContent);if(key&&rec.includes(key)){recSel.add(key);c.classList.add('on')}})}catch{}}
-function show(j){shownJob=j['Job ID'];editDirty=false;const d=$('detail');d.replaceChildren();d.appendChild(navRow(j));const th=el('div','th');th.appendChild(el('h2','',j['Job ID']+' · '+(j['Job Title']||'')));d.appendChild(th);
+function show(j){shownJob=j['Job ID'];shownT=j._t||loadedAt;editDirty=false;const d=$('detail');d.replaceChildren();d.appendChild(navRow(j));const th=el('div','th');th.appendChild(el('h2','',j['Job ID']+' · '+(j['Job Title']||'')));d.appendChild(th);
  const a=el('div');const isP=picked.has(j['Job ID']),cp=el('button','ib'+(isP?' on':''),isP?'\u2605':'\u2606');cp.title=isP?'Unpick this job':'Pick this job (to copy several IDs at once)';cp.setAttribute('aria-label',cp.title);cp.onclick=()=>{markSeen(j['Job ID'],true);picked.has(j['Job ID'])?picked.delete(j['Job ID']):picked.add(j['Job ID']);render();show(j)};
  const ci=el('button','ib','\u29c9');ci.title='Copy Job ID';ci.setAttribute('aria-label','Copy Job ID');ci.onclick=()=>copyText(j['Job ID'],ci,'\u2713');
  const cl=el('button','ib','\u29c9 ');cl.append(el('small','',String(picked.size)));cl.title='Copy picked IDs ('+picked.size+')';cl.setAttribute('aria-label',cl.title);cl.onclick=()=>copyText([...picked].join(', '),cl,'\u2713');th.append(cp,ci,cl);

@@ -108,6 +108,23 @@ class OfflineDbMode(unittest.TestCase):
         self.assertNotIn(first, [i["id"] for i in T.queue_items(self.rt)])
         self.assertEqual(len(T.queue_items(self.rt)), 3)
 
+    def test_a_long_queue_goes_in_parts(self):
+        """The platform takes at most 500 items per request: a longer queue (a few offline days) is sent in parts, each removed from
+        the queue once confirmed, so it never stalls (review I1)."""
+        class Limited(FakePlatform):
+            def dice(self, items):
+                self.sent.append(len(items))
+                if len(items) > 500:
+                    raise platform_client.PlatformError("Send between 1 and 500 items.")
+                return {"done": [i["id"] for i in items], "dropped": [], "report": []}
+        T.PLATFORM = Limited()
+        for n in range(1201):
+            T.queue_add(self.rt, f"JOB-{n + 1}", "note", "x")
+        n, rep = T.flush("ignored.xlsx", self.rt)
+        self.assertEqual(n, 1201)
+        self.assertEqual(T.queue_items(self.rt), [])
+        self.assertTrue(all(k <= T.PLATFORM_BATCH for k in T.PLATFORM.sent), T.PLATFORM.sent)
+
     def test_excel_mode_unchanged(self):
         class Excel(FakePlatform):
             def backend(self):
