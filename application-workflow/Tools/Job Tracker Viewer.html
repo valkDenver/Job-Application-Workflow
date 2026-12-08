@@ -134,7 +134,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==u
 let lastSig='',autoOn=true,polling=false,jobs=[],fields=[],selected=null,handle=null,seen=new Set(),newIds=new Set(),sessNew=new Set(),newOnly=false,fileKey='';const picked=new Set();
 const state={Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set(),Rate:new Set()};
 const rateCat=j=>{const s=String(j['Rate Verified?']||'').trim().toLowerCase();return s==='yes'||s==='partial'?'Verified':'Unverified'};
-const c2cCat=j=>{const s=String(j['C2C Status']||'').trim();return /^unverified/i.test(s)?'Unverified':/^verified/i.test(s)?'Verified':s?s.slice(0,24):'Unknown'};
+const c2cCat=j=>{const s=String(j['C2C Status']||'').trim();return /^verified/i.test(s)?'Verified':s?'Unverified':'Unknown'};
 const work=j=>{const s=String(j['Location / Work Arrangement']||'').toLowerCase();return s.includes('hybrid')?'Hybrid':s.includes('remote')?'Remote':/on[\s-]?site/.test(s)?'Onsite':'Unspecified'};
 const rate=j=>{const m=String(j['Hourly Rate']||'').match(/\d+(\.\d+)?/g);return m?Math.max(...m.map(Number)):0};
 const hasFlag=j=>{const s=String(j['Red Flags']||'').trim().toLowerCase();return !(!s||/^(none\b|n\/?a\b|nil\b|nothing\b|not applicable|no (red )?flags?\b|no (issues?|concerns?)\b|-+$|\u2014$)/.test(s)||s==='no')};
