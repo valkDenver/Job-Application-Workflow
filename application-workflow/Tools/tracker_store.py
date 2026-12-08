@@ -27,7 +27,7 @@ The interface (every implementation):
   saved_rows(keys)                several saved rows at once: {key: row tuple}
   changed_since_open()            True when someone else saved the tracker after a store opened it for writing (Excel; the database
                                   refuses such a save per job instead)
-  unchanged_since(epoch, job_id)  False when the tracker (Excel: the file; database: that job) changed after that time
+  unchanged_since(epoch, job_id)  False when the tracker (Excel: the file; database: that job, exactly, until the save) changed after that time
   load_state(name) / save_state(name, value)
                                   small helper state kept next to the tracker (unsent --rotate's send-check list)
   workbook                        Excel only: the open workbook, for the upkeep only a workbook has (dropdowns, formulas, Dashboard);

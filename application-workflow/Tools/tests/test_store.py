@@ -176,6 +176,54 @@ def test_database_only(kind, make):
         S.close_all()
 
 
+def test_database_exact_unchanged_since(kind, make):
+    """The database's "unchanged since" is exact (its times come from the same database; the one-second margin was for Excel's file
+    times), and it holds until the save: a change landing between the check and the save makes the save refuse, instead of the edit
+    loading that change and writing over it (Phase 3 pre-merge review F4)."""
+    if kind != "db":
+        return
+    with tempfile.TemporaryDirectory() as d:
+        target = make(d)
+
+        def changed_at(st, job):
+            return st.conn.execute("""select extract(epoch from cj.updated_at)::float8 from candidate_jobs cj join jobs j on j.id = cj.job
+                                       where cj.candidate = %s and upper(j.job_id) = %s""", (st.candidate, job)).fetchone()[0]
+
+        def change(job, value):
+            w = S.open_store(target, write=True, source="someone else")
+            w.set(w.find(job), "Follow-Up Date", value)
+            w.save()
+            w.close()
+        change("JOB-1003", "2026-12-01")
+        r = S.open_store(target)
+        t = changed_at(r, "JOB-1003")
+        change("JOB-1003", "2026-12-02")  # well within a second of t
+        check("db: a change within a second after the time is caught", not r.unchanged_since(t, "JOB-1003"), t)
+        r.close()
+
+        change("JOB-1004", "2026-12-01")
+        e = S.open_store(target, write=True, source="the portal")
+        t = changed_at(e, "JOB-1004")
+        check("db: unchanged at the check", e.unchanged_since(t, "JOB-1004"))
+        change("JOB-1004", "2026-12-03")  # lands after the check, before the edit reads the job
+        k = e.find("JOB-1004")
+        e.set(k, "Follow-Up Date", "2026-12-09")
+        msg = refused(e.save)
+        check("db: a change between the check and the save makes the save refuse", msg and "changed by someone else" in msg, msg)
+        c = S.open_store(target)
+        check("db: and the other change stands", c.get(c.find("JOB-1004"), "Follow-Up Date") == "2026-12-03")
+        c.close()
+        e.close()
+
+        g = S.open_store(target, write=True)
+        k = g.find("JOB-1005")
+        g.set(k, "Follow-Up Date", "2026-12-10")
+        g.save()  # no check asked: saves as always
+        check("db: without a check, a save is as before", S.open_store(target).get(S.open_store(target).find("JOB-1005"), "Follow-Up Date") == "2026-12-10")
+        g.close()
+        S.close_all()
+
+
 def test_database_review_fixes(kind, make):
     if kind != "db":
         return
