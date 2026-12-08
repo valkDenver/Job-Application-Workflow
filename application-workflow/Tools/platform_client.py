@@ -13,7 +13,7 @@ The settings are user environment variables (never in a file):
 Python's standard library only, so database mode installs nothing. Nothing is ever retried by itself: a change whose answer was lost
 is reported as unknown, to be checked with get.
 """
-import json, os, socket, urllib.error, urllib.request
+import gzip, json, os, socket, urllib.error, urllib.request
 
 APP_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SWITCH = "platform.json"
@@ -59,7 +59,7 @@ def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
     """POST body as JSON to the platform's path; the answer as a dict, or PlatformError with a plain message."""
     url, cid, secret, key = settings(env)
     headers = {"Content-Type": "application/json", "CF-Access-Client-Id": cid, "CF-Access-Client-Secret": secret,
-               "User-Agent": "tracker-tools"}
+               "User-Agent": "tracker-tools", "Accept-Encoding": "gzip"}
     if key:
         headers["X-Tool-Key"] = key
     req = urllib.request.Request(url + path, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
@@ -67,6 +67,8 @@ def send(path, body, opener=None, env=None, timeout=TIMEOUT, write=False):
     try:
         with opener(req, timeout=timeout) as r:
             status, ctype, data = r.status, r.headers.get("Content-Type", ""), r.read()
+            if r.headers.get("Content-Encoding", "") == "gzip":
+                data = gzip.decompress(data)
     except urllib.error.HTTPError as e:
         status, ctype, data = e.code, (e.headers.get("Content-Type", "") if e.headers else ""), e.read()
     except (socket.timeout, TimeoutError):

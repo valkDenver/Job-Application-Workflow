@@ -106,6 +106,19 @@ def test_table_and_dice():
     check("dice: posted to /api/dice with a longer timeout", sent[-1][0].full_url.endswith("/api/dice") and sent[-1][1] == 300, sent[-1])
 
 
+def test_gzipped_answer():
+    import gzip
+    sent = []
+
+    def opener(req, timeout=None):
+        sent.append(req)
+        a = Answer(gzip.compress(json.dumps({"name": "T", "columns": ["Job ID"], "rows": [["JOB-1"]], "t": [1.0]}).encode()))
+        a.headers["Content-Encoding"] = "gzip"
+        return a
+    check("a gzipped answer is unpacked", C.table(opener=opener, env=ENV) == (["Job ID"], [["JOB-1"]]))
+    check("the client says it accepts gzip", sent[0].get_header("Accept-encoding") == "gzip", sent[0].headers)
+
+
 def test_failures_are_plain():
     cases = [
         ("unreachable", "get", urllib.error.URLError(OSError("no route")), "could not be reached"),
