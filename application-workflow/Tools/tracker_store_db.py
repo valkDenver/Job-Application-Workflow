@@ -217,6 +217,9 @@ select j.id, j.job_id, j.jd_title, j.description, j.jd_extra, cj.jd
  order by coalesce(cj.jd_seq, j.jd_seq), fj.position"""
 
 
+SINCE_TOLERANCE = 0.001  # seconds: float rounding of a database time sent as epoch seconds (no change lands that close by chance)
+
+
 class _Row:
     __slots__ = ("key", "vals", "version", "exists", "dirty", "notes", "changed", "job_id", "new")
 
@@ -251,6 +254,7 @@ class DbStore:
         self._appended = {MASTER: [], JDS: []}
         self._deleted = []
         self._next_key = -1
+        self._since = {}  # {JOB ID: time}: unchanged_since() was asked; that job's save holds only if it is still unchanged then
 
     # ----- reading
     def has_sheet(self, name):
@@ -511,10 +515,15 @@ class DbStore:
         extra = {k: ("" if v is None else v) for k, v in r.dirty.items() if k not in CAND_COLS and k != NOTES}
         if r.exists:
             sets = "".join(f", {c} = %({c})s" for c in cand)
+            since = self._since.get(text(r.job_id).upper())
+            # with unchanged_since() asked: the job must still be unchanged since that time when it is written (one statement, so a
+            # change landing between the check and this save makes the save refuse instead of being written over)
+            held = " and updated_at <= to_timestamp(%(since)s)" if since is not None else ""
             cur = self.conn.execute(
                 f"""update candidate_jobs set version = version + 1, updated_at = now(), extra = extra || %(extra)s::jsonb {sets}
-                     where candidate = %(cand)s and job = %(job)s and version = %(version)s""",
-                dict(cand, extra=json.dumps(extra), cand=self.candidate, job=r.key, version=r.version))
+                     where candidate = %(cand)s and job = %(job)s and version = %(version)s{held}""",
+                dict(cand, extra=json.dumps(extra), cand=self.candidate, job=r.key, version=r.version,
+                     since=None if since is None else since + SINCE_TOLERANCE))
         else:
             cols = ", ".join(["candidate", "job", "extra"] + list(cand))
             vals = ", ".join(["%(cand)s", "%(job)s", "%(extra)s::jsonb"] + [f"%({c})s" for c in cand])
@@ -544,14 +553,18 @@ class DbStore:
         return fresh.table(name)
 
     def unchanged_since(self, epoch, job=None):
-        """False when that job changed after epoch (seconds): the database's form of Excel's "saved by someone else" check."""
+        """False when that job changed after epoch (seconds): the database's form of Excel's "saved by someone else" check. Exact (the
+        times come from this database; only float rounding is allowed for), and it holds until this store's save: a change to the job
+        after epoch, even one landing after this check, makes the save refuse (Conflict)."""
+        if job:
+            self._since[text(job).upper()] = float(epoch)
         with database_errors("read the tracker"):
             rec = self.conn.execute(
                 """select coalesce(cj.updated_at, fj.added_at) from candidates c join feed_jobs fj on fj.feed = c.feed
                      join jobs j on j.id = fj.job and (j.owner is null or j.owner = c.id)
                      left join candidate_jobs cj on cj.candidate = c.id and cj.job = j.id
                     where c.id = %s and upper(j.job_id) = upper(%s) order by fj.position limit 1""", (self.candidate, job or "")).fetchone()
-        return rec is None or rec[0].timestamp() <= epoch + 1.0
+        return rec is None or rec[0].timestamp() <= epoch + SINCE_TOLERANCE
 
     def changed_since_open(self):
         return False  # concurrent changes are caught per job at save (Conflict)

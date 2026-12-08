@@ -105,7 +105,8 @@ skip weekends, US federal holidays (observed dates) and the Friday after Thanksg
 
 - A workbook open in Excel is refused; nothing is written. On Windows that means a `~$` lock file and the workbook locked (a lock
   file left by a crash is ignored); on other systems the lock file alone is refused.
-- `edit --if-unchanged-since <time>` refuses when the file changed after the viewer read it.
+- `edit --if-unchanged-since <time>` refuses when the file changed after the viewer read it. On the database: when that job changed
+  after the time, exactly, up to the moment the edit is saved (a change landing in between makes the save refuse).
 - Dice loads, applies its queue and checks the file's time before saving; if someone saved in between, it starts again.
 - Saves rewrite the existing file in place, so Google Drive keeps one file with versions.
 
