@@ -37,6 +37,10 @@ def main():
     check("a refused portal edit shows the current values", "if(PORTAL&&o.current){" in code and "Changed since you opened it" in code)
     check("descriptions are loaded when a job is opened, in portal mode only", "if(PORTAL&&j.jd===undefined)loadJd(j,pre)" in code)
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
+    check("the portal never says 'workbook' about saving", "el('span','',PORTAL?'saves to your tracker':'saves to the workbook')" in code
+          and code.count("PORTAL?'Saved ") == 2, code.count("PORTAL?'Saved "))
+    check("a search restored after a reload also asks the platform (descriptions are not in the list)",
+          "if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}" in code)
     check("the page names no platform address", not re.search(r"https?://(?!example\.com)[a-z0-9.-]+\.[a-z]{2,}", code.replace("http://www.w3.org", "")),
           re.findall(r"https?://[a-z0-9.-]+\.[a-z]{2,}", code)[:5])
     check("no inline event handler attributes (the portal's script policy forbids them)", not re.search(r"<[^>]+\son[a-z]+=", s))

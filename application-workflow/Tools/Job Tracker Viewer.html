@@ -196,7 +196,7 @@ async function pollApi(){if(!autoOn||polling||document.hidden)return;if(PORTAL&&
 function startApi(){['open','open2'].forEach(i=>$(i).hidden=true);$('reload').hidden=false;$('autoL').hidden=false;setSrc('Loading '+API.name+' …');if(PORTAL)portalExtras();apiLoad(false)}
 async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(PORTAL?Object.assign({t:jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload))});
  const o=await r.json();if(!o.ok){if(PORTAL&&o.current){toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
- toast(okText||'Saved to the workbook ✓');editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
+ toast(okText||(PORTAL?'Saved ✓':'Saved to the workbook ✓'));editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast('Could not reach the viewer helper: '+e.message,true);return false}}
 
 /* ---------- portal mode: the platform serves this page for the signed-in candidate; rows and changes go to its JSON routes ---------- */
 let lastPoll=0,loadedAt=0,jdHits={q:'',ids:new Set()},searchT=null;const jdCache={};
@@ -205,7 +205,7 @@ async function portalPost(path,body){const r=await fetch(path,{method:'POST',hea
 async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{});
  try{const sr=await fetch('/api/seen',{cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}
  const cols=t.columns||[],ts=t.t||[];const nj=(t.rows||[]).map((r,i)=>{const o={};cols.forEach((c,k)=>{o[c]=r[k]==null?'':String(r[k])});o._t=ts[i]||0;return o}).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
- const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent=''}return ok
+ const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}return ok
  }catch(e){$('autoNote').textContent='(portal not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
 const jobT=id=>{const j=jobs.find(x=>x['Job ID']===id);return (j&&j._t)||loadedAt};
 async function loadJd(j,pre){const id=j['Job ID'];try{const o=await portalPost('/api/jd',{job:id});j.jd=jdCache[id]=String(o.description||'')}catch(e){j.jd=undefined;if(shownJob===id)pre.textContent='(could not load the description: '+e.message+')';return}
@@ -362,7 +362,7 @@ const STATUSES=['REVIEW','SHORTLIST','RESUME NEEDED','RESUME CREATED','EMAIL DRA
 const isoDate=v=>{const m=String(v||'').match(/^\d{4}-\d{2}-\d{2}/);return m?m[0]:''};
 function editPanel(j){
  const id=j['Job ID'],has=k=>fields.includes(k),box=el('div','edit');
- const hd=el('div','eh');hd.append(el('b','','Edit'),el('span','','saves to the workbook'));box.appendChild(hd);
+ const hd=el('div','eh');hd.append(el('b','','Edit'),el('span','',PORTAL?'saves to your tracker':'saves to the workbook'));box.appendChild(hd);
  const cur=String(j['Pipeline Status']||'').toUpperCase().replace(/^SELECTED$/,'SHORTLIST'),F=[];
  const inp=(type,val,ph)=>{const i=el('input');i.type=type;i.value=val||'';if(ph)i.placeholder=ph;return i};
  const field=(key,label,input,orig,wide)=>{const w=el('div','ef'+(wide?' wide':'')),iid='ef-'+F.length;input.id=iid;const l=el('label','',label);l.htmlFor=iid;w.append(l,input);F.push({key,input,orig,w});return w};
@@ -427,7 +427,7 @@ function editPanel(j){
   const n=Object.keys(set).length+(note.trim()?1:0);
   const auto=[];if(set['Pipeline Status']==='EMAIL DRAFTED'&&!('Email Drafted Date' in set)&&!real(j['Email Drafted Date']))auto.push('Email date');
   if(auto.length&&set['Pipeline Status']!=='SKIPPED')return saveEdit({job:id,set,reason:why.value,note},'Saved. '+auto.join(' and ')+' set to today; change it if needed.');
-  return saveEdit({job:id,set,reason:why.value,note},set['Pipeline Status']==='SKIPPED'?id+' skipped \u2713':(n>1?n+' changes saved \u2713':'Saved to the workbook \u2713'))};
+  return saveEdit({job:id,set,reason:why.value,note},set['Pipeline Status']==='SKIPPED'?id+' skipped \u2713':(n>1?n+' changes saved \u2713':(PORTAL?'Saved \u2713':'Saved to the workbook \u2713')))};
  save.onclick=async()=>{save.disabled=true;try{await commit(null)}finally{refresh()}};
  if(cur!=='SHORTLIST'&&cur!=='SKIPPED')quick('Shortlist','alt',()=>commit('SHORTLIST'),'seg');
  if(cur!=='APPLIED'&&cur!=='SKIPPED')quick('Applied today','alt',()=>commit('APPLIED'),'seg');
