@@ -25,6 +25,18 @@ if str(AW_TOOLS) not in sys.path:
     sys.path.append(str(AW_TOOLS))  # appended, so Dice's own modules win any name clash
 import tracker_store  # noqa: E402
 
+PLATFORM = None  # platform_client, or a stand-in in tests (migration Phase 3: database mode)
+PLATFORM_BATCH = 200  # items per request to the platform (it takes at most 500); a long queue goes in parts
+
+
+def platform():
+    """platform_client when the candidate's switch says database mode (the tracker is on the platform), else None."""
+    global PLATFORM
+    if PLATFORM is None:
+        import platform_client
+        PLATFORM = platform_client
+    return PLATFORM if PLATFORM.backend() == "db" else None
+
 MASTER = "Master Tracker"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "CLOSED": 9}  # SKIPPED is handled separately
@@ -66,7 +78,15 @@ def is_workbook(path):
 
 # ---------- reading ----------
 def read_jobs(path):
-    """All Master Tracker rows that have a Job ID, as dicts keyed by the COLUMNS names ('' when a column is missing)."""
+    """All Master Tracker rows that have a Job ID, as dicts keyed by the COLUMNS names ('' when a column is missing).
+    Database mode: read from the platform (path is not used)."""
+    client = platform()
+    if client is not None:
+        try:
+            head, rows = client.table()
+        except client.PlatformError as e:
+            raise Refused(str(e)) from None
+        return _jobs_from(head, iter(rows))
     if is_workbook(path) and not os.path.exists(path):
         raise Refused(f"Tracker not found: {path}")
     with _Dice():
@@ -78,22 +98,26 @@ def read_jobs(path):
                 if not st.has_sheet(MASTER):
                     raise
                 head, it = (), iter(())  # an empty sheet: Dice's own "no Job ID column" refusal below
-            hm = header_map(head)
-            for c in REQUIRED:
-                need(hm, c)
-            idx = {c: hm.get(norm(c)) for c in COLUMNS}
-            jobs = []
-            for n, r in enumerate(it, start=2):
-                g = lambda c: text(r[idx[c]]) if idx[c] is not None and idx[c] < len(r) else ""
-                if not g("Job ID").upper().startswith("JOB-"):
-                    continue
-                j = {c: g(c) for c in COLUMNS}
-                j["Job ID"] = j["Job ID"].upper()
-                j["_row"] = n
-                jobs.append(j)
-            return jobs
+            return _jobs_from(head, it)
         finally:
             st.close()
+
+
+def _jobs_from(head, it):
+    hm = header_map(head)
+    for c in REQUIRED:
+        need(hm, c)
+    idx = {c: hm.get(norm(c)) for c in COLUMNS}
+    jobs = []
+    for n, r in enumerate(it, start=2):
+        g = lambda c: text(r[idx[c]]) if idx[c] is not None and idx[c] < len(r) else ""
+        if not g("Job ID").upper().startswith("JOB-"):
+            continue
+        j = {c: g(c) for c in COLUMNS}
+        j["Job ID"] = j["Job ID"].upper()
+        j["_row"] = n
+        jobs.append(j)
+    return jobs
 
 
 # ---------- the queue ----------
@@ -233,15 +257,44 @@ def _apply(st, hm, row, item, report):
 
 def flush(path, rt, tries=3):
     """Write every queued item in one load and save. Returns (written_count, report_lines). Raises Refused when it cannot write.
-    The tracker is opened through tracker_store: a workbook (Dice's own lock check and in-place save) or, later, the database."""
+    The tracker is opened through tracker_store: a workbook (Dice's own lock check and in-place save) or the database. Database mode
+    (the tracker is on the platform): the items go to the platform, which applies these same rules (write_items); the queue keeps
+    everything the platform does not confirm."""
     items = queue_items(rt)
     if not items:
         return 0, []
+    client = platform()
+    if client is not None:
+        written, report = 0, []
+        for k in range(0, len(items), PLATFORM_BATCH):  # each part leaves the queue once the platform confirms it
+            part = items[k:k + PLATFORM_BATCH]
+            try:
+                got = client.dice(part)
+            except client.PlatformError as e:
+                raise Refused(str(e) + (f" ({written} update(s) were written before this.)" if written else "")) from None
+            ours = {i["id"] for i in part}
+            done = [i for i in got.get("done") or [] if i in ours]
+            dropped = [i for i in got.get("dropped") or [] if i in ours]
+            _queue_remove(rt, set(done) | set(dropped))
+            written += len(done)
+            report += list(got.get("report") or [])
+        return written, report
+    done, dropped, report = write_items(
+        lambda: tracker_store.open_store(str(path), write=True, guard=lambda p: guard_writable(p),
+                                         saver=lambda wb, p: save_atomic(wb, p), source="dice-auto-apply"),
+        items, tries, before_save=(lambda: backup_once_a_day(path, rt)) if is_workbook(path) else None)
+    _queue_remove(rt, set(done) | set(dropped))
+    return len(done), report
+
+
+def write_items(open_store, items, tries=3, before_save=None):
+    """Dice's rules for a batch of queued items on one tracker: one load, apply each item (_apply), save, read every written cell back;
+    starts again when someone else saved in between. open_store() opens the tracker for writing. Returns (done ids, dropped ids, report
+    lines); Refused when it cannot write. The platform runs this too, for a candidate in database mode."""
     last_err = None
     for _ in range(tries):
         with _Dice():
-            st = tracker_store.open_store(str(path), write=True, guard=lambda p: guard_writable(p),
-                                          saver=lambda wb, p: save_atomic(wb, p), source="dice-auto-apply")
+            st = open_store()
             try:
                 hm = header_map(st.columns(MASTER))
                 need(hm, "Job ID")
@@ -259,8 +312,8 @@ def flush(path, rt, tries=3):
                     last_err = "the tracker was saved by someone else while updating; trying again"
                     time.sleep(1)
                     continue  # someone saved in between: throw this load away and start again
-                if is_workbook(path):
-                    backup_once_a_day(path, rt)
+                if before_save is not None:
+                    before_save()
                 try:
                     st.save()
                 except tracker_store.Conflict:  # the database: a job changed since it was read; nothing was written
@@ -276,8 +329,7 @@ def flush(path, rt, tries=3):
                             raise Refused(f"Read-back check failed for row {row} ({name}). The queue was kept; check the file.")
             finally:
                 st.close()
-        _queue_remove(rt, set(done) | set(dropped))
-        return len(done), report
+        return done, dropped, report
     raise Refused(last_err or "Could not write the tracker.")
 
 

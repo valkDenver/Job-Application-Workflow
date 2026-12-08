@@ -4,6 +4,7 @@ __pycache__/
 
 # Created while using the workflow (personal data: never commit)
 tracker_path.txt
+platform.json
 feed_path.txt
 *.seen.json
 *.bak-*.xlsx

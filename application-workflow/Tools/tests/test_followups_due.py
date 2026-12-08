@@ -5,6 +5,7 @@ there is no Reply Date and fewer than 2 follow-ups were sent. Dates are built fr
   python Tools/tests/test_followups_due.py      prints "all tests passed"
 """
 import contextlib, datetime as dt, io, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

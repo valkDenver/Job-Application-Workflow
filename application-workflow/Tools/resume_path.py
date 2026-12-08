@@ -240,9 +240,25 @@ def file_name(name, title):
 
 
 # ---------- tracker ----------
-def job_companies(tracker, job):
+def job_companies(tracker, job, client=None):
     sys.path.insert(0, HERE)
     import tracker_tool as tt
+    if client is None:
+        import platform_client as client
+    if client.backend() == "db":  # database mode: the tracker is on the platform; the workbook is no longer kept up to date
+        if tt.job_no(job) is None:
+            raise Refused(f"{job} is not a Job ID like JOB-0123.")
+        try:
+            rc, got = client.run(["get", tracker, job])
+        except client.PlatformError as e:
+            raise Refused(str(e)) from None
+        if rc != 0:
+            why = got.strip()
+            if "is not in the Master Tracker" in why or not why:
+                raise Refused(f"{job} was not found in the tracker.")
+            raise Refused(why[len("REFUSED: "):] if why.startswith("REFUSED: ") else why)
+        g = lambda n: (re.search(r"^" + re.escape(n) + r": (.*)$", got, re.M) or [None, ""])[1].strip()
+        return g("Company"), g("Staffing Company")
     wb = tt.open_read(tracker)
     try:
         ws = tt.sheet(wb, tt.MASTER)

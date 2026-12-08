@@ -196,6 +196,18 @@ def resumes_folder():
     return os.access(p, os.W_OK), root, " (created with your first resume)"
 
 
+PLATFORM = None  # platform_client, or a stand-in in tests (migration Phase 3: database mode)
+
+
+def platform():
+    global PLATFORM
+    if PLATFORM is None:
+        sys.path.insert(0, HERE)
+        import platform_client
+        PLATFORM = platform_client
+    return PLATFORM
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tracker")
@@ -226,8 +238,15 @@ def main(argv=None):
            ("install Microsoft Word" if what == "Microsoft Word" else "install LibreOffice (free) from libreoffice.org")
            + "; without it resumes are still saved, but not fitted to three pages")
 
+    client = platform()
     tracker = a.tracker or saved_tracker()
-    if not tracker:
+    if client.backend() == "db":  # database mode: the tracker is on the platform; the workbook is no longer used
+        try:
+            me = client.me()
+            r.line(True, "tracker: on the platform, as %s (database mode)" % me.get("candidate"), "")
+        except client.PlatformError as e:
+            r.line(False, "tracker on the platform (database mode)", str(e))
+    elif not tracker:
         r.line(False, "tracker", "create it with: %s Tools/tracker_tool.py init --name \"<your name>\"  (or, for a tracker you already have: "
                                  "%s Tools/setup_check.py --tracker \"<that file>\" --fix)" % (PY, PY))
     else:

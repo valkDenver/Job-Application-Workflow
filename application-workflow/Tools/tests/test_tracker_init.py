@@ -3,6 +3,7 @@
   python Tools/tests/test_tracker_init.py      prints "all tests passed"
 """
 import contextlib, hashlib, io, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

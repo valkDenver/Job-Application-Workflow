@@ -3,6 +3,7 @@
   python Tools/tests/test_setup_check.py      prints "all tests passed"
 """
 import contextlib, io, os, shutil, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
@@ -42,6 +43,52 @@ def run(d, *args):
     finally:
         S.FOLDER, S.TRACKER_TXT = saved
     return rc, buf.getvalue()
+
+
+class Platform:
+    """platform_client as setup_check sees it."""
+    import platform_client as _pc
+    PlatformError = _pc.PlatformError
+
+    def __init__(self, mode, answer=None):
+        self.mode, self.answer, self.sent = mode, answer, []
+
+    def backend(self):
+        return self.mode
+
+    def me(self):
+        self.sent.append("me")
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def run_with(d, client, *args):
+    saved = S.PLATFORM
+    S.PLATFORM = client
+    try:
+        return run(d, *args)
+    finally:
+        S.PLATFORM = saved
+
+
+def test_database_mode_reported():
+    with tempfile.TemporaryDirectory() as d:
+        mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        clean_copy(TEMPLATE, mine)
+        excel = Platform("excel")
+        rc, out = run_with(d, excel, "--tracker", mine)
+        check("excel mode: nothing sent, no platform line", not excel.sent and "platform" not in out.lower(), out)
+        ok = Platform("db", {"candidate": "alex", "name": "Alex"})
+        rc, out = run_with(d, ok, "--tracker", mine)
+        check("db mode: the platform answers as the candidate", "tracker: on the platform, as alex (database mode)" in out and ok.sent == ["me"], out)
+        check("db mode: the workbook is not checked", "Google Drive" not in out, out)
+        down = Platform("db", Platform.PlatformError("The platform could not be reached (x). Nothing was changed; try again when you are online."))
+        rc, out = run_with(d, down, "--tracker", mine)
+        check("db mode: a platform that does not answer is a problem to fix", rc == 1 and "could not be reached" in out, out)
+        unset = Platform("db", Platform.PlatformError("Database mode needs these user environment variables: PLATFORM_KEY"))
+        rc, out = run_with(d, unset, "--tracker", mine)
+        check("db mode: missing settings are named", rc == 1 and "PLATFORM_KEY" in out, out)
 
 
 def test_tracker_checks():

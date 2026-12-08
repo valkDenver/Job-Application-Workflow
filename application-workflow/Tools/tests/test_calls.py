@@ -5,6 +5,7 @@ extend-ranges brings an older tracker up to date (rows back to REVIEW, dropdown,
   python Tools/tests/test_calls.py      prints "all tests passed"
 """
 import contextlib, datetime as dt, io, json, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

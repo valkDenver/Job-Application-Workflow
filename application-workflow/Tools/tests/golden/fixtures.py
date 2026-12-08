@@ -51,6 +51,9 @@ def day(offset):
     return (FIXED_TODAY + _real.timedelta(days=offset)).isoformat()
 
 
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform, whatever platform.json says (database mode)
+
+
 def run(T, d, *args):
     """Run tracker_tool in-process with its tracker_path.txt and feed_path.txt inside d. Returns (exit code, printed output)."""
     saved = T.TRACKER_TXT, T.FEED_TXT
