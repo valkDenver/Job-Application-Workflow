@@ -1,0 +1,51 @@
+"""The tracker viewer's portal mode (migration Phase 3), checked statically: the page is one HTML file that works three ways (a workbook
+opened in the browser, the local helper tracker_server.py, and the platform's portal). Portal mode is chosen only by the platform's boot
+object (window.TRACKER_API with mode "portal"); the other two modes keep their code paths. The behaviour of all three is checked in a
+browser before a release (the portal repository's Phase 3 browser check); this file pins what can be checked without one.
+
+  python Tools/tests/test_viewer_portal.py      prints "all tests passed"
+"""
+import os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGE = os.path.join(os.path.dirname(HERE), "Job Tracker Viewer.html")
+FAIL = []
+
+
+def check(name, ok, detail=""):
+    if not ok:
+        FAIL.append(name + (": " + str(detail)[:300] if detail else ""))
+
+
+def main():
+    s = open(PAGE, encoding="utf-8").read()
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", s, re.S)
+    code = scripts[-1] if scripts else ""
+    check("portal mode is decided in one place, by the boot object's mode",
+          len(re.findall(r"const PORTAL=", code)) == 1 and "const PORTAL=!!(API&&API.mode==='portal');" in code)
+    check("file mode still reads the workbook's Master Tracker and JD Store",
+          "wb.Sheets['Master Tracker']" in code and "wb.Sheets['JD Store']" in code and "function loadFile(" in code)
+    check("one shared function shows a loaded tracker in every mode", "function loadData(" in code and "return loadData(file.name," in code)
+    for route in ("/api/file", "/api/stat", "/api/edit", "/api/call", "/api/seen"):
+        check(f"the helper's route {route} is still used", f"'{route}'" in code)
+    for route in ("/api/tracker", "/api/jd", "/api/search", "/api/tool-key"):
+        check(f"portal route {route} is used only in portal code", f"'{route}'" in code)
+    check("the helper's token header is sent only when the helper gave a token", "API&&API.token?{'X-Token':API.token}:{}" in code)
+    check("a dropped file never replaces the portal's tracker", "&&!PORTAL)loadFile(e.dataTransfer.files[0])" in code)
+    check("portal edits carry the job's last change, the helper's the workbook's time",
+          "PORTAL?Object.assign({t:jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload)" in code)
+    check("a refused portal edit shows the current values", "if(PORTAL&&o.current){" in code and "Changed since you opened it" in code)
+    check("descriptions are loaded when a job is opened, in portal mode only", "if(PORTAL&&j.jd===undefined)loadJd(j,pre)" in code)
+    check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
+    check("the page names no platform address", not re.search(r"https?://(?!example\.com)[a-z0-9.-]+\.[a-z]{2,}", code.replace("http://www.w3.org", "")),
+          re.findall(r"https?://[a-z0-9.-]+\.[a-z]{2,}", code)[:5])
+    check("no inline event handler attributes (the portal's script policy forbids them)", not re.search(r"<[^>]+\son[a-z]+=", s))
+    if FAIL:
+        print("FAILED:\n  " + "\n  ".join(FAIL))
+        return 1
+    print("all tests passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

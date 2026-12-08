@@ -155,6 +155,23 @@ Double-click `Start Tracker Viewer.bat` (Mac: `Start Tracker Viewer.command`; if
 - **Compact** shows two-line cards so about twice as many jobs fit on screen.
 - **Good to know:** if the workbook is open in Excel, saves are refused (close Excel first). If a module saved the tracker after you opened the page, the viewer says so, reloads, and you repeat the edit; nothing is overwritten. Only your own computer can reach the helper. Without the helper (opening the file directly, or in Safari) the viewer is read-only.
 
+## Database mode (only when the owner moves you)
+
+By default your tracker is the Excel workbook and nothing here changes. When the owner moves you to the online tracker, your tracker
+lives there instead: you see and edit it in the portal in your browser, and Claude's modules and Dice auto-apply keep working exactly as
+before, with the same commands, sending each tracker step to the portal.
+
+What you set once (the owner tells you when):
+1. In the portal, sign in with your email, click **Get a key for my tools** and copy the key (it is shown once).
+2. Set four user environment variables (Windows: search "Edit environment variables for your account"; Mac: your shell profile):
+   `PLATFORM_URL` and `PLATFORM_CLIENT_ID` / `PLATFORM_CLIENT_SECRET` (from the owner), and `PLATFORM_KEY` (your key).
+3. Create the file `platform.json` in this folder with `{"tracker_backend": "db"}` (it stays on your computer; git ignores it).
+4. Run `python Tools/setup_check.py`: it says `tracker: on the platform, as <you>`.
+
+Nothing new to install. Resume files stay on your computer, and their checks still run there. Every tracker step needs the internet;
+if the portal cannot be reached, the step stops with a plain message and nothing is changed. Going back to Excel is the owner's export of
+your tracker plus deleting `platform.json`.
+
 ## Skipping a job
 
 `Skip JOB-1014: rate too low.` The job stays in the tracker (so you do not copy it in again), its Pipeline Status becomes SKIPPED, your reason goes in the Skip Reason column (as "Manual: ...") and a dated line goes in Notes. To undo it: `Reopen JOB-1014.` In the viewer use "Skip...". By hand in Excel: set Pipeline Status to SKIPPED, write "Manual: <reason>" in Skip Reason, add a dated line to Notes.
