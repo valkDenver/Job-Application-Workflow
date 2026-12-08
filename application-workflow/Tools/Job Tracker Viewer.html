@@ -204,7 +204,7 @@ async function portalPost(path,body){const r=await fetch(path,{method:'POST',hea
  let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
 async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{});
  try{const sr=await fetch('/api/seen',{cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}
- const nj=(t.rows||[]).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
+ const cols=t.columns||[],ts=t.t||[];const nj=(t.rows||[]).map((r,i)=>{const o={};cols.forEach((c,k)=>{o[c]=r[k]==null?'':String(r[k])});o._t=ts[i]||0;return o}).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
  const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent=''}return ok
  }catch(e){$('autoNote').textContent='(portal not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
 const jobT=id=>{const j=jobs.find(x=>x['Job ID']===id);return (j&&j._t)||loadedAt};

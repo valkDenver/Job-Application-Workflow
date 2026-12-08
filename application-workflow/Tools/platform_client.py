@@ -114,7 +114,7 @@ def table(opener=None, env=None):
     """The Master Tracker on the platform: (columns, rows as lists in column order)."""
     obj = send("/api/tracker", {}, opener, env)
     cols = list(obj.get("columns") or [])
-    return cols, [[str(r.get(c) or "") for c in cols] for r in obj.get("rows") or []]
+    return cols, [[str(v if v is not None else "") for v in r] for r in obj.get("rows") or []]
 
 
 def dice(items, opener=None, env=None):

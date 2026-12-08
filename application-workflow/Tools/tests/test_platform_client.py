@@ -95,7 +95,7 @@ def test_table_and_dice():
         sent.append((req, timeout))
         if req.full_url.endswith("/api/tracker"):
             return Answer({"name": "T", "columns": ["Job ID", "Company"], "loaded_at": 1.0, "stamp": 1.0,
-                           "rows": [{"Job ID": "JOB-1001", "Company": "A", "_t": 5.0}, {"Job ID": "JOB-1002", "_t": 6.0}]})
+                           "rows": [["JOB-1001", "A"], ["JOB-1002", None]], "t": [5.0, 6.0]})
         return Answer({"done": ["a"], "dropped": [], "report": []})
     check("table: columns and rows in column order", C.table(opener=opener, env=ENV) == (["Job ID", "Company"], [["JOB-1001", "A"], ["JOB-1002", ""]]))
     got = C.dice([{"id": "a", "job": "JOB-1001", "kind": "applied"}], opener=opener, env=ENV)
