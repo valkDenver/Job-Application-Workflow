@@ -51,6 +51,9 @@ def main():
           and code.count("PORTAL?'Saved ") == 2, code.count("PORTAL?'Saved "))
     check("a search restored after a reload also asks the platform (descriptions are not in the list)",
           "if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}" in code)
+    check("the C2C filter has three chips: Verified, Unverified (any other text, never cut short) and Unknown (empty)",
+          "const c2cCat=j=>{const s=String(j['C2C Status']||'').trim();return /^verified/i.test(s)?'Verified':s?'Unverified':'Unknown'};" in code
+          and "s.slice(0,24)" not in code)
     check("the page names no platform address", not re.search(r"https?://(?!example\.com)[a-z0-9.-]+\.[a-z]{2,}", code.replace("http://www.w3.org", "")),
           re.findall(r"https?://[a-z0-9.-]+\.[a-z]{2,}", code)[:5])
     check("no inline event handler attributes (the portal's script policy forbids them)", not re.search(r"<[^>]+\son[a-z]+=", s))
