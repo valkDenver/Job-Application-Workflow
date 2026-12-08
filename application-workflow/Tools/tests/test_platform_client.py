@@ -1,0 +1,153 @@
+"""Tests for platform_client.py (migration Phase 3): the database-mode switch, the settings, and sending a command to the platform.
+Offline: every request goes to a fake opener. No real address, token or key is used.
+
+  python Tools/tests/test_platform_client.py      prints "all tests passed"
+"""
+import io, json, os, socket, sys, tempfile, urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import platform_client as C
+
+FAIL = []
+ENV = {"PLATFORM_URL": "https://portal.example.com", "PLATFORM_CLIENT_ID": "id-for-tests.access",
+       "PLATFORM_CLIENT_SECRET": "secret-for-tests-123", "PLATFORM_KEY": "key-for-tests-456"}
+SECRETS = ("secret-for-tests-123", "key-for-tests-456")
+
+
+def check(name, ok, detail=""):
+    if not ok:
+        FAIL.append(name + (": " + str(detail)[:500] if detail else ""))
+
+
+class Answer(io.BytesIO):
+    def __init__(self, body, status=200, ctype="application/json"):
+        super().__init__(body if isinstance(body, bytes) else json.dumps(body).encode("utf-8"))
+        self.status, self.headers = status, {"Content-Type": ctype}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def http_error(status, body, ctype):
+    return urllib.error.HTTPError("https://portal.example.com/x", status, "x", {"Content-Type": ctype}, io.BytesIO(body))
+
+
+def refused(fn):
+    try:
+        fn()
+    except C.PlatformError as e:
+        return str(e)
+    return None
+
+
+def test_backend():
+    with tempfile.TemporaryDirectory() as d:
+        check("no switch file: excel", C.backend(d) == "excel")
+        p = os.path.join(d, "platform.json")
+        for content, want in (("{not json", "excel"), ('{"tracker_backend": "x"}', "excel"), ('["db"]', "excel"),
+                              ('{"tracker_backend": "DB"}', "excel"), ('{"tracker_backend": "excel"}', "excel"),
+                              ('{"tracker_backend": "db"}', "db")):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(content)
+            check(f"switch {content!r}", C.backend(d) == want, C.backend(d))
+
+
+def test_settings():
+    check("all set", C.settings(ENV) == ("https://portal.example.com", "id-for-tests.access", "secret-for-tests-123", "key-for-tests-456"))
+    check("the key is optional", C.settings({k: v for k, v in ENV.items() if k != "PLATFORM_KEY"})[3] == "")
+    why = refused(lambda: C.settings({k: v for k, v in ENV.items() if k not in ("PLATFORM_URL", "PLATFORM_CLIENT_SECRET")}))
+    check("missing settings are named", why and "PLATFORM_URL" in why and "PLATFORM_CLIENT_SECRET" in why, why)
+    why = refused(lambda: C.settings(dict(ENV, PLATFORM_URL="http://portal.example.com")))
+    check("http is refused", why and "https://" in why, why)
+    check("a trailing slash is dropped", C.settings(dict(ENV, PLATFORM_URL="https://portal.example.com/"))[0] == "https://portal.example.com")
+
+
+def test_run_sends():
+    sent = []
+
+    def opener(req, timeout=None):
+        sent.append((req, timeout))
+        return Answer({"exit": 0, "output": "== JOB-1003\nCompany: Client 1003 Inc\n"})
+    rc, text = C.run(["get", r"C:\Users\x\Master Job Tracker - X.xlsx", "JOB-1003"], opener=opener, env=ENV)
+    check("the server's answer comes back as it is", (rc, text) == (0, "== JOB-1003\nCompany: Client 1003 Inc\n"), (rc, text))
+    req, timeout = sent[0]
+    body = json.loads(req.data)
+    check("POST to /api/run", req.full_url == "https://portal.example.com/api/run" and req.get_method() == "POST", req.full_url)
+    check("the tracker path is never sent", body == {"command": "get", "args": ["JOB-1003"]}, body)
+    check("JSON content type", req.get_header("Content-type") == "application/json", req.headers)
+    check("the shared token and the personal key", req.get_header("Cf-access-client-id") == "id-for-tests.access"
+          and req.get_header("Cf-access-client-secret") == "secret-for-tests-123" and req.get_header("X-tool-key") == "key-for-tests-456",
+          req.headers)
+    check("a timeout is set", timeout == 60, timeout)
+    sent.clear()
+    C.run(["summary", "x"], opener=opener, env={k: v for k, v in ENV.items() if k != "PLATFORM_KEY"})
+    check("no key set: no key header", sent[0][0].get_header("X-tool-key") is None, sent[0][0].headers)
+
+
+def test_table_and_dice():
+    sent = []
+
+    def opener(req, timeout=None):
+        sent.append((req, timeout))
+        if req.full_url.endswith("/api/tracker"):
+            return Answer({"name": "T", "columns": ["Job ID", "Company"], "loaded_at": 1.0, "stamp": 1.0,
+                           "rows": [{"Job ID": "JOB-1001", "Company": "A", "_t": 5.0}, {"Job ID": "JOB-1002", "_t": 6.0}]})
+        return Answer({"done": ["a"], "dropped": [], "report": []})
+    check("table: columns and rows in column order", C.table(opener=opener, env=ENV) == (["Job ID", "Company"], [["JOB-1001", "A"], ["JOB-1002", ""]]))
+    got = C.dice([{"id": "a", "job": "JOB-1001", "kind": "applied"}], opener=opener, env=ENV)
+    check("dice: the server's answer", got == {"done": ["a"], "dropped": [], "report": []}, got)
+    check("dice: posted to /api/dice with a longer timeout", sent[-1][0].full_url.endswith("/api/dice") and sent[-1][1] == 300, sent[-1])
+
+
+def test_failures_are_plain():
+    cases = [
+        ("unreachable", "get", urllib.error.URLError(OSError("no route")), "could not be reached"),
+        ("timeout on a read", "summary", socket.timeout("timed out"), "did not answer in time"),
+        ("timeout on a write", "set", socket.timeout("timed out"), "may or may not be saved"),
+        ("Access refused the token", "get", http_error(403, b"<html>Access</html>", "text/html"), "did not accept your sign-in"),
+        ("Cloudflare 524 on a write", "edit", http_error(524, b"<html>524</html>", "text/html"), "may or may not be saved"),
+        ("Cloudflare 524 on a read", "get", http_error(524, b"<html>524</html>", "text/html"), "did not answer in time"),
+        ("platform down", "get", http_error(502, b"<html>502</html>", "text/html"), "restarting or down"),
+        ("no personal key", "get", http_error(403, json.dumps({"error": C.NO_KEY_HINT}).encode(), "application/json"), "PLATFORM_KEY"),
+        ("a refusal of the platform", "get", http_error(415, b'{"error": "Send the body as application/json."}', "application/json"),
+         "Send the body as application/json."),
+        ("not JSON", "get", Answer(b"garbage", 200, "text/plain"), "could not be read"),
+    ]
+    for name, cmd, outcome, want in cases:
+        def opener(req, timeout=None, outcome=outcome):
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+        why = refused(lambda: C.run([cmd, "t", "JOB-1001"], opener=opener, env=ENV))
+        check(f"{name}: a plain message", why is not None and want in why, why)
+        check(f"{name}: no secret in it", why is None or not any(s in why for s in SECRETS), why)
+        if cmd in ("get", "summary") and why:
+            check(f"{name}: a read says nothing changed", "Nothing was changed" in why or "nothing was changed" in why.lower(), why)
+
+
+def test_settings_missing_is_plain():
+    why = refused(lambda: C.run(["get", "t", "JOB-1"], opener=lambda *a, **k: None, env={}))
+    check("no settings: says which", why and "PLATFORM_URL" in why, why)
+
+
+def main():
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001
+                import traceback
+                FAIL.append(f"{name}: {type(e).__name__}: {e}\n{traceback.format_exc()[-800:]}")
+    if FAIL:
+        print("FAILED:\n  " + "\n  ".join(FAIL))
+        return 1
+    print("all tests passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
