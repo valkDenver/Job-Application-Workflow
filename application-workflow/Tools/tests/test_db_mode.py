@@ -138,6 +138,42 @@ def test_golden_cases_in_db_mode():
     check("every case ran", n == len(G.CASES) - len(G.EXCEL_ONLY), n)
 
 
+def test_resume_path_companies():
+    """resume_path names the job folder from the tracker's Company and Staffing Company: in database mode from the platform (get), never
+    from a workbook that is no longer kept up to date."""
+    import resume_path as RP
+
+    class Gets:
+        PlatformError = platform_client.PlatformError
+
+        def __init__(self, answer):
+            self.answer, self.calls = answer, []
+
+        def backend(self):
+            return "db"
+
+        def run(self, argv):
+            self.calls.append(argv)
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+    real = T.open_read
+    T.open_read = lambda p: (_ for _ in ()).throw(AssertionError("opened the workbook"))
+    try:
+        c = Gets((0, "== JOB-1003 (Master Tracker row) ==\nCompany: Client 1003 Inc\nStaffing Company: Shared Staffing LLC\n"))
+        got = RP.job_companies("C:/x/tracker.xlsx", "JOB-1003", client=c)
+        check("resume_path: companies from the platform", got == ("Client 1003 Inc", "Shared Staffing LLC") and c.calls == [["get", "C:/x/tracker.xlsx", "JOB-1003"]], (got, c.calls))
+        for answer, want in (((2, "REFUSED: JOB-1999 is not in the Master Tracker.\n"), "JOB-1999 was not found in the tracker."),
+                             (platform_client.PlatformError("The platform could not be reached (x). Nothing was changed."), "could not be reached")):
+            try:
+                RP.job_companies("t", "JOB-1999", client=Gets(answer))
+                check(f"resume_path refusal {want}", False)
+            except RP.Refused as e:
+                check(f"resume_path refusal {want}", want in str(e), str(e))
+    finally:
+        T.open_read = real
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
