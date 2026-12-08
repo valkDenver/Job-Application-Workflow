@@ -1931,8 +1931,43 @@ def run_args(a):
     return 0
 
 
-def main(argv):
-    return run_args(build_parser().parse_args(argv))
+def main(argv, client=None):
+    """Excel mode (the default): runs the command on the workbook, as always. Database mode (platform_client's switch): the command
+    runs on the platform, on the candidate's own tracker there, after the checks that read this computer's disk (local_checks)."""
+    a = build_parser().parse_args(argv)  # a mistyped command is refused here, the same in both modes
+    if not SERVER_MODE:
+        if client is None:
+            import platform_client as client
+        if client.backend() == "db":
+            return run_on_platform(list(argv), a, client)
+    return run_args(a)
+
+
+def run_on_platform(argv, a, client):
+    """One command in database mode: 0 or 2, and the platform's printed text as it is."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    if a.cmd == "import-feed":  # the platform adds the feed's new jobs itself (feed recording); a feed file is never sent
+        out("No import needed: in database mode the feed's new jobs are added to your tracker on the platform.")
+        return 0
+    if a.cmd == "init":
+        out("REFUSED: Your tracker is on the platform (database mode); init is not needed.")
+        return 2
+
+    def current(job, col):
+        rc, got = client.run(["get", a.tracker, job])
+        m = re.search(r"^" + re.escape(col) + r": (.*)$", got, re.M) if rc == 0 else None
+        return m.group(1) if m else ""
+    try:
+        argv = local_checks(argv, current)
+        rc, got = client.run(argv)
+    except (Refused, client.PlatformError) as e:
+        out("REFUSED: " + str(e))
+        return 2
+    sys.stdout.write(got)
+    return rc
 
 
 def local_checks(argv, current=None):
