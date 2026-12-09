@@ -16,6 +16,7 @@ If I said "disconnect" or "go back to Excel", go to GOING BACK at the end instea
    - `CONNECTED: ...`: tell me in one line that I am connected, as who, and how many jobs are there.
    - `REFUSED: ...`: show me the reason in plain words and act on it by its text:
      - "Your Excel tracker changed after the move": tell me to ask the owner to import my tracker again, then stop.
+     - "Your Excel tracker could not be found": nothing was switched. Ask me where my Excel tracker is (the .xlsx file), or tell me to start Google Drive and wait for it to sync; then run `python Tools/setup_check.py --connect --tracker "<path>"` (`python3` on a Mac). At most twice; after that stop and tell me to contact the owner.
      - Ends with "Click Connect my tools again, then say done." (the portal did not accept the setup: it is old or has expired): ask me to click **Connect my tools** again and say done, then run the command again. At most twice; after that stop and tell me to contact the owner.
      - "The clipboard does not hold your setup text": I copied something else; ask me to click **Connect my tools** again, then say done, and run the command again. At most twice; after that stop and tell me to contact the owner.
      - "Connecting from the clipboard is not supported on this system": stop; tell me the owner can set it up for me with environment variables.

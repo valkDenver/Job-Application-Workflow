@@ -322,7 +322,7 @@ def test_connect_old_setup_refused():
         rc, out, conn, plat = run_connect(d, setup_text(), ConnectPlatform(error=err), "--connect")
         check("old setup: REFUSED quoting the platform", rc == 2 and "REFUSED: " in out and "NO_KEY: this key is not valid." in out
               and "Click Connect my tools again, then say done." in out, out)
-        check("old setup: nothing saved, no files, clipboard kept", conn.saved is None and files(d) == [] and conn.clip != "")
+        check("old setup: nothing saved, no files, clipboard cleared", conn.saved is None and files(d) == [] and conn.clip == "")
 
 
 def test_connect_guard_changed_workbook():
@@ -421,8 +421,8 @@ def test_connect_save_failure_leaves_nothing():
     with tempfile.TemporaryDirectory() as d:
         c = Connect(setup_text(), save_error=OSError("no"))
         rc, out, conn, plat = run_connect(d, None, None, "--connect", conn=c)
-        check("save failure: REFUSED exit 2, nothing written, clipboard kept", rc == 2 and out.startswith("REFUSED: ") and files(d) == []
-              and conn.saved is None and conn.clip != "" and SECRET not in out, out)
+        check("save failure: REFUSED exit 2, nothing written, clipboard cleared", rc == 2 and out.startswith("REFUSED: ") and files(d) == []
+              and conn.saved is None and conn.clip == "" and SECRET not in out, out)
 
 
 def test_connect_file_write_failure_undoes():
@@ -432,8 +432,8 @@ def test_connect_file_write_failure_undoes():
             rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect")
             other = "tracker_path.txt" if blocked == "platform.json" else "platform.json"
             check("write failure (%s): REFUSED naming the file, exit 2" % blocked, rc == 2 and out.startswith("REFUSED: ") and blocked in out, out)
-            check("write failure (%s): store undone, clipboard kept, other file not left" % blocked,
-                  conn.saved is None and conn.deleted == 1 and conn.clip != "" and not os.path.exists(os.path.join(d, other)), files(d))
+            check("write failure (%s): store undone, clipboard cleared, other file not left" % blocked,
+                  conn.saved is None and conn.deleted == 1 and conn.clip == "" and not os.path.exists(os.path.join(d, other)), files(d))
 
 
 def test_disconnect_failure_is_refused():
@@ -451,6 +451,36 @@ def test_disconnect():
         check("disconnect: platform.json left alone", open(os.path.join(d, "platform.json")).read() == '{"tracker_backend": "db"}')
 
 
+def test_connect_guard_needs_the_workbook():
+    NF = "REFUSED: Your Excel tracker could not be found (is Google Drive running?). Nothing was switched. Tell me where your tracker is, then I will try again."
+    sha = hashlib.sha256(b"original").hexdigest()
+    with tempfile.TemporaryDirectory() as d:  # no tracker_path.txt (fresh ZIP)
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect")
+        check("no tracker_path.txt: REFUSED, nothing written or saved, clipboard kept",
+              rc == 2 and NF in out and not plat.envs and conn.saved is None and conn.clip != "" and files(d) == [], (rc, out, files(d)))
+    with tempfile.TemporaryDirectory() as d:  # path missing
+        open(os.path.join(d, "tracker_path.txt"), "w").write(os.path.join(d, "gone.xlsx") + chr(10))
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect")
+        check("path missing: REFUSED, clipboard kept", rc == 2 and NF in out and conn.saved is None and conn.clip != "" and "platform.json" not in files(d), out)
+    with tempfile.TemporaryDirectory() as d:  # --tracker with a matching workbook
+        book = os.path.join(d, "Mine.xlsx")
+        open(book, "wb").write(b"original")
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect", "--tracker", book)
+        check("--tracker matching: CONNECTED", rc == 0 and "CONNECTED" in out, out)
+    with tempfile.TemporaryDirectory() as d:  # --tracker with a changed workbook
+        book = os.path.join(d, "Mine.xlsx")
+        open(book, "wb").write(b"edited later")
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect", "--tracker", book)
+        check("--tracker changed: lost-edits refusal, clipboard cleared", rc == 2 and "changed after the move" in out and conn.clip == "" and conn.saved is None, out)
+    with tempfile.TemporaryDirectory() as d:  # already connected before
+        open(os.path.join(d, "tracker_path.txt"), "w").write("platform" + chr(10))
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect")
+        check("saved path platform: guard skipped", rc == 0 and "CONNECTED" in out, out)
+    with tempfile.TemporaryDirectory() as d:  # refusal after the test call clears the clipboard
+        rc, out, conn, plat = run_connect(d, setup_text(), ConnectPlatform(error=Platform.PlatformError("NO_KEY")), "--connect")
+        check("test-call refusal clears the clipboard", rc == 2 and conn.clip == "", (rc, out))
+
+
 def test_connect_skill_text():
     skill = os.path.join(FOLDER, ".claude", "skills", "connect", "SKILL.md")
     check("connect skill exists", os.path.isfile(skill))
@@ -466,11 +496,13 @@ def test_connect_skill_text():
     check("offers to remove PLATFORM_* variables on a yes", "NOTE:" in t and "PLATFORM_URL" in t and "PLATFORM_KEY" in t
           and re.search(r"[^a-z]yes[^a-z]", t, re.I) is not None)
     check("git clone detected by a command, and a failed pull stops", "rev-parse --is-inside-work-tree" in t and re.search(r"git pull. fails, STOP", t) is not None)
-    check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "Click Connect my tools again, then say done.",
+    check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "could not be found", "Click Connect my tools again, then say done.",
           "does not hold your setup text", "not supported on this system", "Anything else")))
     check("old settings are tidy-up, no restart", "no longer used" in t and "quit Claude Desktop" not in t and "wins" not in t)
     check("restart advice dropped; /setup carry-on kept", "say the setup line again" in t)
     check("clipboard-not-setup branch is bounded to twice", re.search(r"does not hold your setup text.{0,300}At most twice", t, re.S) is not None)
+    check("could-not-be-found: asks for the path, retries with --tracker, at most twice",
+          re.search(r"could not be found.{0,700}--tracker.{0,500}At most twice", t, re.S) is not None and "Google Drive" in t)
     check("names the portal button", "Connect my tools" in t)
     check("no hosting name or web address", not re.search(r"https?://|onrender|render\.com|\.com/", t, re.I), t)
     setup = open(os.path.join(FOLDER, "0 - Setup.txt"), encoding="utf-8").read()

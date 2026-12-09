@@ -233,7 +233,15 @@ def refused(why):
     return 2
 
 
-def connect():
+def refused_clear(pc, why):
+    try:
+        pc.clipboard_clear()  # the clipboard holds a setup with a live key
+    except (OSError, ValueError):
+        pass
+    return refused(why)
+
+
+def connect(tracker=None):
     """--connect: clipboard -> parse -> lost-edits guard -> test call (settings passed explicitly, nothing saved yet) -> save. Result
     lines only: never the setup text, the secret or the key."""
     pc = connect_module()
@@ -245,26 +253,27 @@ def connect():
         return refused("The clipboard does not hold your setup text. Click Connect my tools in the portal, then type /connect again.")
     except OSError:
         return refused("The clipboard could not be read; close what is using it and type /connect again.")
-    saved = saved_tracker()
-    if conn["imported_sha256"] and saved and saved.lower().endswith(".xlsx") and os.path.isfile(saved):
-        try:
-            with open(saved, "rb") as f:
-                same = hashlib.sha256(f.read()).hexdigest() == conn["imported_sha256"].lower()
-        except OSError:
-            same = False
-        if not same:
+    path = tracker or saved_tracker()
+    if conn["imported_sha256"] and (tracker or path != PLATFORM_TRACKER):  # "platform": connected before, nothing to lose
+        same = None
+        if path and os.path.isfile(path):
             try:
-                pc.clipboard_clear()  # the clipboard holds a setup with a live key
-            except (OSError, ValueError):
-                pass
-            return refused("Your Excel tracker changed after the move. Ask the owner to import it again (before you connect), then type /connect again.")
+                with open(path, "rb") as f:
+                    same = hashlib.sha256(f.read()).hexdigest() == conn["imported_sha256"].lower()
+            except OSError:
+                same = None
+        if same is None:  # the clipboard is kept: the candidate retries with --tracker
+            return refused("Your Excel tracker could not be found (is Google Drive running?). Nothing was switched. "
+                           "Tell me where your tracker is, then I will try again.")
+        if not same:
+            return refused_clear(pc, "Your Excel tracker changed after the move. Ask the owner to import it again (before you connect), then type /connect again.")
     env = {"PLATFORM_URL": conn["url"], "PLATFORM_CLIENT_ID": conn["client_id"], "PLATFORM_CLIENT_SECRET": conn["client_secret"],
            "PLATFORM_KEY": conn["key"]}
     client = platform()
     try:
         cols, rows = client.table(env=env)
     except client.PlatformError as e:
-        return refused("%s Click Connect my tools again, then say done." % e)
+        return refused_clear(pc, "%s Click Connect my tools again, then say done." % e)
     found = cols.index("Date Found") if "Date Found" in cols else None
     days = []
     if found is not None:
@@ -276,7 +285,7 @@ def connect():
     try:
         pc.store_save(conn)
     except (OSError, ValueError):
-        return refused("The connection could not be saved in this computer's credential store. Nothing was changed.")
+        return refused_clear(pc, "The connection could not be saved in this computer's credential store. Nothing was changed.")
     written = []  # (path, previous bytes or None) for what this run wrote, to put back if a later step fails
     for path, text in ((os.path.join(FOLDER, "platform.json"), json.dumps({"tracker_backend": "db", "portal_url": conn["url"]})),
                        (TRACKER_TXT, PLATFORM_TRACKER + "\n")):
@@ -303,7 +312,7 @@ def connect():
                 pc.store_delete()
             except (OSError, ValueError):
                 pass
-            return refused("%s could not be written, so nothing was connected. Check that the folder is not read-only or locked, then type /connect again."
+            return refused_clear(pc, "%s could not be written, so nothing was connected. Check that the folder is not read-only or locked, then type /connect again."
                            % os.path.basename(path))
     try:
         pc.clipboard_clear()
@@ -339,7 +348,7 @@ def main(argv=None):
     except Exception:  # noqa: BLE001
         pass
     if a.connect:
-        return connect()
+        return connect(a.tracker)
     if a.disconnect:
         return disconnect()
     r = Report()
