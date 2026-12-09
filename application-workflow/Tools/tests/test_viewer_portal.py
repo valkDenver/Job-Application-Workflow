@@ -37,6 +37,29 @@ def main():
     check("a refused portal edit shows the current values", "if(PORTAL&&o.current){" in code and "Changed since you opened it" in code)
     check("descriptions are loaded when a job is opened, in portal mode only", "if(PORTAL&&j.jd===undefined)loadJd(j,pre)" in code)
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
+    # Phase 4 (D1): the portal opens at today and loads by date; an older Date from fetches from that day, empty fetches everything
+    check("test_portal_starts_at_today: the portal's date starts at the browser's local day",
+          "let portalFrom=localDay(),dateT=null;" in code and "const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);" in code)
+    check("test_portal_starts_at_today: a saved Date from is never restored in portal mode (other filters are)",
+          "if(i==='dDate'&&PORTAL)return;" in code and "if(PORTAL)$('dDate').value=portalFrom;" in code)
+    check("test_portal_load_sends_from: every portal load, the periodic one too, sends the portal's date",
+          "portalPost('/api/tracker',{from:portalFrom})" in code and "portalPost('/api/tracker',{})" not in code)
+    check("test_date_change_reloads: Date from changes reload once the date has settled (0.7 s; typing a date by keyboard fires change"
+          " per part and empty in between: final review 2)",
+          "$('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});" in code)
+    check("a year before 2000 (half typed) or any malformed date (a 5-digit year) is never loaded (pre-merge review 2)",
+          "if(v&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(v)||v<'2000-01-01'))return;" in code)
+    check("test_cleared_date_loads_everything: a date that stays cleared is sent as is (the platform sends every job)",
+          "function setPortalFrom(v){" in code and "portalFrom=v;apiLoad(false)" in code)
+    check("an answer for another date than the one now chosen is dropped (final review 1: a slower, older answer never wins)",
+          "const staleList=t=>'from' in t&&(t.from||'')!==portalFrom;" in code and code.count("if(staleList(t))return false;") == 2
+          and "if(staleList(t))return false;const ok=loadData(" in code)
+    check("a service that does not echo from (older than this page) is never dropped (pre-merge review 4)", "'from' in t&&" in code)
+    check("unsaved edits are not dropped by a date change without asking (final review 4)",
+          "if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;render();return}" in code)
+    check("reset in portal mode goes back to today", "if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}" in code)
+    check("test_search_hint_names_the_date",
+          "'Searching jobs found from '+portalFrom+'; move Date from back for older ones'" in code)
     check("a refused save or call shows the platform's reason (its answers carry 'error'; pre-merge review F3)",
           "toast(o.message||o.error||'Could not save.',true)" in code and "toast(o.message||o.error||'Could not log the call.',true)" in code)
     check("loadData's failure never says 'workbook' in the portal",

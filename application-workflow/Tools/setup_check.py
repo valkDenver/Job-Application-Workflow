@@ -17,6 +17,8 @@ Checks:
 Without --fix it changes nothing. --fix only:
   installs the missing packages from requirements.txt with this Python (pip; --user on a Mac or Linux outside a virtual environment)
   saves --tracker in tracker_path.txt when that tracker passes its check (the tracker viewer and Dice read it from there)
+  in database mode (platform.json): writes "platform" in tracker_path.txt (the candidate commands and Dice need the file; the
+    tools ignore its content there)
 Exit code 0 = all OK, 1 = something to fix.
 """
 import argparse, glob, importlib, importlib.util, os, re, shutil, subprocess, sys
@@ -197,6 +199,7 @@ def resumes_folder():
 
 
 PLATFORM = None  # platform_client, or a stand-in in tests (migration Phase 3: database mode)
+PLATFORM_TRACKER = "platform"  # tracker_path.txt in database mode: the skills and Dice need the file; the tools ignore its content
 
 
 def platform():
@@ -246,6 +249,16 @@ def main(argv=None):
             r.line(True, "tracker: on the platform, as %s (database mode)" % me.get("candidate"), "")
         except client.PlatformError as e:
             r.line(False, "tracker on the platform (database mode)", str(e))
+        else:
+            before = saved_tracker()
+            if before != PLATFORM_TRACKER and a.fix:
+                with open(TRACKER_TXT, "w", encoding="utf-8") as f:
+                    f.write(PLATFORM_TRACKER + "\n")
+                if before:
+                    print("     %s is no longer used (your tracker is on the platform); you keep it as a copy" % before)
+                before = PLATFORM_TRACKER
+            r.line(before == PLATFORM_TRACKER, "tracker_path.txt: %s" % PLATFORM_TRACKER,
+                   "it must say %s in database mode (your commands read it): %s Tools/setup_check.py --fix" % (PLATFORM_TRACKER, PY))
     elif not tracker:
         r.line(False, "tracker", "create it with: %s Tools/tracker_tool.py init --name \"<your name>\"  (or, for a tracker you already have: "
                                  "%s Tools/setup_check.py --tracker \"<that file>\" --fix)" % (PY, PY))

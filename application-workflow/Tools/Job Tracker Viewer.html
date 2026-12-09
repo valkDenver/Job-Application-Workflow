@@ -130,6 +130,10 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 const $=id=>document.getElementById(id);
 const API=window.TRACKER_API||null;
 const PORTAL=!!(API&&API.mode==='portal');
+const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let portalFrom=localDay(),dateT=null;  // portal mode (Phase 4): the list is loaded from this day on (Date from); today when the page opens
+const staleList=t=>'from' in t&&(t.from||'')!==portalFrom;  // an answer for another date than the one now chosen
+function setPortalFrom(v){if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||v<'2000-01-01'))return;if(v===portalFrom)return;if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;render();return}portalFrom=v;apiLoad(false)}
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 let lastSig='',autoOn=true,polling=false,jobs=[],fields=[],selected=null,handle=null,seen=new Set(),newIds=new Set(),sessNew=new Set(),newOnly=false,fileKey='';const picked=new Set();
 const state={Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set(),Rate:new Set()};
@@ -202,10 +206,10 @@ async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{met
 let lastPoll=0,loadedAt=0,jdHits={q:'',ids:new Set()},searchT=null;const jdCache={};
 async function portalPost(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});
  let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
-async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{});
+async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{from:portalFrom});if(staleList(t))return false;
  try{const sr=await fetch('/api/seen',{cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}
  const cols=t.columns||[],ts=t.t||[];const nj=(t.rows||[]).map((r,i)=>{const o={};cols.forEach((c,k)=>{o[c]=r[k]==null?'':String(r[k])});o._t=ts[i]||0;return o}).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
- const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}return ok
+ if(staleList(t))return false;const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}if(ok)$('q').placeholder=portalFrom?'Searching jobs found from '+portalFrom+'; move Date from back for older ones':'Searching all your jobs';return ok
  }catch(e){$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
 const jobT=id=>{const j=jobs.find(x=>x['Job ID']===id);return (j&&j._t)||loadedAt};
 async function loadJd(j,pre){const id=j['Job ID'];try{const o=await portalPost('/api/jd',{job:id});j.jd=jdCache[id]=String(o.description||'')}catch(e){j.jd=undefined;if(shownJob===id)pre.textContent='(could not load the description: '+e.message+')';return}
@@ -256,7 +260,8 @@ function buildFilters(){for(const k in state)state[k].clear();
  ['q','minRate','dDate'].forEach(i=>$(i).value='')}
 ['q','minRate','sort','dDate'].forEach(i=>$(i).addEventListener('input',render));
 $('sort').addEventListener('change',()=>$('sort').blur());
-$('reset').onclick=()=>{for(const k in state)state[k].clear();recSel.clear();newOnly=false;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));['q','minRate','dDate'].forEach(i=>$(i).value='');render()};
+$('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});
+$('reset').onclick=()=>{for(const k in state)state[k].clear();recSel.clear();newOnly=false;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));['q','minRate','dDate'].forEach(i=>$(i).value='');if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}render()};
 function makeTest(skip){const q=$('q').value.toLowerCase().trim(),mr=+$('minRate').value||0,dd=$('dDate').value;
  return j=>{for(const k in facets)if(k!==skip&&state[k].size&&!state[k].has(facets[k](j)))return false;
   if(mr&&rate(j)<mr)return false;
@@ -461,9 +466,9 @@ function saveFilters(){try{const o={q:$('q').value,minRate:$('minRate').value,dD
  for(const k in state)o.sets[k]=[...state[k]];localStorage.setItem(FKEY,JSON.stringify(o))}catch{}}
 function restoreFilters(){try{const o=JSON.parse(localStorage.getItem(FKEY));if(!o||typeof o!=='object')return;
  const sets=o.sets&&typeof o.sets==='object'?o.sets:{};const rec=Array.isArray(o.rec)?o.rec:[];
- ['q','minRate','dDate','sort'].forEach(i=>{if(typeof o[i]!=='string')return;if(i==='sort'&&![...$('sort').options].some(x=>x.value===o[i]))return;$(i).value=o[i]});
+ ['q','minRate','dDate','sort'].forEach(i=>{if(i==='dDate'&&PORTAL)return;if(typeof o[i]!=='string')return;if(i==='sort'&&![...$('sort').options].some(x=>x.value===o[i]))return;$(i).value=o[i]});
  for(const k in state)document.querySelectorAll('#'+ids[k]+' .chip').forEach(c=>{if(Array.isArray(sets[k])&&sets[k].includes(c.textContent)){state[k].add(c.textContent);c.classList.add('on')}});
- document.querySelectorAll('#fRec .chip').forEach(c=>{const key=Object.keys(recChecks).find(x=>x===c.textContent);if(key&&rec.includes(key)){recSel.add(key);c.classList.add('on')}})}catch{}}
+ document.querySelectorAll('#fRec .chip').forEach(c=>{const key=Object.keys(recChecks).find(x=>x===c.textContent);if(key&&rec.includes(key)){recSel.add(key);c.classList.add('on')}})}catch{}finally{if(PORTAL)$('dDate').value=portalFrom;}}
 function show(j){shownJob=j['Job ID'];shownT=j._t||loadedAt;editDirty=false;const d=$('detail');d.replaceChildren();d.appendChild(navRow(j));const th=el('div','th');th.appendChild(el('h2','',j['Job ID']+' · '+(j['Job Title']||'')));d.appendChild(th);
  const a=el('div');const isP=picked.has(j['Job ID']),cp=el('button','ib'+(isP?' on':''),isP?'\u2605':'\u2606');cp.title=isP?'Unpick this job':'Pick this job (to copy several IDs at once)';cp.setAttribute('aria-label',cp.title);cp.onclick=()=>{markSeen(j['Job ID'],true);picked.has(j['Job ID'])?picked.delete(j['Job ID']):picked.add(j['Job ID']);render();show(j)};
  const ci=el('button','ib','\u29c9');ci.title='Copy Job ID';ci.setAttribute('aria-label','Copy Job ID');ci.onclick=()=>copyText(j['Job ID'],ci,'\u2713');
