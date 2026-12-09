@@ -47,13 +47,16 @@ def main():
     check("test_date_change_reloads: Date from changes reload once the date has settled (0.7 s; typing a date by keyboard fires change"
           " per part and empty in between: final review 2)",
           "$('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});" in code)
-    check("a year before 2000 (half typed) is never loaded", "if(v&&v<'2000-01-01')return;" in code)
+    check("a year before 2000 (half typed) or any malformed date (a 5-digit year) is never loaded (pre-merge review 2)",
+          "if(v&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(v)||v<'2000-01-01'))return;" in code)
     check("test_cleared_date_loads_everything: a date that stays cleared is sent as is (the platform sends every job)",
           "function setPortalFrom(v){" in code and "portalFrom=v;apiLoad(false)" in code)
     check("an answer for another date than the one now chosen is dropped (final review 1: a slower, older answer never wins)",
-          "if((t.from||'')!==portalFrom)return false;" in code)
+          "const staleList=t=>'from' in t&&(t.from||'')!==portalFrom;" in code and code.count("if(staleList(t))return false;") == 2
+          and "if(staleList(t))return false;const ok=loadData(" in code)
+    check("a service that does not echo from (older than this page) is never dropped (pre-merge review 4)", "'from' in t&&" in code)
     check("unsaved edits are not dropped by a date change without asking (final review 4)",
-          "if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;return}" in code)
+          "if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;render();return}" in code)
     check("reset in portal mode goes back to today", "if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}" in code)
     check("test_search_hint_names_the_date",
           "'Searching jobs found from '+portalFrom+'; move Date from back for older ones'" in code)
