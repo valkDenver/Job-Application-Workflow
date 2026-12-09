@@ -219,9 +219,18 @@ function portalSearch(){clearTimeout(searchT);const q=$('q').value.toLowerCase()
 function conflictText(payload,cur){const lines=Object.keys(payload.set||{}).map(f=>f+': now "'+(cur[f]||'')+'" (you typed "'+payload.set[f]+'")');
  if(cur['Pipeline Status']!==undefined&&!('Pipeline Status' in (payload.set||{})))lines.push('Pipeline Status: now "'+cur['Pipeline Status']+'"');
  return 'Changed since you opened it, so nothing was saved. '+lines.join('; ')+'. Your typed values are still in the form: press Save again to keep them.'}
-async function getKey(){if(!confirm('This makes a new key for your tools (Claude and Dice in database mode). A key you had before stops working. Continue?'))return;
- try{const o=await portalPost('/api/tool-key',{});prompt('Your key, shown only now. Copy it and put it in the PLATFORM_KEY setting on your computer:',o.key)}catch(e){toast('Could not make a key: '+e.message,true)}}
-function portalExtras(){const b=document.createElement('button');b.textContent='Get a key for my tools';b.className=$('reload').className;b.onclick=getKey;$('reload').after(b);
+async function portalGet(path){const r=await fetch(path,{headers:{'Accept':'application/json'},cache:'no-store'});
+ let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
+let connectBusy=false;
+async function connectTools(){if(connectBusy)return;connectBusy=true;try{const st=await portalGet('/api/connect');
+ if(st.has_key&&!confirm('You are already connected on a computer; connecting here stops it working there. Go ahead?'))return;
+ const o=await portalPost('/api/connect',{});
+ if(typeof o.setup!=='string'||!o.setup.startsWith('candidate-platform-setup:')){toast('The portal did not return the setup text. Try again.',true);return}
+ try{await navigator.clipboard.writeText(o.setup);toast('Copied. Go back to Claude and say done.')}
+ catch{if(confirm('Could not copy it automatically. Show it?'))prompt('Your setup text. Copy all of it, then go back to Claude and say done:',o.setup);
+  else toast('Not copied. Click Connect my tools again when you are ready.',true)}
+ }catch(e){toast(e.message,true)}finally{connectBusy=false}}
+function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;$('reload').after(b);
  $('q').addEventListener('input',portalSearch)}
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});

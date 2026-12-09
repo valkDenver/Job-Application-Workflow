@@ -4,11 +4,12 @@ candidate platform, which runs it on the candidate's own tracker there.
 The switch is the file platform.json in the application-workflow folder (never in git):
     {"tracker_backend": "db"}        database mode; anything else, or no file, is Excel mode (the default, today's behaviour)
 
-The settings are user environment variables (never in a file):
+The settings are the connection kept in the system's credential store by /connect (platform_connect.py), which wins. Only when nothing
+is stored are these user environment variables used (the older way, never in a file):
     PLATFORM_URL             the platform's address, https://...
     PLATFORM_CLIENT_ID       the tools' sign-in token id and secret, given by the owner
     PLATFORM_CLIENT_SECRET
-    PLATFORM_KEY             your personal key: in the portal, "Get a key for my tools"
+    PLATFORM_KEY             your personal key, given by the owner
 
 Python's standard library only, so database mode installs nothing. Nothing is ever retried by itself: a change whose answer was lost
 is reported as unknown, to be checked with get.
@@ -38,13 +39,31 @@ def backend(folder=APP_FOLDER):
     return "db" if isinstance(data, dict) and data.get("tracker_backend") == "db" else "excel"
 
 
-def settings(env=None):
-    """(url, client id, client secret, personal key or ""); PlatformError naming what is missing (never a value)."""
+def settings(env=None, store=None):
+    """(url, client id, client secret, personal key or ""); PlatformError naming what is missing (never a value).
+    Order: the connection kept in the system's credential store by /connect (store: a function returning it or None; default
+    platform_connect.store_load, used only when env is not given, so a caller passing its own env never reaches the real store);
+    else the PLATFORM_* environment variables when all three of URL, ID and SECRET are set; else the error. A stored connection wins
+    because /connect issues a new key, which makes the key in older environment variables dead."""
+    explicit = env is not None
     env = os.environ if env is None else env
-    missing = [k for k in ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET") if not str(env.get(k) or "").strip()]
-    if missing:
-        raise PlatformError("Database mode needs these user environment variables: " + ", ".join(missing) +
-                            " (ask the owner). Nothing was changed.")
+    conn = None
+    if store is not None or not explicit:
+        try:
+            if store is None:
+                import platform_connect
+                store = platform_connect.store_load
+            conn = store()
+        except Exception:  # an unsupported system or an unreadable store: fall to the environment variables
+            conn = None
+    if isinstance(conn, dict) and all(str(conn.get(k) or "").strip() for k in ("url", "client_id", "client_secret")):
+        env = {"PLATFORM_URL": conn["url"], "PLATFORM_CLIENT_ID": conn["client_id"], "PLATFORM_CLIENT_SECRET": conn["client_secret"],
+               "PLATFORM_KEY": conn.get("key") or ""}
+    else:
+        missing = [k for k in ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET") if not str(env.get(k) or "").strip()]
+        if missing:
+            raise PlatformError("Database mode needs these user environment variables: " + ", ".join(missing) +
+                                " (ask the owner), or type /connect in Claude. Nothing was changed.")
     url = env["PLATFORM_URL"].strip().rstrip("/")
     if not url.startswith("https://"):
         raise PlatformError("PLATFORM_URL must start with https://. Nothing was changed.")
