@@ -28,7 +28,7 @@ def main():
     check("one shared function shows a loaded tracker in every mode", "function loadData(" in code and "return loadData(file.name," in code)
     for route in ("/api/file", "/api/stat", "/api/edit", "/api/call", "/api/seen"):
         check(f"the helper's route {route} is still used", f"'{route}'" in code)
-    for route in ("/api/tracker", "/api/jd", "/api/search", "/api/tool-key"):
+    for route in ("/api/tracker", "/api/jd", "/api/search", "/api/connect"):
         check(f"portal route {route} is used only in portal code", f"'{route}'" in code)
     check("the helper's token header is sent only when the helper gave a token", "API&&API.token?{'X-Token':API.token}:{}" in code)
     check("a dropped file never replaces the portal's tracker", "&&!PORTAL)loadFile(e.dataTransfer.files[0])" in code)
@@ -80,6 +80,20 @@ def main():
     check("the page names no platform address", not re.search(r"https?://(?!example\.com)[a-z0-9.-]+\.[a-z]{2,}", code.replace("http://www.w3.org", "")),
           re.findall(r"https?://[a-z0-9.-]+\.[a-z]{2,}", code)[:5])
     check("no inline event handler attributes (the portal's script policy forbids them)", not re.search(r"<[^>]+\son[a-z]+=", s))
+    check("the button reads Connect my tools and the old key button is gone",
+          "b.textContent='Connect my tools'" in code and "Get a key for my tools" not in code and "/api/tool-key" not in code and "function getKey(" not in code)
+    check("connect asks GET /api/connect first, then confirms with the exact text only when a key exists",
+          "portalGet('/api/connect')" in code and "if(st.has_key&&!confirm('You are already connected on a computer; connecting here stops it working there. Go ahead?'))return;" in code
+          and code.index("portalGet('/api/connect')") < code.index("portalPost('/api/connect',{})"))
+    check("connect copies the setup text and toasts the exact success text",
+          "navigator.clipboard.writeText(o.setup)" in code and "toast('Copied. Go back to Claude and say done.')" in code)
+    check("on a clipboard failure the setup text is offered through Show it and prompt()",
+          "Show it?'))prompt(" in code and "prompt('Your setup text. Copy all of it, then go back to Claude and say done:',o.setup)" in code)
+    check("the setup text never reaches the DOM or the log",
+          not re.search(r"(textContent|innerHTML|innerText|value)\s*=[^=;]*setup", code) and not re.search(r"console\.\w+\([^)]*setup", code)
+          and not re.search(r"toast\([^)]*o\.setup", code))
+    check("a refused connect (for example 503) shows the server's message as is",
+          "toast(e.message,true)" in code and "async function portalGet(" in code)
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1
