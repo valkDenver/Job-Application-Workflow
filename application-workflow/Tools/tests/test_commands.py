@@ -68,14 +68,16 @@ def test_commands():
         if fm:
             check(f"/{name} has a description", re.search(r"^description: \S.{10,}", fm.group(1), re.M) is not None, fm.group(1))
         for ref in re.findall(r"`([^`]+\.(?:txt|md|py))`", text):  # files named in backticks
-            if ref.startswith("python") or ref.startswith("../"):  # a command to run (its tool is checked below), or the sibling folder
-                continue
+            ref = re.sub(r"^python3? ", "", ref)  # a command to run: check the script it names
             if ref in ("tracker_path.txt", "feed_path.txt"):  # each candidate's own files, made by setup and get-jobs
                 continue
             check(f"/{name}: {ref} exists", os.path.exists(os.path.join(FOLDER, ref)), ref)
-        own = chr(10).join(l for l in text.split(chr(10)) if "dice-auto-apply" not in l)  # lines about the sibling folder are not checked here
-        for tool in re.findall(r"Tools/([a-z_]+\.py)", own):
-            check(f"/{name}: Tools/{tool} exists", os.path.isfile(os.path.join(TOOLS, tool)), tool)
+        for tool in re.findall(r"Tools/([a-z_]+\.py)", text):
+            where = TOOLS
+            if tool == "dice_apply.py":  # the one script of the sibling folder (Dice auto-apply) that /connect runs
+                check(f"/{name}: names ../dice-auto-apply with it", "../dice-auto-apply" in text)
+                where = os.path.join(os.path.dirname(FOLDER), "dice-auto-apply", "Tools")
+            check(f"/{name}: Tools/{tool} exists", os.path.isfile(os.path.join(where, tool)), tool)
         for sub in re.findall(r"tracker_tool\.py ([a-z][a-z-]+)", text):
             check(f"/{name}: tracker_tool.py {sub} exists", sub in subs, sub)
         for sec in re.findall(r"Section (10[A-C])", text):

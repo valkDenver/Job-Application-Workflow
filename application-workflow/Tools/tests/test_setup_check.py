@@ -419,7 +419,6 @@ def test_connect_skill_text():
         return
     t = open(skill, encoding="utf-8").read()
     check("skill has a description", re.search(r"^description: \S.{10,}", t, re.M) is not None)
-    check("git pull only for a git clone", "git pull" in t and re.search(r"only if.{0,80}git clone|git clone.{0,80}only", t, re.I | re.S) is not None)
     check("asks for the portal address from the welcome message", "welcome message" in t and "address" in t)
     check("runs setup_check --connect", "python Tools/setup_check.py --connect" in t and "python3" in t)
     check("never asks to paste into the chat", re.search(r"never (ask me to )?paste", t, re.I) is not None
@@ -427,12 +426,19 @@ def test_connect_skill_text():
     check("runs Dice doctor when ../dice-auto-apply exists", "../dice-auto-apply" in t and "dice_apply.py doctor" in t)
     check("offers to remove PLATFORM_* variables on a yes", "NOTE:" in t and "PLATFORM_URL" in t and "PLATFORM_KEY" in t
           and re.search(r"[^a-z]yes[^a-z]", t, re.I) is not None)
+    check("git clone detected by a command, and a failed pull stops", "rev-parse --is-inside-work-tree" in t and re.search(r"git pull. fails, STOP", t) is not None)
+    check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "Click Connect my tools again, then say done.",
+          "does not hold your setup text", "not supported on this system", "Anything else")))
+    check("restart Claude Desktop after removing the old variables", re.search(r"quit Claude Desktop fully", t) is not None)
     check("names the portal button", "Connect my tools" in t)
     check("no hosting name or web address", not re.search(r"https?://|onrender|render\.com|\.com/", t, re.I), t)
     setup = open(os.path.join(FOLDER, "0 - Setup.txt"), encoding="utf-8").read()
     m5 = re.search(r"^5\. .*?(?=^6\. )", setup, re.S | re.M)
     m7 = re.search(r"^7\. .*?(?=^8\. )", setup, re.S | re.M)
-    check("setup step 5 names /connect", bool(m5) and "/connect" in m5.group(0))
+    check("setup step 5 names /connect and runs it within setup", bool(m5) and "/connect" in m5.group(0) and "right here" in m5.group(0))
+    m8 = re.search(r"^8\. .*?(?=^RULES)", setup, re.S | re.M)
+    check("setup step 8: platform candidates skip Drive/sharing and open the portal", bool(m8) and "apply only to an Excel tracker" in m8.group(0)
+          and "portal address" in m8.group(0))
     check("setup step 7 says jobs arrive by the feed", bool(m7) and "feed" in m7.group(0).lower() and "/connect" in m7.group(0))
 
 
