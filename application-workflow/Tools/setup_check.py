@@ -267,10 +267,34 @@ def connect():
         pc.store_save(conn)
     except (OSError, ValueError):
         return refused("The connection could not be saved in this computer's credential store. Nothing was changed.")
-    with open(os.path.join(FOLDER, "platform.json"), "w", encoding="utf-8") as f:
-        json.dump({"tracker_backend": "db", "portal_url": conn["url"]}, f)
-    with open(TRACKER_TXT, "w", encoding="utf-8") as f:
-        f.write(PLATFORM_TRACKER + "\n")
+    written = []  # (path, previous bytes or None) for what this run wrote, to put back if a later step fails
+    for path, text in ((os.path.join(FOLDER, "platform.json"), json.dumps({"tracker_backend": "db", "portal_url": conn["url"]})),
+                       (TRACKER_TXT, PLATFORM_TRACKER + "\n")):
+        try:
+            try:
+                with open(path, "rb") as f:
+                    before = f.read()
+            except FileNotFoundError:
+                before = None
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            written.append((path, before))
+        except OSError:
+            for p, old in reversed(written):
+                try:
+                    if old is None:
+                        os.remove(p)
+                    else:
+                        with open(p, "wb") as f:
+                            f.write(old)
+                except OSError:
+                    pass
+            try:
+                pc.store_delete()
+            except (OSError, ValueError):
+                pass
+            return refused("%s could not be written, so nothing was connected. Check that the folder is not read-only or locked, then type /connect again."
+                           % os.path.basename(path))
     try:
         pc.clipboard_clear()
     except (OSError, ValueError):
@@ -284,8 +308,10 @@ def connect():
 def disconnect():
     try:
         connect_module().store_delete()
-    except (OSError, ValueError):
+    except ValueError:  # not supported on this system: nothing was ever stored
         pass
+    except OSError:
+        return refused("The kept connection could not be removed from this computer's credential store. Close what is using it and try again.")
     print("DISCONNECTED")
     return 0
 

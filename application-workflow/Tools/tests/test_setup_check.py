@@ -239,8 +239,9 @@ class Connect:
     """Stand-in for platform_connect: a clipboard and a credential store held in memory."""
     parse_setup = staticmethod(PC.parse_setup)
 
-    def __init__(self, clip):
+    def __init__(self, clip, save_error=None, delete_error=None):
         self.clip, self.saved, self.deleted = clip, None, 0
+        self.save_error, self.delete_error = save_error, delete_error
 
     def clipboard_read(self):
         return self.clip
@@ -249,10 +250,15 @@ class Connect:
         self.clip = ""
 
     def store_save(self, conn):
+        if self.save_error:
+            raise self.save_error
         self.saved = dict(conn)
 
     def store_delete(self):
+        if self.delete_error:
+            raise self.delete_error
         self.deleted += 1
+        self.saved = None
         return True
 
 
@@ -269,8 +275,8 @@ class ConnectPlatform:
         return ["Job ID", "Date Found"], self.rows
 
 
-def run_connect(d, clip, platform_stub=None, *args, env=None):
-    conn, plat = Connect(clip), platform_stub or ConnectPlatform()
+def run_connect(d, clip, platform_stub=None, *args, env=None, conn=None):
+    conn, plat = conn or Connect(clip), platform_stub or ConnectPlatform()
     saved = S.CONNECT, S.PLATFORM
     S.CONNECT, S.PLATFORM = conn, plat
     old = {k: os.environ.pop(k, None) for k in ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET")}
@@ -360,8 +366,42 @@ def test_connect_never_prints_secret():
         outs = [run_connect(d, setup_text(), None, "--connect")[1]]
         outs.append(run_connect(d, setup_text(), ConnectPlatform(error=Platform.PlatformError("NO_KEY")), "--connect")[1])
         outs.append(run_connect(d, "junk", None, "--connect")[1])
+        env = {"PLATFORM_URL": "https://old.example.com", "PLATFORM_CLIENT_ID": "x", "PLATFORM_CLIENT_SECRET": "y"}
+        outs.append(run_connect(d, setup_text(), None, "--connect", env=env)[1])
+    with tempfile.TemporaryDirectory() as d:
+        book = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        open(book, "wb").write(b"edited")
+        open(os.path.join(d, "tracker_path.txt"), "w").write(book + "\n")
+        outs.append(run_connect(d, setup_text(hashlib.sha256(b"x").hexdigest()), None, "--connect")[1])
+    with tempfile.TemporaryDirectory() as d:
         for o in outs:
             check("no secret or key in output", SECRET not in o and KEY not in o and PC.PREFIX not in o, o)
+
+
+def test_connect_save_failure_leaves_nothing():
+    with tempfile.TemporaryDirectory() as d:
+        c = Connect(setup_text(), save_error=OSError("no"))
+        rc, out, conn, plat = run_connect(d, None, None, "--connect", conn=c)
+        check("save failure: REFUSED exit 2, nothing written, clipboard kept", rc == 2 and out.startswith("REFUSED: ") and files(d) == []
+              and conn.saved is None and conn.clip != "" and SECRET not in out, out)
+
+
+def test_connect_file_write_failure_undoes():
+    for blocked in ("platform.json", "tracker_path.txt"):
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, blocked))  # a folder where the file should go: writing it fails
+            rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect")
+            other = "tracker_path.txt" if blocked == "platform.json" else "platform.json"
+            check("write failure (%s): REFUSED naming the file, exit 2" % blocked, rc == 2 and out.startswith("REFUSED: ") and blocked in out, out)
+            check("write failure (%s): store undone, clipboard kept, other file not left" % blocked,
+                  conn.saved is None and conn.deleted == 1 and conn.clip != "" and not os.path.exists(os.path.join(d, other)), files(d))
+
+
+def test_disconnect_failure_is_refused():
+    with tempfile.TemporaryDirectory() as d:
+        c = Connect("", delete_error=OSError("locked"))
+        rc, out, conn, plat = run_connect(d, None, None, "--disconnect", conn=c)
+        check("disconnect failure: REFUSED, exit 2, no DISCONNECTED", rc == 2 and out.startswith("REFUSED: ") and "DISCONNECTED" not in out, out)
 
 
 def test_disconnect():
