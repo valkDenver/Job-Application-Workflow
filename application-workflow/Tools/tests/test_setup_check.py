@@ -219,6 +219,159 @@ def test_tracker_compared_with_the_template():
             T.TRACKER_TXT = saved
         check("after add-columns and extend-ranges the tracker is up to date", S.check_tracker(mine) == "", S.check_tracker(mine))
 
+
+# ---- --connect and --disconnect (clipboard, credential store and platform are stand-ins)
+import base64, hashlib, json
+import platform_connect as PC
+
+SECRET, KEY = "s3cret-value-xyz", "key-value-abc"
+
+
+def setup_text(sha=None, **over):
+    data = {"url": "https://tracker.example.com", "client_id": "cid-1", "client_secret": SECRET, "key": KEY,
+            "candidate": "alex", "imported_sha256": sha}
+    data.update(over)
+    raw = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+    return PC.PREFIX + raw
+
+
+class Connect:
+    """Stand-in for platform_connect: a clipboard and a credential store held in memory."""
+    parse_setup = staticmethod(PC.parse_setup)
+
+    def __init__(self, clip):
+        self.clip, self.saved, self.deleted = clip, None, 0
+
+    def clipboard_read(self):
+        return self.clip
+
+    def clipboard_clear(self):
+        self.clip = ""
+
+    def store_save(self, conn):
+        self.saved = dict(conn)
+
+    def store_delete(self):
+        self.deleted += 1
+        return True
+
+
+class ConnectPlatform:
+    PlatformError = Platform.PlatformError
+
+    def __init__(self, rows=None, error=None):
+        self.rows, self.error, self.envs = rows if rows is not None else [["JOB-1001", "2026-11-20"], ["JOB-1002", "2026-12-01 09:00"]], error, []
+
+    def table(self, env=None):
+        self.envs.append(env)
+        if self.error:
+            raise self.error
+        return ["Job ID", "Date Found"], self.rows
+
+
+def run_connect(d, clip, platform_stub=None, *args, env=None):
+    conn, plat = Connect(clip), platform_stub or ConnectPlatform()
+    saved = S.CONNECT, S.PLATFORM
+    S.CONNECT, S.PLATFORM = conn, plat
+    old = {k: os.environ.pop(k, None) for k in ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET")}
+    os.environ.update(env or {})
+    try:
+        rc, out = run(d, *args)
+    finally:
+        S.CONNECT, S.PLATFORM = saved
+        for k in old:
+            os.environ.pop(k, None)
+            if old[k] is not None:
+                os.environ[k] = old[k]
+    return rc, out, conn, plat
+
+
+def files(d):
+    return sorted(os.listdir(d))
+
+
+def test_connect_happy():
+    with tempfile.TemporaryDirectory() as d:
+        rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect")
+        check("connect: exit 0 and CONNECTED line", rc == 0 and "CONNECTED: as alex (2 jobs, newest found 2026-12-01)" in out, out)
+        check("connect: saved to the store", conn.saved and conn.saved["client_secret"] == SECRET and conn.saved["candidate"] == "alex", conn.saved)
+        check("connect: clipboard cleared", conn.clip == "")
+        check("connect: platform.json", json.load(open(os.path.join(d, "platform.json"))) == {"tracker_backend": "db", "portal_url": "https://tracker.example.com"})
+        check("connect: tracker_path.txt", open(os.path.join(d, "tracker_path.txt")).read().strip() == "platform")
+        check("connect: test call used the parsed settings, before saving", plat.envs and plat.envs[0]["PLATFORM_CLIENT_SECRET"] == SECRET and plat.envs[0]["PLATFORM_KEY"] == KEY, plat.envs)
+        check("connect: no NOTE without env", "NOTE" not in out, out)
+
+
+def test_connect_other_clipboard_untouched():
+    with tempfile.TemporaryDirectory() as d:
+        rc, out, conn, plat = run_connect(d, "just some text I copied", None, "--connect")
+        check("other clipboard: REFUSED, exit 2", rc == 2 and out.startswith("REFUSED: "), out)
+        check("other clipboard: unchanged", conn.clip == "just some text I copied")
+        check("other clipboard: no files, nothing saved or sent", files(d) == [] and conn.saved is None and not plat.envs, files(d))
+
+
+def test_connect_old_setup_refused():
+    with tempfile.TemporaryDirectory() as d:
+        err = Platform.PlatformError("NO_KEY: this key is not valid.")
+        rc, out, conn, plat = run_connect(d, setup_text(), ConnectPlatform(error=err), "--connect")
+        check("old setup: REFUSED quoting the platform", rc == 2 and "REFUSED: " in out and "NO_KEY: this key is not valid." in out
+              and "Click Connect my tools again, then say done." in out, out)
+        check("old setup: nothing saved, no files, clipboard kept", conn.saved is None and files(d) == [] and conn.clip != "")
+
+
+def test_connect_guard_changed_workbook():
+    with tempfile.TemporaryDirectory() as d:
+        book = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        open(book, "wb").write(b"original")
+        open(os.path.join(d, "tracker_path.txt"), "w").write(book + "\n")
+        sha = hashlib.sha256(b"original").hexdigest()
+        rc, out, conn, plat = run_connect(d, setup_text(sha), None, "--connect")
+        check("guard: same hash connects", rc == 0 and "CONNECTED" in out, out)
+    with tempfile.TemporaryDirectory() as d:
+        book = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        open(book, "wb").write(b"edited later")
+        open(os.path.join(d, "tracker_path.txt"), "w").write(book + "\n")
+        rc, out, conn, plat = run_connect(d, setup_text(hashlib.sha256(b"original").hexdigest()), None, "--connect")
+        check("guard: different hash REFUSED with the plain text", rc == 2 and "REFUSED: Your Excel tracker changed after the move. Ask the owner to import "
+              "it again (before you connect), then type /connect again." in out, out)
+        check("guard: nothing sent, saved or cleared", not plat.envs and conn.saved is None and conn.clip != "" and "platform.json" not in files(d))
+
+
+def test_connect_guard_skipped_for_new():
+    with tempfile.TemporaryDirectory() as d:
+        book = os.path.join(d, "Master Job Tracker - Mine.xlsx")
+        open(book, "wb").write(b"anything")
+        open(os.path.join(d, "tracker_path.txt"), "w").write(book + "\n")
+        rc, out, conn, plat = run_connect(d, setup_text(None), None, "--connect")
+        check("no hash: guard skipped", rc == 0 and "CONNECTED" in out, out)
+
+
+def test_connect_note_when_env_set():
+    with tempfile.TemporaryDirectory() as d:
+        env = {"PLATFORM_URL": "https://old.example.com", "PLATFORM_CLIENT_ID": "x", "PLATFORM_CLIENT_SECRET": "y"}
+        rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect", env=env)
+        check("env set: CONNECTED then the NOTE", rc == 0 and "CONNECTED" in out and
+              "NOTE: Older settings (PLATFORM_* user environment variables) are still in use; they win over this connection." in out, out)
+        check("env set: the test call still used the new settings", plat.envs[0]["PLATFORM_URL"] == "https://tracker.example.com", plat.envs)
+
+
+def test_connect_never_prints_secret():
+    with tempfile.TemporaryDirectory() as d:
+        outs = [run_connect(d, setup_text(), None, "--connect")[1]]
+        outs.append(run_connect(d, setup_text(), ConnectPlatform(error=Platform.PlatformError("NO_KEY")), "--connect")[1])
+        outs.append(run_connect(d, "junk", None, "--connect")[1])
+        for o in outs:
+            check("no secret or key in output", SECRET not in o and KEY not in o and PC.PREFIX not in o, o)
+
+
+def test_disconnect():
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "platform.json"), "w").write('{"tracker_backend": "db"}')
+        rc, out, conn, plat = run_connect(d, "", None, "--disconnect")
+        check("disconnect: DISCONNECTED, store deleted", rc == 0 and out.strip() == "DISCONNECTED" and conn.deleted == 1, out)
+        check("disconnect: platform.json left alone", open(os.path.join(d, "platform.json")).read() == '{"tracker_backend": "db"}')
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

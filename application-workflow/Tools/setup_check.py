@@ -2,6 +2,9 @@
 
 Usage (from the application-workflow folder; python3 on a Mac):
   python Tools/setup_check.py [--tracker <file.xlsx>] [--profile <file.txt>] [--fix]
+  python Tools/setup_check.py --connect      read the setup text from the clipboard, test it, keep it in the system's credential store,
+                                             switch to database mode; prints CONNECTED: ... or REFUSED: <reason> (exit 2); never the secret
+  python Tools/setup_check.py --disconnect   delete the kept connection (platform.json is left alone); prints DISCONNECTED
 
 Checks:
   Python 3.9 or later
@@ -21,7 +24,7 @@ Without --fix it changes nothing. --fix only:
     tools ignore its content there)
 Exit code 0 = all OK, 1 = something to fix.
 """
-import argparse, glob, importlib, importlib.util, os, re, shutil, subprocess, sys
+import argparse, glob, hashlib, importlib, importlib.util, json, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = os.path.dirname(HERE)
@@ -211,16 +214,98 @@ def platform():
     return PLATFORM
 
 
+CONNECT = None  # platform_connect, or a stand-in in tests (clipboard, credential store, setup parser)
+ENV_NAMES = ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def connect_module():
+    global CONNECT
+    if CONNECT is None:
+        sys.path.insert(0, HERE)
+        import platform_connect
+        CONNECT = platform_connect
+    return CONNECT
+
+
+def refused(why):
+    print("REFUSED: " + why)
+    return 2
+
+
+def connect():
+    """--connect: clipboard -> parse -> lost-edits guard -> test call (settings passed explicitly, nothing saved yet) -> save. Result
+    lines only: never the setup text, the secret or the key."""
+    pc = connect_module()
+    try:
+        conn = pc.parse_setup(pc.clipboard_read())
+    except ValueError as e:
+        if str(e) == "not supported":
+            return refused("Connecting from the clipboard is not supported on this system.")
+        return refused("The clipboard does not hold your setup text. Click Connect my tools in the portal, then type /connect again.")
+    except OSError:
+        return refused("The clipboard could not be read; close what is using it and type /connect again.")
+    saved = saved_tracker()
+    if conn["imported_sha256"] and saved and saved.lower().endswith(".xlsx") and os.path.isfile(saved):
+        try:
+            with open(saved, "rb") as f:
+                same = hashlib.sha256(f.read()).hexdigest() == conn["imported_sha256"].lower()
+        except OSError:
+            same = False
+        if not same:
+            return refused("Your Excel tracker changed after the move. Ask the owner to import it again (before you connect), then type /connect again.")
+    env = {"PLATFORM_URL": conn["url"], "PLATFORM_CLIENT_ID": conn["client_id"], "PLATFORM_CLIENT_SECRET": conn["client_secret"],
+           "PLATFORM_KEY": conn["key"]}
+    client = platform()
+    try:
+        cols, rows = client.table(env=env)
+    except client.PlatformError as e:
+        return refused("%s Click Connect my tools again, then say done." % e)
+    found = cols.index("Date Found") if "Date Found" in cols else None
+    days = sorted(m.group(0) for r in rows if found is not None and (m := DAY.search(r[found] if found < len(r) else "")))
+    try:
+        pc.store_save(conn)
+    except (OSError, ValueError):
+        return refused("The connection could not be saved in this computer's credential store. Nothing was changed.")
+    with open(os.path.join(FOLDER, "platform.json"), "w", encoding="utf-8") as f:
+        json.dump({"tracker_backend": "db", "portal_url": conn["url"]}, f)
+    with open(TRACKER_TXT, "w", encoding="utf-8") as f:
+        f.write(PLATFORM_TRACKER + "\n")
+    try:
+        pc.clipboard_clear()
+    except (OSError, ValueError):
+        pass
+    print("CONNECTED: as %s (%d jobs, newest found %s)" % (conn["candidate"], len(rows), days[-1] if days else "none"))
+    if all(str(os.environ.get(k) or "").strip() for k in ENV_NAMES):
+        print("NOTE: Older settings (PLATFORM_* user environment variables) are still in use; they win over this connection.")
+    return 0
+
+
+def disconnect():
+    try:
+        connect_module().store_delete()
+    except (OSError, ValueError):
+        pass
+    print("DISCONNECTED")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tracker")
     ap.add_argument("--profile")
     ap.add_argument("--fix", action="store_true")
+    ap.add_argument("--connect", action="store_true")
+    ap.add_argument("--disconnect", action="store_true")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
+    if a.connect:
+        return connect()
+    if a.disconnect:
+        return disconnect()
     r = Report()
     print("Checking with %s (Python %s)" % (sys.executable, sys.version.split()[0]))
 
