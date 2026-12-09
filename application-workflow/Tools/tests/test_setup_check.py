@@ -91,6 +91,45 @@ def test_database_mode_reported():
         check("db mode: missing settings are named", rc == 1 and "PLATFORM_KEY" in out, out)
 
 
+def test_db_mode_tracker_path_missing_is_a_fix():
+    """Database mode (Phase 4, gate finding 1): the candidate skills and Dice's doctor stop without tracker_path.txt, so it must say
+    platform there (the tools ignore its content in database mode)."""
+    with tempfile.TemporaryDirectory() as d:
+        rc, out = run_with(d, Platform("db", {"candidate": "alex", "name": "Alex"}))
+        check("db mode, no tracker_path.txt: a FIX line naming it", "FIX  tracker_path.txt" in out and "--fix" in out, out)
+        check("db mode, no --fix: nothing written", not os.path.exists(os.path.join(d, "tracker_path.txt")))
+
+
+def test_db_mode_fix_writes_platform():
+    with tempfile.TemporaryDirectory() as d:
+        rc, out = run_with(d, Platform("db", {"candidate": "alex", "name": "Alex"}), "--fix")
+        got = open(os.path.join(d, "tracker_path.txt"), encoding="utf-8").read()
+        check("db mode --fix: tracker_path.txt says platform", got == S.PLATFORM_TRACKER + "\n", repr(got))
+        check("db mode --fix: the line is OK", "OK   tracker_path.txt: platform" in out, out)
+        rc, out = run_with(d, Platform("db", {"candidate": "alex", "name": "Alex"}))
+        check("db mode, already right: OK without --fix", "OK   tracker_path.txt: platform" in out and "FIX  tracker_path.txt" not in out, out)
+
+
+def test_db_mode_keeps_a_workbook_path():
+    """A candidate who moved keeps their old workbook path until --fix; --fix replaces it and says the workbook is no longer used."""
+    with tempfile.TemporaryDirectory() as d:
+        old = os.path.join(d, "Master Job Tracker - Alex.xlsx")
+        open(os.path.join(d, "tracker_path.txt"), "w", encoding="utf-8").write(old + "\n")
+        rc, out = run_with(d, Platform("db", {"candidate": "alex", "name": "Alex"}))
+        check("db mode, a workbook path: FIX, file unchanged", "FIX  tracker_path.txt" in out
+              and open(os.path.join(d, "tracker_path.txt"), encoding="utf-8").read().strip() == old, out)
+        rc, out = run_with(d, Platform("db", {"candidate": "alex", "name": "Alex"}), "--fix")
+        check("db mode --fix: replaced by platform", open(os.path.join(d, "tracker_path.txt"), encoding="utf-8").read().strip() == "platform")
+        check("db mode --fix: says the old workbook is no longer used", old in out and "no longer used" in out, out)
+    with tempfile.TemporaryDirectory() as d:
+        run_with(d, Platform("db", PlatformErrorFor("down")), "--fix")
+        check("db mode --fix while the platform does not answer: nothing written", not os.path.exists(os.path.join(d, "tracker_path.txt")))
+
+
+def PlatformErrorFor(text):
+    return Platform.PlatformError(text)
+
+
 def test_tracker_checks():
     with tempfile.TemporaryDirectory() as d:
         renamed = os.path.join(d, "Master Job Tracker - Me.xlsx")
