@@ -166,7 +166,7 @@ What you do once (the owner tells you when, and sends you the portal address in 
 2. Go back to Claude and say **done**. Claude reads the setup from your clipboard itself (never paste it into the chat) and says `CONNECTED: as <you> (<n> jobs, ...)`. On a Mac, `/connect` uses `python3`.
 3. If Dice auto-apply is installed next to this folder, `/connect` also runs its health check.
 
-If you set this up the older way (four `PLATFORM_*` user environment variables and a key from "Get a key for my tools"), those settings still work and win over `/connect`; `/connect` offers to remove them. Run `python Tools/setup_check.py` to see `tracker: on the platform, as <you>`.
+If you set this up the older way (four `PLATFORM_*` user environment variables and a key from "Get a key for my tools"), `/connect` replaces them: they are no longer used once you connect, and `/connect` offers to remove them as a tidy-up. Run `python Tools/setup_check.py` to see `tracker: on the platform, as <you>`.
 
 Nothing new to install. Resume files stay on your computer, and their checks still run there. Use the portal instead of "Start
 Tracker Viewer" (in database mode the local viewer says so and does not start: the workbook is no longer kept up to date). Every tracker step needs the internet;

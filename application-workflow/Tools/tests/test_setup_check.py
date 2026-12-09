@@ -340,7 +340,7 @@ def test_connect_guard_changed_workbook():
         rc, out, conn, plat = run_connect(d, setup_text(hashlib.sha256(b"original").hexdigest()), None, "--connect")
         check("guard: different hash REFUSED with the plain text", rc == 2 and "REFUSED: Your Excel tracker changed after the move. Ask the owner to import "
               "it again (before you connect), then type /connect again." in out, out)
-        check("guard: nothing sent, saved or cleared", not plat.envs and conn.saved is None and conn.clip != "" and "platform.json" not in files(d))
+        check("guard: nothing sent or saved, clipboard cleared", not plat.envs and conn.saved is None and conn.clip == "" and "platform.json" not in files(d))
 
 
 def test_connect_guard_skipped_for_new():
@@ -357,8 +357,47 @@ def test_connect_note_when_env_set():
         env = {"PLATFORM_URL": "https://old.example.com", "PLATFORM_CLIENT_ID": "x", "PLATFORM_CLIENT_SECRET": "y"}
         rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect", env=env)
         check("env set: CONNECTED then the NOTE", rc == 0 and "CONNECTED" in out and
-              "NOTE: Older settings (PLATFORM_* user environment variables) are still in use; they win over this connection." in out, out)
+              "NOTE: Your older PLATFORM_* settings are no longer used (this connection replaces them); you can remove them." in out, out)
         check("env set: the test call still used the new settings", plat.envs[0]["PLATFORM_URL"] == "https://tracker.example.com", plat.envs)
+
+
+def test_connect_refused_clipboard_rules():
+    with tempfile.TemporaryDirectory() as d:  # lost-edits refusal: the clipboard holds a live key, so it is cleared
+        book = os.path.join(d, "t.xlsx")
+        open(book, "wb").write(b"edited")
+        open(os.path.join(d, "tracker_path.txt"), "w").write(book + "\n")
+        rc, out, conn, plat = run_connect(d, setup_text("0" * 64), None, "--connect")
+        check("lost-edits refusal clears the clipboard", rc == 2 and "changed after the move" in out and conn.clip == "", (rc, out, conn.clip))
+
+
+class FailMidWrite:
+    """open() stand-in: writing the named file truncates it, then fails."""
+    def __init__(self, name):
+        self.name, self.real = name, open
+
+    def __call__(self, path, mode="r", *a, **k):
+        f = self.real(path, mode, *a, **k)
+        if os.path.basename(str(path)) == self.name and mode == "w":
+            class Bad:
+                def __enter__(s): return s
+                def __exit__(s, *x): f.close()
+                def write(s, text): raise OSError("disk full")
+            return Bad()
+        return f
+
+
+def test_connect_truncating_write_failure_restores():
+    import builtins
+    with tempfile.TemporaryDirectory() as d:
+        target = os.path.join(d, "platform.json")
+        open(target, "wb").write(b'{"old": true}')
+        real = builtins.open
+        builtins.open = FailMidWrite("platform.json")
+        try:
+            rc, out, conn, plat = run_connect(d, setup_text(), None, "--connect")
+        finally:
+            builtins.open = real
+        check("mid-write failure: REFUSED, old bytes restored", rc == 2 and open(target, "rb").read() == b'{"old": true}', (rc, out))
 
 
 def test_connect_never_prints_secret():
@@ -429,7 +468,9 @@ def test_connect_skill_text():
     check("git clone detected by a command, and a failed pull stops", "rev-parse --is-inside-work-tree" in t and re.search(r"git pull. fails, STOP", t) is not None)
     check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "Click Connect my tools again, then say done.",
           "does not hold your setup text", "not supported on this system", "Anything else")))
-    check("restart Claude Desktop after removing the old variables", re.search(r"quit Claude Desktop fully", t) is not None)
+    check("old settings are tidy-up, no restart", "no longer used" in t and "quit Claude Desktop" not in t and "wins" not in t)
+    check("restart advice dropped; /setup carry-on kept", "say the setup line again" in t)
+    check("clipboard-not-setup branch is bounded to twice", re.search(r"does not hold your setup text.{0,300}At most twice", t, re.S) is not None)
     check("names the portal button", "Connect my tools" in t)
     check("no hosting name or web address", not re.search(r"https?://|onrender|render\.com|\.com/", t, re.I), t)
     setup = open(os.path.join(FOLDER, "0 - Setup.txt"), encoding="utf-8").read()

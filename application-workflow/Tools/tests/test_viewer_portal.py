@@ -87,6 +87,9 @@ def main():
           and code.index("portalGet('/api/connect')") < code.index("portalPost('/api/connect',{})"))
     check("connect copies the setup text and toasts the exact success text",
           "navigator.clipboard.writeText(o.setup)" in code and "toast('Copied. Go back to Claude and say done.')" in code)
+    check("cancelling Show it toasts that nothing was copied",
+          "toast('Not copied. Click Connect my tools again when you are ready.',true)" in code and "if(confirm('Could not copy it automatically. Show it?'))" in code
+          and "else toast('Not copied." in code)
     check("on a clipboard failure the setup text is offered through Show it and prompt()",
           "Show it?'))prompt(" in code and "prompt('Your setup text. Copy all of it, then go back to Claude and say done:',o.setup)" in code)
     check("the setup text never reaches the DOM or the log",

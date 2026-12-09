@@ -17,7 +17,7 @@ If I said "disconnect" or "go back to Excel", go to GOING BACK at the end instea
    - `REFUSED: ...`: show me the reason in plain words and act on it by its text:
      - "Your Excel tracker changed after the move": tell me to ask the owner to import my tracker again, then stop.
      - Ends with "Click Connect my tools again, then say done." (the portal did not accept the setup: it is old or has expired): ask me to click **Connect my tools** again and say done, then run the command again. At most twice; after that stop and tell me to contact the owner.
-     - "The clipboard does not hold your setup text": I copied something else; ask me to click **Connect my tools** again, then say done.
+     - "The clipboard does not hold your setup text": I copied something else; ask me to click **Connect my tools** again, then say done, and run the command again. At most twice; after that stop and tell me to contact the owner.
      - "Connecting from the clipboard is not supported on this system": stop; tell me the owner can set it up for me with environment variables.
      - Anything else: repeat the message to me in plain words and stop.
    - If it also prints a line starting `NOTE:` about older settings (`PLATFORM_*` user environment variables), go to OLD SETTINGS below.
@@ -26,10 +26,10 @@ If I said "disconnect" or "go back to Excel", go to GOING BACK at the end instea
 
 6. FINISH. Run `python Tools/setup_check.py` and tell me in one line that my tracker is now on the portal and new jobs arrive there from the job feed on their own (no /get-jobs needed). Remind me to open the portal address from my welcome message instead of "Start Tracker Viewer".
 
-OLD SETTINGS. Tell me in plain words that my older settings (the `PLATFORM_URL`, `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY` user variables) are still in use and win over this connection, and offer to remove them. Only on my yes:
+OLD SETTINGS. Tell me in plain words that my older settings (the `PLATFORM_URL`, `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY` user variables) are no longer used, because this connection replaces them, and offer to remove them as a tidy-up. Only on my yes:
    - Windows: run `[Environment]::SetEnvironmentVariable('PLATFORM_URL',$null,'User')` and the same for `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY`.
    - Mac: they live in my shell profile (`~/.zshrc` or `~/.bash_profile`). Do not edit it; tell me which lines to remove (the ones that set those four names), and wait for me.
-   Then say plainly: this Claude window still holds the old values, so please quit Claude Desktop fully and open it again once (the connection is already saved; I do not need to connect again). After I reopen it, I type /connect again only if I want to carry on from the next step (step 5, the Dice check); otherwise I am done.
-   On my no, leave them and tell me they will keep winning until they are removed.
+   No restart is needed for my tools; the connection is already in use. Then carry on with step 5. If I came here from /setup, tell me to say the setup line again to carry on.
+   On my no, leave them; they are harmless.
 
 GOING BACK. Only on my clear yes: run `python Tools/setup_check.py --disconnect` and tell me its result (DISCONNECTED, or the REFUSED reason in plain words). Going back to Excel also needs the owner's export of my tracker and `platform.json` deleted in this folder (the README's "Database mode" says how); tell me to ask the person who onboarded me, and do not delete anything myself without my yes.

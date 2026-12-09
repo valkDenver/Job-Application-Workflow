@@ -88,12 +88,15 @@ def test_store_stand_in_roundtrip():
         P.STORE = None
 
 
-def test_settings_env_wins_over_store():
+def test_settings_store_wins_over_env():
     P.STORE = StandIn(CONN)
     try:
-        check("env wins", C.settings(ENV, store=P.store_load) == ("https://env.example.com", "env-id", "env-secret", "env-key"))
-        partial = {k: v for k, v in ENV.items() if k != "PLATFORM_CLIENT_SECRET"}
-        check("partial env falls to store", C.settings(partial, store=P.store_load)[0] == CONN["url"])
+        check("store wins", C.settings(ENV, store=P.store_load) == (CONN["url"], CONN["client_id"], CONN["client_secret"], CONN["key"]))
+    finally:
+        P.STORE = None
+    P.STORE = StandIn()
+    try:
+        check("env used when nothing is stored", C.settings(ENV, store=P.store_load) == ("https://env.example.com", "env-id", "env-secret", "env-key"))
     finally:
         P.STORE = None
 

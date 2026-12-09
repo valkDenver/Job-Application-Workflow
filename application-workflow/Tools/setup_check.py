@@ -253,6 +253,10 @@ def connect():
         except OSError:
             same = False
         if not same:
+            try:
+                pc.clipboard_clear()  # the clipboard holds a setup with a live key
+            except (OSError, ValueError):
+                pass
             return refused("Your Excel tracker changed after the move. Ask the owner to import it again (before you connect), then type /connect again.")
     env = {"PLATFORM_URL": conn["url"], "PLATFORM_CLIENT_ID": conn["client_id"], "PLATFORM_CLIENT_SECRET": conn["client_secret"],
            "PLATFORM_KEY": conn["key"]}
@@ -262,7 +266,13 @@ def connect():
     except client.PlatformError as e:
         return refused("%s Click Connect my tools again, then say done." % e)
     found = cols.index("Date Found") if "Date Found" in cols else None
-    days = sorted(m.group(0) for r in rows if found is not None and (m := DAY.search(r[found] if found < len(r) else "")))
+    days = []
+    if found is not None:
+        for r in rows:
+            m = DAY.search(r[found] if found < len(r) else "")
+            if m:
+                days.append(m.group(0))
+        days.sort()
     try:
         pc.store_save(conn)
     except (OSError, ValueError):
@@ -276,9 +286,9 @@ def connect():
                     before = f.read()
             except FileNotFoundError:
                 before = None
+            written.append((path, before))  # recorded before the write truncates it, so a failed write is put back too
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
-            written.append((path, before))
         except OSError:
             for p, old in reversed(written):
                 try:
@@ -301,7 +311,7 @@ def connect():
         pass
     print("CONNECTED: as %s (%d jobs, newest found %s)" % (conn["candidate"], len(rows), days[-1] if days else "none"))
     if all(str(os.environ.get(k) or "").strip() for k in ENV_NAMES):
-        print("NOTE: Older settings (PLATFORM_* user environment variables) are still in use; they win over this connection.")
+        print("NOTE: Your older PLATFORM_* settings are no longer used (this connection replaces them); you can remove them.")
     return 0
 
 
