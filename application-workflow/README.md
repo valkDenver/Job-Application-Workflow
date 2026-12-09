@@ -98,7 +98,7 @@ The sentences below still work too.
 
 Type these starters in Claude Code's Code tab, opened in this folder. The files in brackets are the ones the module needs: name them the first time (for example "my tracker is Master Job Tracker - <your name>.xlsx"); there is nothing to attach.
 
-**Browse the jobs (optional).** Open `Tools/Job Tracker Viewer.html` in Chrome or Edge, press "Open workbook..." and pick your tracker. Filter by priority, niche, portal, pipeline status, C2C status, work arrangement, date found, minimum hourly rate, and whether the recruiter's name, email or phone is known. Click a job for every field and the full description; arrow keys (or j and k) move between jobs, "Pick" collects Job IDs, and the "Copy Module command" buttons copy a ready-to-paste line such as `Run Module 03 (Resume Generator) for JOB-1014`. After you add new jobs, press Reload. Nothing is uploaded. Opened on its own the viewer is read-only; for editing see [the tracker viewer](#the-tracker-viewer-so-you-never-open-excel).
+**Browse the jobs (optional).** Open `Tools/Job Tracker Viewer.html` in Chrome or Edge, press "Open workbook..." and pick your tracker. Filter by priority, niche, portal, pipeline status, C2C status (Verified, Unverified: anything not yet verified, or Unknown: empty), work arrangement, date found, minimum hourly rate, and whether the recruiter's name, email or phone is known. Click a job for every field and the full description; arrow keys (or j and k) move between jobs, "Pick" collects Job IDs, and the "Copy Module command" buttons copy a ready-to-paste line such as `Run Module 03 (Resume Generator) for JOB-1014`. After you add new jobs, press Reload. Nothing is uploaded. Opened on its own the viewer is read-only; for editing see [the tracker viewer](#the-tracker-viewer-so-you-never-open-excel).
 
 **Choose.** Give the Job IDs you want to the next module. You can also mark jobs SHORTLIST (optional; no module requires it).
 
@@ -154,6 +154,24 @@ Double-click `Start Tracker Viewer.bat` (Mac: `Start Tracker Viewer.command`; if
 - **Why a tier:** hover the tier badge on a card to see what is missing, for example "Missing: rate partial; no recruiter phone".
 - **Compact** shows two-line cards so about twice as many jobs fit on screen.
 - **Good to know:** if the workbook is open in Excel, saves are refused (close Excel first). If a module saved the tracker after you opened the page, the viewer says so, reloads, and you repeat the edit; nothing is overwritten. Only your own computer can reach the helper. Without the helper (opening the file directly, or in Safari) the viewer is read-only.
+
+## Database mode (only when the owner moves you)
+
+By default your tracker is the Excel workbook and nothing here changes. When the owner moves you to the online tracker, your tracker
+lives there instead: you see and edit it in the portal in your browser, and Claude's modules and Dice auto-apply keep working exactly as
+before, with the same commands, sending each tracker step to the portal.
+
+What you do once (the owner tells you when, and sends you the portal address in a welcome message):
+1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks for the portal address, then asks you to sign in to the portal in your browser and click **Connect my tools**; the portal copies the setup for you.
+2. Go back to Claude and say **done**. Claude reads the setup from your clipboard itself (never paste it into the chat) and says `CONNECTED: as <you> (<n> jobs, ...)`. On a Mac, `/connect` uses `python3`.
+3. If Dice auto-apply is installed next to this folder, `/connect` also runs its health check.
+
+If you set this up the older way (four `PLATFORM_*` user environment variables and a key from "Get a key for my tools"), `/connect` replaces them: they are no longer used once you connect, and `/connect` offers to remove them as a tidy-up. Run `python Tools/setup_check.py` to see `tracker: on the platform, as <you>`.
+
+Nothing new to install. Resume files stay on your computer, and their checks still run there. Use the portal instead of "Start
+Tracker Viewer" (in database mode the local viewer says so and does not start: the workbook is no longer kept up to date). Every tracker step needs the internet;
+if the portal cannot be reached, the step stops with a plain message and nothing is changed. Going back to Excel is the owner's export of
+your tracker, `python Tools/setup_check.py --disconnect` (or `/connect` and say you want to disconnect; `python3` on a Mac) and deleting `platform.json`.
 
 ## Skipping a job
 

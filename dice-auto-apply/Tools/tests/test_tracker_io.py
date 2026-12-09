@@ -130,6 +130,53 @@ class TrackerIO(unittest.TestCase):
         self.assertEqual(len(list((self.path.parent / "Backups").glob("*.xlsx"))), 1)
 
 
+class StorageLayer(unittest.TestCase):
+    """Dice reads and writes the tracker through application-workflow's storage layer (tracker_store.py, migration Phase 1), so the same
+    code runs on the workbook and, later, the database. Its own refusals stay Dice's."""
+
+    def setUp(self):
+        self.tmp = TempDir()
+        d = self.tmp.__enter__()
+        self.rt = d / "rt"
+        self.rt.mkdir()
+        self.path = make_tracker(d / "Master Job Tracker - Test.xlsx", [job(n) for n in range(1, 3)])
+
+    def tearDown(self):
+        self.tmp.__exit__()
+
+    def test_flush_and_read_go_through_the_store(self):
+        import tracker_store
+        T.queue_add(self.rt, "JOB-1", "note", "through the store")
+        with mock.patch.object(tracker_store, "open_store", wraps=tracker_store.open_store) as opened:
+            self.assertEqual(T.flush(self.path, self.rt)[0], 1)
+            self.assertEqual(len(T.read_jobs(self.path)), 2)
+        writers = [c for c in opened.call_args_list if c.kwargs.get("write")]
+        self.assertEqual(len(writers), 1)
+        self.assertEqual(writers[0].kwargs.get("source"), "dice-auto-apply")
+        self.assertEqual(len(opened.call_args_list), 2)
+        self.assertIn("through the store", row(self.path, "JOB-1")["Notes"])
+
+    def test_store_refusals_are_dices(self):
+        wb = openpyxl.load_workbook(self.path)
+        wb["Master Tracker"].title = "Something Else"
+        wb.save(self.path)
+        T.queue_add(self.rt, "JOB-1", "note", "x")
+        with self.assertRaises(Refused) as e:
+            T.flush(self.path, self.rt)
+        self.assertEqual(str(e.exception), 'The workbook has no "Master Tracker" sheet.')
+        with self.assertRaises(Refused):
+            T.read_jobs(self.path)
+
+    def test_an_empty_sheet_keeps_dices_own_refusal(self):
+        wb = openpyxl.load_workbook(self.path)
+        ws = wb["Master Tracker"]
+        ws.delete_rows(1, ws.max_row)
+        wb.save(self.path)
+        with self.assertRaises(Refused) as e:
+            T.read_jobs(self.path)
+        self.assertEqual(str(e.exception), 'The "Master Tracker" sheet has no "Job ID" column.')
+
+
 def temp_copies():
     import tempfile
     return {f for f in os.listdir(tempfile.gettempdir()) if f.startswith("trk_") and f.endswith(".xlsx")}

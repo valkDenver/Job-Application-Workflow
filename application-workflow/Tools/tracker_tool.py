@@ -144,14 +144,19 @@ Job feed command (candidate-only):
 
 Exit code 0 = done, 2 = refused or not found (the message says why).
 """
-import argparse, datetime as dt, os, re, sys, tempfile
+import argparse, contextlib, datetime as dt, io, os, re, sys
 import openpyxl
-from openpyxl.worksheet.cell_range import MultiCellRange
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import contact_clean as cc
+import tracker_store
+# Every tracker read and write goes through the storage layer (tracker_store.py): Excel today, the database next. These names stay
+# importable from here for the other tools and the tests.
+from tracker_store import (MASTER, JDS, EXCL, KEEP, Refused, track, close_all, norm, text, header_map, need, job_no, guard_writable,
+                           save_atomic, ensure_column, applied_formula, skipped_formula, calls_formula, waiting_formula,
+                           old_dashboard_rows, update_dashboard, OLD_APPLIED, OLD_EXCLUDED_LABEL, CALLS_LABEL, RECRUITER_CALLS_LABEL,
+                           WAITING_LABEL)  # noqa: F401
 
-MASTER, JDS, EXCL = "Master Tracker", "JD Store", "Excluded Jobs"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "CLOSED": 9}  # SKIPPED is handled separately
 SETTABLE = ["Pipeline Status", "Resume Filename", "Resume Path", "Follow-Up Date"]
@@ -186,51 +191,24 @@ RESUME_DATE_COL = "Resume Created Date"  # the day the job's resume was created:
 MILESTONE_FIELDS = ("Email Drafted Date", "Resume Filename", "Resume Path")
 
 
-class Refused(Exception):
-    pass
-
-
-_OPEN = []  # read-only workbooks keep the file open until closed; close them all when a command ends (a long-running helper would otherwise block later saves)
-
-
-def track(wb):
-    _OPEN.append(wb)
-    return wb
-
-
-def close_all():
-    while _OPEN:
-        try:
-            _OPEN.pop().close()
-        except Exception:
-            pass
-
-
 def out(s=""):
     sys.stdout.write(str(s) + "\n")
 
 
-def norm(h):
-    return re.sub(r"\s+", " ", str(h or "")).strip().lower()
+def open_tracker(path, write=False):
+    """The tracker through the storage layer: a workbook path (Excel), or "db:<candidate>" (the database). write=True for a command
+    that changes it (Excel: refused while the workbook is open in Excel)."""
+    # open_read is looked up when the workbook is read, so a replaced one (the publisher's cache, candidate_status.cache_reads) is used
+    return tracker_store.open_store(path, write=write, guard=lambda p: guard_writable(p), saver=lambda wb, p: save_atomic(wb, p),
+                                    reader=lambda p: open_read(p))
 
 
-def text(v):
-    if v is None:
-        return ""
-    if isinstance(v, (dt.datetime, dt.date)):
-        return v.strftime("%Y-%m-%d")
-    return str(v).strip()
-
-
-def header_map(row):
-    return {norm(h): i for i, h in enumerate(row) if norm(h)}
-
-
-def need(hm, name, sheet):
-    i = hm.get(norm(name))
-    if i is None:
-        raise Refused(f'The "{sheet}" sheet has no "{name}" column.')
-    return i
+def find_job(tr, want):
+    """The Master Tracker row of a job, or Refused."""
+    row = tr.find(want)
+    if row is None:
+        raise Refused(f"{want} is not in the Master Tracker.")
+    return row
 
 
 def open_read(path):
@@ -264,15 +242,10 @@ def dated(note):
     return note if DATE_START.match(note) else f"{dt.date.today().isoformat()}: {note}"
 
 
-def job_no(v):
-    m = re.match(r"^JOB-(\d+)$", text(v), re.I)
-    return int(m.group(1)) if m else None
-
-
 # ---------- read commands ----------
 def cmd_get(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER, job=a.job)  # job: a hint (the database reads only that job; a workbook gives every row)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     want = a.job.upper()
@@ -285,8 +258,8 @@ def cmd_get(a):
             out(f"{h}: {text(row[i])}")
     out(f"== {want} (full JD from the JD Store sheet) ==")
     jd = None
-    if JDS in wb.sheetnames:
-        jh, jit = rows_of(wb[JDS])
+    if tr.has_sheet(JDS):
+        jh, jit = tr.table(JDS, job=want)
         jm = header_map(jh)
         ji, jt = need(jm, "Job ID", JDS), need(jm, "Full Job Description", JDS)
         for r in jit:
@@ -330,8 +303,8 @@ def _email_key(v):
 
 
 def cmd_related(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     col = lambda n: hm.get(norm(n))
@@ -480,8 +453,8 @@ def followup_due(status, sent, replied, notes, day):
 
 
 def cmd_followups(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
 
@@ -583,16 +556,16 @@ def cmd_followups(a):
 
 
 def cmd_next_id(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     idc = need(header_map(head), "Job ID", MASTER)
     top = max([n for n in (job_no(r[idc]) for r in it) if n is not None] or [0])
     out(f"JOB-{top + 1:04d}")
 
 
 def cmd_drafted_notes(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc, stc, ntc = need(hm, "Job ID", MASTER), need(hm, "Pipeline Status", MASTER), need(hm, "Notes", MASTER)
     ec = hm.get(norm(EMAIL_COL))
@@ -620,13 +593,13 @@ def stamp(v):
 
 
 def cmd_last_run(a):
-    wb = open_read(a.tracker)
+    tr = open_tracker(a.tracker)
     best = {}
     for name, col in ((MASTER, "Run Timestamp"), (EXCL, "Date and Time of Run")):
-        if name not in wb.sheetnames:
+        if not tr.has_sheet(name):
             best[name] = None
             continue
-        head, it = rows_of(wb[name])
+        head, it = tr.table(name)
         c = need(header_map(head), col, name)
         vals = [(stamp(r[c]), text(r[c])) for r in it if stamp(r[c])]
         best[name] = max(vals) if vals else None
@@ -637,8 +610,8 @@ def cmd_last_run(a):
 
 
 def cmd_summary(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc, stc = need(hm, "Job ID", MASTER), need(hm, "Pipeline Status", MASTER)
     nums, by = [], {}
@@ -651,7 +624,7 @@ def cmd_summary(a):
         by[s] = by.get(s, 0) + 1
     out(f"Total jobs: {len(nums)}")
     if by.get("SKIPPED"):
-        out("Skipped: " + describe_skips(open_read(a.tracker)))
+        out("Skipped: " + describe_skips(tr))
     if nums:
         out(f"First Job ID: JOB-{min(nums):04d}   Last Job ID: JOB-{max(nums):04d}")
         out("By Pipeline Status: " + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
@@ -687,9 +660,9 @@ def resume_note(line):
 
 
 def activity(tracker, since, until):
-    """The report's numbers for since..until (both included), as a dict."""
-    wb = open_read(tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    """The report's numbers for since..until (both included), as a dict. tracker: a path, or a store open_tracker() opened."""
+    tr = tracker if hasattr(tracker, "table") else open_tracker(tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
 
@@ -761,9 +734,9 @@ def attention_facts(tracker, day=None):
     before `day`, no Email Sent Date), 'followups_due': n (followup_due(): the latest email sent in the last 2 working days before `day`,
     no reply, fewer than FOLLOWUP_MAX follow-ups sent)}."""
     day = day or dt.date.today()
-    wb = open_read(tracker)
+    tr = open_tracker(tracker)
     try:
-        head, it = rows_of(sheet(wb, MASTER))
+        head, it = tr.table(MASTER)
         hm = header_map(head)
         idc = need(hm, "Job ID", MASTER)
 
@@ -806,20 +779,18 @@ def cmd_unsent(a):
     with the newest drafts come first (--limit keeps the ones most likely sent lately); --days N keeps drafts from the last N days.
     --rotate (Module 04's automatic send check): leaves out today's drafts, lists first the recruiters checked least recently, and
     records the listed jobs as checked today in "<tracker>.sendcheck.json" next to the tracker, so each run takes the next ones."""
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     today = dt.date.today()
     since = today - dt.timedelta(days=a.days) if getattr(a, "days", 0) else None
     rotate = getattr(a, "rotate", False)
-    state_path = os.path.splitext(a.tracker)[0] + ".sendcheck.json"
     checked = {}
-    if rotate:
+    if rotate:  # "<tracker>.sendcheck.json" next to a workbook (tracker_store keeps it)
         try:
-            import json
-            checked = json.load(open(state_path, encoding="utf-8")).get("checked", {})
-        except (OSError, ValueError, AttributeError):
+            checked = (tr.load_state("sendcheck") or {}).get("checked", {})
+        except AttributeError:
             checked = {}
 
     def cell(r, name):
@@ -857,17 +828,11 @@ def cmd_unsent(a):
     for j in listed:
         out("\t".join(j))
     if rotate and listed:
-        import json
         keep = {j[1] for j in jobs}  # forget jobs no longer unsent, so the file stays small
         state = {k: v for k, v in checked.items() if k in keep}
         state.update({j[1]: today.isoformat() for j in listed})
-        try:
-            # Written in place (not a renamed .tmp copy): Google Drive for desktop sends a replaced file to the trash.
-            # A damaged file reads as empty above, so the worst case is listing the same recruiters again.
-            with open(state_path, "w", encoding="utf-8") as f:
-                json.dump({"checked": state}, f, indent=0, sort_keys=True)
-        except OSError:
-            pass  # a read-only folder: the next run lists the same recruiters again, nothing else changes
+        # A damaged or unwritable state reads as empty above, so the worst case is listing the same recruiters again.
+        tr.save_state("sendcheck", {"checked": state})
 
 
 def cmd_reply_check(a):
@@ -875,8 +840,8 @@ def cmd_reply_check(a):
     Reply Date yet, or any sent job with a follow-up drafted ("Follow-up #N" in Notes) that is not recorded as sent. --followups-only (the
     automatic send check): only jobs with no reply and a follow-up drafted in the last --days days and not recorded as sent, newest first,
     so a follow-up the candidate sent stops counting as due (followup_due) soon after."""
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     if norm(SENT_COL) not in hm:
@@ -926,7 +891,7 @@ def cmd_reply_check(a):
 
 def cmd_call(a):
     """Log one vendor call: a dated Notes line with who called and what was discussed; Vendor Call Date keeps the first call's day."""
-    guard_writable(a.tracker)
+    tr = open_tracker(a.tracker, write=True)
     by = CALL_BY.get((a.by or "").strip().lower())
     if not by:
         raise Refused('Say who called: --by recruiter or --by me.')
@@ -939,25 +904,20 @@ def cmd_call(a):
         raise Refused(f'--date needs a date like 2026-11-20, got "{a.date}".')
     if day > dt.date.today():
         raise Refused("A call cannot be logged for a day that has not come yet.")
-    wb = openpyxl.load_workbook(a.tracker)  # formula mode on purpose: keeps every formula
-    ws = sheet(wb, MASTER)
-    ensure_column(ws, "Vendor Call Date", 18)
-    hm = header_map([c.value for c in ws[1]])
+    tr.ensure_column("Vendor Call Date", 18)
     want = a.job.upper()
-    row = find_job_row(ws, hm, want)
+    row = find_job(tr, want)
     line = f"{day.isoformat()}: Vendor call ({by}): {note}"
-    nc = need(hm, "Notes", MASTER) + 1
-    if line in text(ws.cell(row, nc).value):
+    if line in text(tr.get(row, "Notes")):
         out(f"{want}: this call is already logged. File not saved.")
         return
-    cc_ = ws.cell(row, need(hm, "Vendor Call Date", MASTER) + 1)
-    first = _day(cc_.value)
+    first = _day(tr.get(row, "Vendor Call Date"))
     if first is None or day < first:
-        cc_.value = day.isoformat()
-    append_note(ws, row, hm, line)
-    save_atomic(wb, a.tracker)
-    st = text(ws.cell(row, need(hm, "Pipeline Status", MASTER) + 1).value) or "blank"
-    out(f"{want}: call logged ({by}, {day.isoformat()}); Vendor Call Date {text(cc_.value)}; Pipeline Status left at {st}.")
+        tr.set(row, "Vendor Call Date", day.isoformat())
+    tr.append_note(row, line)
+    tr.save()
+    st = text(tr.get(row, "Pipeline Status")) or "blank"
+    out(f"{want}: call logged ({by}, {day.isoformat()}); Vendor Call Date {text(tr.get(row, 'Vendor Call Date'))}; Pipeline Status left at {st}.")
 
 
 def cmd_report(a):
@@ -969,12 +929,13 @@ def cmd_report(a):
         raise Refused("Dates must look like 2026-11-20.")
     if since > until:
         raise Refused("--since is after --until.")
-    n = activity(a.tracker, since, until)
+    tr = open_tracker(a.tracker)
+    n = activity(tr, since, until)
     if a.json:
         import json
-        out(json.dumps(dict(n, tracker=os.path.basename(a.tracker), since=since.isoformat(), until=until.isoformat())))
+        out(json.dumps(dict(n, tracker=tr.label, since=since.isoformat(), until=until.isoformat())))
         return
-    out(f"Activity {since.isoformat()} to {until.isoformat()} ({os.path.basename(a.tracker)})")
+    out(f"Activity {since.isoformat()} to {until.isoformat()} ({tr.label})")
     later = f"; {n['after_cutoff']} more from the 17:00 run count for the next work day" if n["after_cutoff"] else ""
     out(f"Jobs received:     {n['jobs_received']} (workday 17:00 to 17:00 Mountain{later})")
     out(f"Vendor calls:      {n['vendor_calls']}")
@@ -996,8 +957,8 @@ def cmd_report(a):
 
 
 def cmd_list(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     need(hm, "Pipeline Status", MASTER)
@@ -1038,8 +999,8 @@ def cmd_list(a):
 
 
 def cmd_check_contacts(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc = need(hm, "Job ID", MASTER)
     nc, ec, pc = (need(hm, n, MASTER) for n in ("Recruiter Name", "Recruiter Email", "Recruiter Phone"))
@@ -1063,8 +1024,8 @@ def cmd_check_contacts(a):
 
 
 def cmd_recheck_list(a):
-    wb = open_read(a.tracker)
-    head, it = rows_of(sheet(wb, MASTER))
+    tr = open_tracker(a.tracker)
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     cols = [need(hm, n, MASTER) for n in ("Job ID", "Source Portal", "Job URL", "Pipeline Status", "Date Found")]
     want = {s.strip().upper() for s in a.status.split(",") if s.strip()}
@@ -1091,67 +1052,8 @@ def cmd_recheck_list(a):
 
 
 # ---------- write commands ----------
-def guard_writable(path):
-    if not os.path.exists(path):
-        raise Refused(f"File not found: {path}")
-    lock = os.path.join(os.path.dirname(os.path.abspath(path)), "~$" + os.path.basename(path))
-    if not os.path.exists(lock):
-        return
-    if os.name == "nt":
-        # Excel keeps the workbook itself locked while it is open; a lock file left behind by a crash does not.
-        try:
-            with open(path, "r+b"):
-                pass
-        except OSError:
-            raise Refused("The workbook is open in Excel (" + os.path.basename(lock) + " exists and the file is locked). Save and close it, then run this again. Nothing was changed.")
-        return  # stale lock file: the workbook is not open anywhere
-    raise Refused("The workbook looks open in Excel (found " + os.path.basename(lock) + "). Save and close it, then run this again. If Excel is not open, delete that ~$ file. Nothing was changed.")
-
-
-def save_atomic(wb, path):
-    """Save as an edit of the same file, so Google Drive for desktop syncs a new version of it.
-
-    Replacing the file with a renamed copy made Drive see a delete (the old tracker went to the
-    owner's trash) and a new file. So the workbook is built in the system temp folder, outside
-    the synced folder, and its bytes are then written into the existing tracker.
-    """
-    fd, tmp = tempfile.mkstemp(suffix=".xlsx", prefix="trk_")
-    os.close(fd)
-    try:
-        wb.save(tmp)
-        with open(tmp, "rb") as f:
-            data = f.read()
-    except Exception:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
-    try:
-        # A new tracker (tracker init) is created here; an existing one is edited, never replaced.
-        target = open(path, "r+b") if os.path.exists(path) else open(path, "xb")
-    except PermissionError:
-        os.remove(tmp)
-        raise Refused("Could not write the workbook (is it open in Excel?). Nothing was changed.")
-    except OSError:
-        os.remove(tmp)
-        raise
-    with target:
-        for attempt in (1, 2):
-            try:
-                target.seek(0)
-                target.write(data)
-                target.truncate()
-                target.flush()
-                os.fsync(target.fileno())
-                break
-            except OSError:
-                if attempt == 2:
-                    raise Refused("Writing the workbook stopped partway, so it may be damaged. The complete new copy is kept at "
-                                  + tmp + ": copy it over " + path + " (or restore the previous version from Google Drive).")
-    os.remove(tmp)
-
-
 def cmd_set(a):
-    guard_writable(a.tracker)
+    tr = open_tracker(a.tracker, write=True)
     changes = {}
     for item in a.set or []:
         if "=" not in item:
@@ -1191,24 +1093,17 @@ def cmd_set(a):
             raise Refused(f'--followup-sent needs "N=YYYY-MM-DD" (the follow-up number and the day it was sent), got "{item}".')
     if not changes and not a.note and not want_email and not firsts and not fu_sent:
         raise Refused("Nothing to do: give --set, --note, --email-sent, --replied, --followup-sent or --submitted.")
-    wb = openpyxl.load_workbook(a.tracker)  # formula mode on purpose: keeps every formula
-    ws = sheet(wb, MASTER)
     if want_email:
-        ensure_column(ws, EMAIL_COL, 28)
+        tr.ensure_column(EMAIL_COL, 28)
     for col in firsts:
-        ensure_column(ws, col, 18)
+        tr.ensure_column(col, 18)
     if changes.get("Resume Path"):
-        ensure_column(ws, RESUME_DATE_COL, 18)
-    head = [c.value for c in ws[1]]
-    hm = header_map(head)
-    idc = need(hm, "Job ID", MASTER) + 1
+        tr.ensure_column(RESUME_DATE_COL, 18)
+    hm = header_map(tr.columns())
     want = a.job.upper()
-    r = next((x for x in range(2, ws.max_row + 1) if text(ws.cell(x, idc).value).upper() == want), None)
-    if r is None:
-        raise Refused(f"{want} is not in the Master Tracker.")
+    r = find_job(tr, want)
     report = []
-    st_col = need(hm, "Pipeline Status", MASTER) + 1
-    cur = text(ws.cell(r, st_col).value).upper()
+    cur = text(tr.get(r, "Pipeline Status")).upper()
     if cur in ("SKIPPED", "CLOSED") and not a.confirmed_closed:
         raise Refused(f"{want} is {cur}. Ask the user before working on it, then repeat with --confirmed-closed. Nothing was changed.")
     for f, v in list(changes.items()):
@@ -1236,11 +1131,11 @@ def cmd_set(a):
         notes.append(f"{dt.date.today().isoformat()}: Pipeline Status set to {changes['Pipeline Status']} by Claude (tracker_tool set)"
                      f" (was {cur or 'blank'})")
     if "Resume Path" in changes or changes.get("Resume Filename"):
-        notes += resume_path_change(ws, hm, r, want, changes, report)
+        notes += resume_path_change(tr, r, want, changes, report)
     if a.note:
         notes.append(dated(a.note))
     if fu_sent:
-        recorded = {int(n) for n in FOLLOWUP_SENT.findall(text(ws.cell(r, need(hm, "Notes", MASTER) + 1).value))}
+        recorded = {int(n) for n in FOLLOWUP_SENT.findall(text(tr.get(r, "Notes")))}
         for n, day in sorted(fu_sent):
             if n in recorded:
                 report.append(f"Follow-up #{n} already recorded as sent")
@@ -1249,7 +1144,7 @@ def cmd_set(a):
                 recorded.add(n)
     first_vals = {}
     for col, val in firsts.items():
-        have = text(ws.cell(r, need(hm, col, MASTER) + 1).value)
+        have = text(tr.get(r, col))
         if have:
             report.append(f"{col} kept at {have} (the first date is recorded once)")
         else:
@@ -1257,34 +1152,28 @@ def cmd_set(a):
     if not changes and not notes and not want_email and not first_vals:
         out(f"{want}: no change needed (" + "; ".join(report) + "). File not saved.")
         return
-    if changes.get("Resume Path") and not text(ws.cell(r, need(hm, RESUME_DATE_COL, MASTER) + 1).value):
+    if changes.get("Resume Path") and not text(tr.get(r, RESUME_DATE_COL)):
         changes[RESUME_DATE_COL] = dt.date.today().isoformat()  # the resume's day, kept when the path changes later
     for f, v in changes.items():
-        c = need(hm, f, MASTER) + 1
-        ws.cell(r, c).value = v
-        if f == "Resume Path":
-            ws.cell(r, c).hyperlink = v if re.match(r"^https?://", v, re.I) else None
+        tr.set(r, f, v, link=(v if re.match(r"^https?://", v, re.I) else None) if f == "Resume Path" else KEEP)
         report.append(f"{f} = {v}")
     email_val = None
     if want_email:
         email_val = dt.date.today().isoformat() + {"attached": " (resume attached)", "none": " (no resume)"}.get(email_flag, "")
-        ws.cell(r, need(hm, EMAIL_COL, MASTER) + 1).value = email_val
+        tr.set(r, EMAIL_COL, email_val)
         report.append(f"{EMAIL_COL} = {email_val}")
     for col, val in first_vals.items():
-        ws.cell(r, need(hm, col, MASTER) + 1).value = val
+        tr.set(r, col, val)
         report.append(f"{col} = {val}")
     note_before, note_text = None, "\n\n".join(notes)
     if note_text:
-        nc = need(hm, "Notes", MASTER) + 1
-        old = text(ws.cell(r, nc).value)
-        note_before = old
-        ws.cell(r, nc).value = (old + "\n\n" if old else "") + note_text
+        note_before = text(tr.get(r, "Notes"))
+        for line in notes:  # one line at a time: the same text as appending them joined by blank lines
+            tr.append_note(r, line)
         report.append("Notes: appended " + str(len(note_text)) + " characters")
-    save_atomic(wb, a.tracker)
+    tr.save()
     # read back to confirm
-    chk = track(openpyxl.load_workbook(a.tracker, read_only=True, data_only=False))
-    cws = chk[MASTER]
-    row = next(cws.iter_rows(min_row=r, max_row=r, values_only=True))
+    row = tr.saved_row(r)
     for f, v in changes.items():
         if text(row[need(hm, f, MASTER)]) != v:
             raise Refused(f"Read-back check failed for {f}. Check the file before continuing.")
@@ -1308,6 +1197,11 @@ def clean_resume_path(v, filename):
     v = re.sub(r"^\s*RESUME PATH:\s*", "", v, flags=re.I).strip().strip('"').strip("'").strip()
     if re.match(r"^https?://", v, re.I):
         return v
+    if SERVER_MODE:  # the candidate's computer checked the folder and the file (local_checks); the server's disk is not theirs
+        import ntpath, posixpath
+        if not (ntpath.isabs(v) or posixpath.isabs(v)):
+            raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
+        return v
     if not os.path.isabs(v):
         raise Refused(f"Resume Path must be the full path of the resume's folder (got: {v}). Nothing was changed.")
     if os.path.isfile(v):
@@ -1321,17 +1215,20 @@ def clean_resume_path(v, filename):
     return os.path.normpath(v)
 
 
-def resume_path_change(ws, hm, r, job, changes, report):
+def resume_path_change(tr, r, job, changes, report):
     """Fill Resume Path (the resume's folder) whenever a resume is recorded. A given path is checked; with only a Resume Filename, the
     file is looked up in the job's folder under Documents/Job Application Workflow/Resumes (resume_path.py find). Returns the Notes
     lines to add."""
-    filename = changes.get("Resume Filename") or text(ws.cell(r, need(hm, "Resume Filename", MASTER) + 1).value)
-    col = hm.get(norm("Resume Path"))
-    old = text(ws.cell(r, col + 1).value) if col is not None else ""
+    filename = changes.get("Resume Filename") or text(tr.get(r, "Resume Filename"))
+    col = header_map(tr.columns()).get(norm("Resume Path"))
+    old = text(tr.get(r, "Resume Path")) if col is not None else ""
     if "Resume Path" in changes:
         changes["Resume Path"] = clean_resume_path(changes["Resume Path"], filename)
     elif col is None:
         report.append("Resume Path not filled: the tracker has no Resume Path column")
+        return []
+    elif SERVER_MODE:  # the resume folders are on the candidate's computer: local_checks looks there before the command is sent
+        report.append('Resume Path not filled: give it with --set "Resume Path=<full path>"')
         return []
     else:
         import resume_path
@@ -1349,12 +1246,10 @@ def resume_path_change(ws, hm, r, job, changes, report):
 
 
 def cmd_prune_excluded(a):
-    guard_writable(a.tracker)
-    wb = openpyxl.load_workbook(a.tracker)
-    ws = sheet(wb, EXCL)
-    head = [c.value for c in ws[1]]
-    c = need(header_map(head), "Date and Time of Run", EXCL) + 1
-    stamps = {x: stamp(ws.cell(x, c).value) for x in range(2, ws.max_row + 1)}
+    tr = open_tracker(a.tracker, write=True)
+    head = tr.columns(EXCL)
+    c = need(header_map(head), "Date and Time of Run", EXCL)
+    stamps = {x: stamp(vals[c] if c < len(vals) else None) for x, vals in tr.rows(EXCL)}
     known = [s for s in stamps.values() if s]
     if not known:
         out("Excluded Jobs has no dated rows; nothing to prune.")
@@ -1365,19 +1260,8 @@ def cmd_prune_excluded(a):
     if not drop:
         out(f"Pruned 0 Excluded Jobs rows older than {a.days} days.")
         return
-    blocks, start, prev = [], None, None
-    for x in sorted(drop):
-        if start is None:
-            start = prev = x
-        elif x == prev + 1:
-            prev = x
-        else:
-            blocks.append((start, prev - start + 1))
-            start = prev = x
-    blocks.append((start, prev - start + 1))
-    for first, count in reversed(blocks):  # bottom-up so earlier row numbers stay valid
-        ws.delete_rows(first, count)
-    save_atomic(wb, a.tracker)
+    tr.delete_rows(EXCL, drop)
+    tr.save()
     out(f"Pruned {len(drop)} Excluded Jobs rows older than {a.days} days (kept every row of the latest run, {newest[0]} {newest[1]}).")
 
 
@@ -1389,9 +1273,9 @@ def strip_manual(reason):
     return MANUAL_PREFIX.sub("", reason or "")
 
 
-def skip_counts(wb):
+def skip_counts(tr):
     """(skipped by me, skipped automatically, [rows of mine]) from the Master Tracker."""
-    head, it = rows_of(sheet(wb, MASTER))
+    head, it = tr.table(MASTER)
     hm = header_map(head)
     idc, stc = need(hm, "Job ID", MASTER), need(hm, "Pipeline Status", MASTER)
     rc = hm.get(norm(SKIP_COL))
@@ -1409,14 +1293,14 @@ def skip_counts(wb):
     return len(mine), auto, mine
 
 
-def describe_skips(wb):
-    m, auto, _ = skip_counts(wb)
+def describe_skips(tr):
+    m, auto, _ = skip_counts(tr)
     return f"{m + auto} ({m} by me, {auto} automatic)"
 
 
 def cmd_skipped(a):
-    wb = open_read(a.tracker)
-    m, auto, mine = skip_counts(wb)
+    tr = open_tracker(a.tracker)
+    m, auto, mine = skip_counts(tr)
     out(f"Skipped: {m + auto} ({m} by me, {auto} automatic: closed, W2-only and other system drops)")
     shown = mine if a.all or not a.limit else mine[:a.limit]
     for jid, title, comp, reason in shown:
@@ -1428,46 +1312,8 @@ def cmd_skipped(a):
 TIER_COL = "Tier Reason"
 
 
-def ensure_skip_column(ws):
-    return ensure_column(ws, SKIP_COL, 42)
-
-
-def ensure_column(ws, name, width):
-    """Column number (1-based) of a column; adds it in the first empty header cell if it is missing."""
-    hm = header_map([c.value for c in ws[1]])
-    if norm(name) in hm:
-        return hm[norm(name)] + 1, False
-    col = 1
-    while ws.cell(1, col).value not in (None, ""):
-        col += 1
-    cell, left = ws.cell(1, col), ws.cell(1, col - 1)
-    cell.value = name
-    if not cell.has_style or cell.fill.fill_type is None:  # copy the header look from its left neighbour
-        from copy import copy
-        cell.font, cell.fill, cell.alignment, cell.border = copy(left.font), copy(left.fill), copy(left.alignment), copy(left.border)
-    letter = cell.column_letter
-    ws.column_dimensions[letter].width = width
-    ref = ws.auto_filter.ref
-    m = re.match(r"^([A-Z]{1,3}\d+):([A-Z]{1,3})(\d+)$", str(ref or ""))
-    if m:
-        from openpyxl.utils import column_index_from_string
-        if column_index_from_string(m.group(2)) < col:
-            ws.auto_filter.ref = f"{m.group(1)}:{letter}{m.group(3)}"
-    return col, True
-
-
-def find_job_row(ws, hm, want):
-    idc = need(hm, "Job ID", MASTER) + 1
-    row = next((x for x in range(2, ws.max_row + 1) if text(ws.cell(x, idc).value).upper() == want), None)
-    if row is None:
-        raise Refused(f"{want} is not in the Master Tracker.")
-    return row
-
-
-def append_note(ws, row, hm, line):
-    nc = need(hm, "Notes", MASTER) + 1
-    old = text(ws.cell(row, nc).value)
-    ws.cell(row, nc).value = (old + "\n\n" if old else "") + line
+def ensure_skip_column(tr):
+    return tr.ensure_column(SKIP_COL, 42)
 
 
 def template_columns():
@@ -1491,78 +1337,69 @@ def missing_template_columns(headers):
 
 
 def cmd_add_columns(a):
-    guard_writable(a.tracker)
-    wb = openpyxl.load_workbook(a.tracker)
-    ws = sheet(wb, MASTER)
+    tr = open_tracker(a.tracker, write=True)
+    tr.columns(MASTER)  # refuses a workbook without the sheet
     done = []
     known = ((SKIP_COL, 42), (TIER_COL, 60), (EMAIL_COL, 28), (SENT_COL, 18), (REPLY_COL, 18), (SUBMIT_COL, 18), (RESUME_DATE_COL, 18))
     for name, width in list(known) + [c for c in template_columns() if norm(c[0]) not in {norm(k) for k, _ in known}]:
-        col, added = ensure_column(ws, name, min(int(width), 60))
+        col, added = tr.ensure_column(name, min(int(width), 60))
         if added:
             done.append(f'"{name}" (column {openpyxl.utils.get_column_letter(col)})')
     if not done:
         out(f'The "{SKIP_COL}", "{TIER_COL}", "{EMAIL_COL}", "{SENT_COL}", "{REPLY_COL}", "{SUBMIT_COL}" and "{RESUME_DATE_COL}" columns '
             f'and every column of the template already exist. Nothing to change.')
         return
-    save_atomic(wb, a.tracker)
+    tr.save()
     out("Added to the Master Tracker: " + ", ".join(done) + ".")
 
 
 def cmd_skip(a):
-    guard_writable(a.tracker)
+    tr = open_tracker(a.tracker, write=True)
     reason = (a.reason or "").strip()
     if not reason:
         raise Refused("Give a reason: --reason \"...\" (a few words, for example: rate too low).")
-    wb = openpyxl.load_workbook(a.tracker)
-    ws = sheet(wb, MASTER)
-    col, added = ensure_skip_column(ws)
-    hm = header_map([c.value for c in ws[1]])
+    tr.columns(MASTER)  # refuses a workbook without the sheet
+    col, added = ensure_skip_column(tr)
     want = a.job.upper()
-    row = find_job_row(ws, hm, want)
-    stc = need(hm, "Pipeline Status", MASTER) + 1
-    cur = text(ws.cell(row, stc).value).upper()
+    row = find_job(tr, want)
+    cur = text(tr.get(row, "Pipeline Status")).upper()
     if cur == "SKIPPED":
-        old = text(ws.cell(row, col).value) or "(no reason recorded)"
+        old = text(tr.get(row, SKIP_COL)) or "(no reason recorded)"
         out(f"{want} is already SKIPPED ({old}). Nothing changed.")
         return
     if cur == "CLOSED":
         raise Refused(f"{want} is CLOSED already, so there is nothing to skip.")
     if cur in ("APPLIED", "FOLLOW-UP") and not a.force:
         raise Refused(f"{want} is {cur}. Skipping an application in progress needs the user's OK; repeat with --force if they confirm.")
-    ws.cell(row, stc).value = "SKIPPED"
-    ws.cell(row, col).value = "Manual: " + reason
-    append_note(ws, row, hm, f"{dt.date.today().isoformat()}: Skipped by me (was {cur or 'blank'}): {reason}")
-    save_atomic(wb, a.tracker)
-    chk = track(openpyxl.load_workbook(a.tracker, read_only=True))
-    got = next(chk[MASTER].iter_rows(min_row=row, max_row=row, values_only=True))
-    if text(got[stc - 1]) != "SKIPPED" or text(got[col - 1]) != "Manual: " + reason:
+    tr.set(row, "Pipeline Status", "SKIPPED")
+    tr.set(row, SKIP_COL, "Manual: " + reason)
+    tr.append_note(row, f"{dt.date.today().isoformat()}: Skipped by me (was {cur or 'blank'}): {reason}")
+    tr.save()
+    got, hm = tr.saved_row(row), header_map(tr.columns())
+    if text(got[need(hm, "Pipeline Status", MASTER)]) != "SKIPPED" or text(got[need(hm, SKIP_COL, MASTER)]) != "Manual: " + reason:
         raise Refused("Read-back check failed. Check the file before continuing.")
     out(f"{want} skipped (was {cur or 'blank'}): {reason}." + (f' Added the "{SKIP_COL}" column.' if added else ""))
 
 
 def cmd_reopen(a):
-    guard_writable(a.tracker)
-    wb = openpyxl.load_workbook(a.tracker)
-    ws = sheet(wb, MASTER)
-    hm = header_map([c.value for c in ws[1]])
+    tr = open_tracker(a.tracker, write=True)
+    tr.columns(MASTER)  # refuses a workbook without the sheet
     want = a.job.upper()
-    row = find_job_row(ws, hm, want)
-    stc = need(hm, "Pipeline Status", MASTER) + 1
-    if text(ws.cell(row, stc).value).upper() != "SKIPPED":
+    row = find_job(tr, want)
+    if text(tr.get(row, "Pipeline Status")).upper() != "SKIPPED":
         raise Refused(f"{want} is not SKIPPED, so there is nothing to reopen.")
-    nc = need(hm, "Notes", MASTER) + 1
-    was = re.findall(r"Skipped by me \(was ([A-Z][A-Z -]*?)\)", text(ws.cell(row, nc).value))
+    was = re.findall(r"Skipped by me \(was ([A-Z][A-Z -]*?)\)", text(tr.get(row, "Notes")))
     new = (a.status or (was[-1] if was and was[-1] in RANK else "REVIEW")).upper()
     if new not in RANK:
         raise Refused(f'"{new}" is not a Pipeline Status value.')
-    rc = hm.get(norm(SKIP_COL))
-    old_reason = text(ws.cell(row, rc + 1).value) if rc is not None else ""
-    ws.cell(row, stc).value = new
-    if rc is not None:
-        ws.cell(row, rc + 1).value = None
+    has_reason = norm(SKIP_COL) in header_map(tr.columns())
+    old_reason = text(tr.get(row, SKIP_COL)) if has_reason else ""
+    tr.set(row, "Pipeline Status", new)
+    if has_reason:
+        tr.set(row, SKIP_COL, None)
     line = f"{dt.date.today().isoformat()}: Reopened by me (was skipped" + (": " + strip_manual(old_reason) if old_reason else "") + f"); Pipeline Status set to {new}"
-    append_note(ws, row, hm, line + (". " + a.note.strip() if a.note else ""))
-    save_atomic(wb, a.tracker)
+    tr.append_note(row, line + (". " + a.note.strip() if a.note else ""))
+    tr.save()
     out(f"{want} reopened: Pipeline Status {new}, Skip Reason cleared.")
 
 
@@ -1572,8 +1409,9 @@ DATE_FIELDS = {"Applied Date", "Follow-Up Date", SENT_COL, SUBMIT_COL, RESUME_DA
 
 
 def cmd_edit(a):
-    guard_writable(a.tracker)
-    if a.if_unchanged_since is not None and abs(os.path.getmtime(a.tracker) - a.if_unchanged_since) > 1.0:
+    tr = open_tracker(a.tracker, write=True)
+    # Excel: the workbook's file time; the database: that job's last change (tracker_store.unchanged_since)
+    if a.if_unchanged_since is not None and not tr.unchanged_since(a.if_unchanged_since, a.job.upper()):
         raise Refused("The workbook was saved by someone else (a module or Excel) after you loaded it. Reload and try again. Nothing was changed.")
     changes = {}
     for item in a.set or []:
@@ -1617,30 +1455,28 @@ def cmd_edit(a):
             v = v.upper()
             if v not in RANK and v != "SKIPPED":
                 raise Refused(f'"{v}" is not a Pipeline Status value.')
-        if f == "Resume Path" and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
+        if f == "Resume Path" and not SERVER_MODE and os.path.isfile(v):  # Resume Path holds the folder; a pasted file path keeps only its folder
             v = os.path.dirname(os.path.normpath(v))
         changes[f] = v
     if not changes and not (a.note or "").strip():
         raise Refused("Nothing to do: give --set and/or --note.")
-    wb = openpyxl.load_workbook(a.tracker)
-    ws = sheet(wb, MASTER)
+    tr.columns(MASTER)  # refuses a workbook without the sheet
     if EMAIL_COL in changes or changes.get("Pipeline Status") == "EMAIL DRAFTED":
-        ensure_column(ws, EMAIL_COL, 28)
+        tr.ensure_column(EMAIL_COL, 28)
     for col in (SENT_COL, SUBMIT_COL, RESUME_DATE_COL):
         if col in changes:
-            ensure_column(ws, col, 18)
+            tr.ensure_column(col, 18)
     if changes.get("Resume Path"):
-        ensure_column(ws, RESUME_DATE_COL, 18)
-    hm = header_map([c.value for c in ws[1]])
+        tr.ensure_column(RESUME_DATE_COL, 18)
     want = a.job.upper()
-    row = find_job_row(ws, hm, want)
+    row = find_job(tr, want)
     today = dt.date.today().isoformat()
     notes, report = [], []
 
     def cell(name):
-        return ws.cell(row, need(hm, name, MASTER) + 1)
+        return tr.get(row, name)
 
-    cur = text(cell("Pipeline Status").value).upper()
+    cur = text(cell("Pipeline Status")).upper()
     if "Pipeline Status" in changes:
         new = changes["Pipeline Status"]
         if new == cur:
@@ -1649,23 +1485,22 @@ def cmd_edit(a):
             reason = (a.reason or "").strip()
             if not reason:
                 raise Refused("Skipping a job needs a reason (--reason).")
-            col, _ = ensure_skip_column(ws)
-            hm = header_map([c.value for c in ws[1]])
-            ws.cell(row, col).value = "Manual: " + reason
+            ensure_skip_column(tr)
+            tr.set(row, SKIP_COL, "Manual: " + reason)
             notes.append(f"{today}: Skipped by me (was {cur or 'blank'}): {reason}")
         elif cur == "SKIPPED":
-            rc = hm.get(norm(SKIP_COL))
-            old = text(ws.cell(row, rc + 1).value) if rc is not None else ""
-            if rc is not None:
-                ws.cell(row, rc + 1).value = None
+            has_reason = norm(SKIP_COL) in header_map(tr.columns())
+            old = text(tr.get(row, SKIP_COL)) if has_reason else ""
+            if has_reason:
+                tr.set(row, SKIP_COL, None)
             notes.append(f"{today}: Reopened by me (was skipped" + (": " + strip_manual(old) if old else "") + f"); Pipeline Status set to {new}")
         else:
             notes.append(f"{today}: Pipeline Status set to {new} by me (was {cur or 'blank'})")
         # Marking APPLIED records the day (FOLLOW-UP is no longer a status: follow-ups are tracked in Notes).
         applying = new == "APPLIED"
-        if applying and "Applied Date" not in changes and not text(cell("Applied Date").value):
+        if applying and "Applied Date" not in changes and not text(cell("Applied Date")):
             changes["Applied Date"] = today
-        if new != cur and new == "EMAIL DRAFTED" and EMAIL_COL not in changes and not text(cell(EMAIL_COL).value):
+        if new != cur and new == "EMAIL DRAFTED" and EMAIL_COL not in changes and not text(cell(EMAIL_COL)):
             changes[EMAIL_COL] = today
     if changes.get("Recruiter Email"):
         if changes.get("Recruiter Name"):
@@ -1673,222 +1508,70 @@ def cmd_edit(a):
         else:
             notes.append(f"{today}: recruiter email {changes['Recruiter Email']} supplied by me (not found in the posting; the name is not confirmed to belong to it).")
     if changes.get(EMAIL_COL):
-        old_email = text(cell(EMAIL_COL).value)
+        old_email = text(cell(EMAIL_COL))
         sfx = re.search(r"\s*\([^)]*\)\s*$", old_email)
         if sfx and "(" not in changes[EMAIL_COL]:
             changes[EMAIL_COL] = changes[EMAIL_COL] + " " + sfx.group(0).strip()
-    if changes.get("Resume Path") and RESUME_DATE_COL not in changes and not text(cell(RESUME_DATE_COL).value):
+    if changes.get("Resume Path") and RESUME_DATE_COL not in changes and not text(cell(RESUME_DATE_COL)):
         changes[RESUME_DATE_COL] = today  # the resume's day, kept when the path changes later
     for f in MILESTONE_FIELDS:
         if f in changes and not changes[f]:
-            was = text(cell(f).value)
+            was = text(cell(f))
             if was:
                 notes.append(f"{today}: {f} cleared by me (was {was})")
     for f, v in changes.items():
-        c = cell(f)
-        c.value = v if v else None
-        if f == "Resume Path":
-            c.hyperlink = v if re.match(r"^https?://", v, re.I) else None
+        tr.set(row, f, v if v else None, link=(v if re.match(r"^https?://", v, re.I) else None) if f == "Resume Path" else KEEP)
         report.append(f"{f} = {v if v else '(cleared)'}")
     if (a.note or "").strip():
         notes.append(f"{today}: {a.note.strip()}")
     for line in notes:
-        nc = cell("Notes")
-        old = text(nc.value)
-        nc.value = (old + "\n\n" if old else "") + line
+        tr.append_note(row, line)
     if notes:
         report.append(f"Notes: added {len(notes)} dated line(s)")
     if not report:
         out(f"{want}: no change needed. File not saved.")
         return
-    save_atomic(wb, a.tracker)
-    chk = track(openpyxl.load_workbook(a.tracker, read_only=True))
-    got = next(chk[MASTER].iter_rows(min_row=row, max_row=row, values_only=True))
+    tr.save()
+    got, hm = tr.saved_row(row), header_map(tr.columns())
     for f, v in changes.items():
         if text(got[need(hm, f, MASTER)]) != v:
             raise Refused(f"Read-back check failed for {f}. Check the file before continuing.")
     out(f"{want} updated: " + "; ".join(report))
 
 
-OLD_APPLIED = re.compile(r'^=COUNTIFS\(.+,"APPLIED"\)$')  # counted only the jobs whose status is still APPLIED
-OLD_EXCLUDED_LABEL = "Excluded Jobs (last 14 days)"
-
-
-def applied_formula(wb, end=100000):
-    """Dashboard 'Applied': every job with an Applied Date, plus APPLIED or FOLLOW-UP jobs without one (the rule Dice uses), so it
-    never shrinks when a job moves on. Columns are found by header name."""
-    from openpyxl.utils import get_column_letter as col
-    hm = header_map([c.value for c in wb[MASTER][1]]) if MASTER in wb.sheetnames else {}
-    idc, st, ad = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Pipeline Status", 16), ("Applied Date", 20)))
-    rng = lambda c: f"'{MASTER}'!${c}$2:${c}${end}"
-    base = f'{rng(idc)},"JOB-*"'
-    return (f'=COUNTIFS({base},{rng(ad)},"<>")+COUNTIFS({base},{rng(ad)},"",{rng(st)},"APPLIED")'
-            f'+COUNTIFS({base},{rng(ad)},"",{rng(st)},"FOLLOW-UP")')
-
-
-def skipped_formula(wb, end=100000):
-    from openpyxl.utils import get_column_letter as col
-    hm = header_map([c.value for c in wb[MASTER][1]]) if MASTER in wb.sheetnames else {}
-    idc, st = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Pipeline Status", 16)))
-    return f"=COUNTIFS('{MASTER}'!${idc}$2:${idc}${end},\"JOB-*\",'{MASTER}'!${st}$2:${st}${end},\"SKIPPED\")"
-
-
-CALLS_LABEL, RECRUITER_CALLS_LABEL = "Jobs with a vendor call", "Calls started by the recruiter"
-
-
-def calls_formula(wb, end=100000, recruiter=False):
-    """Dashboard: jobs with a Vendor Call Date, or jobs whose Notes log a call the recruiter started."""
-    from openpyxl.utils import get_column_letter as col
-    hm = header_map([c.value for c in wb[MASTER][1]]) if MASTER in wb.sheetnames else {}
-    idc, vc, nc = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Vendor Call Date", 17), ("Notes", 22)))
-    rng = lambda c: f"'{MASTER}'!${c}$2:${c}${end}"
-    if recruiter:
-        return f'=COUNTIFS({rng(idc)},"JOB-*",{rng(nc)},"*Vendor call (recruiter called)*")'
-    return f'=COUNTIFS({rng(idc)},"JOB-*",{rng(vc)},"<>")'
-
-
-WAITING_LABEL = "Waiting for a reply"
-
-
-def waiting_formula(wb, end=100000):
-    """Dashboard: jobs whose first email was sent (Email Sent Date) and that have no Reply Date, not SKIPPED or CLOSED. Adds the two
-    columns when they are missing, so the formula always covers them (follow-ups due themselves need Notes: tracker_tool followups)."""
-    from openpyxl.utils import get_column_letter as col
-    ws = wb[MASTER]
-    sc, rc = ensure_column(ws, SENT_COL, 18)[0], ensure_column(ws, REPLY_COL, 18)[0]
-    hm = header_map([c.value for c in ws[1]])
-    idc, st = (col(hm.get(norm(h), d) + 1) for h, d in (("Job ID", 0), ("Pipeline Status", 16)))
-    rng = lambda c: f"'{MASTER}'!${c}$2:${c}${end}"
-    return (f'=COUNTIFS({rng(idc)},"JOB-*",{rng(col(sc))},"<>",{rng(col(rc))},"",{rng(st)},"<>SKIPPED",{rng(st)},"<>CLOSED")')
-
-
-def retire_statuses(wb):
-    """The retired statuses (RETIRED_STATUSES): rows still in one move to its new status (with a note), and they leave the status dropdown
-    and the Read Me. Returns what changed."""
+def retire_status_rows(tr):
+    """Rows still in a retired status (RETIRED_STATUSES) move to its new status, with a dated note. Returns what changed. (The status
+    dropdowns and the Read Me are workbook-only: tracker_store.retire_status_lists.)"""
     done = []
-    if MASTER in wb.sheetnames:
-        ws = wb[MASTER]
-        hm = header_map([c.value for c in ws[1]])
+    if tr.has_sheet(MASTER):
+        hm = header_map(tr.columns(MASTER))
         st, idc = hm.get(norm("Pipeline Status")), hm.get(norm("Job ID"))
         if st is not None and idc is not None:
             today = dt.date.today().isoformat()
             moved = {}
-            for r in range(2, ws.max_row + 1):
-                old = text(ws.cell(r, st + 1).value).upper()
-                if old in RETIRED_STATUSES and job_no(ws.cell(r, idc + 1).value) is not None:
+            for r, vals in tr.rows(MASTER):
+                old = text(vals[st] if st < len(vals) else None).upper()
+                if old in RETIRED_STATUSES and job_no(vals[idc] if idc < len(vals) else None) is not None:
                     new, why = RETIRED_STATUSES[old]
-                    ws.cell(r, st + 1).value = new
-                    append_note(ws, r, hm, f"{today}: Pipeline Status {old} retired ({why}); Pipeline Status set to {new}")
+                    tr.set(r, "Pipeline Status", new)
+                    tr.append_note(r, f"{today}: Pipeline Status {old} retired ({why}); Pipeline Status set to {new}")
                     moved[(old, new)] = moved.get((old, new), 0) + 1
             for (old, new), k in sorted(moved.items()):
                 done.append(f"{k} job(s) in the retired status {old} moved to {new}")
-    for ws in wb:
-        if ws.data_validations:
-            for dv in ws.data_validations.dataValidation:
-                f1 = dv.formula1 or ""
-                if any(x in f1 for x in RETIRED_STATUSES):
-                    items = [x for x in f1.strip('"').split(",") if x.strip().upper() not in RETIRED_STATUSES]
-                    dv.formula1 = '"' + ",".join(items) + '"'
-                    done.append(f"{ws.title}: status dropdown without the retired statuses")
-    if "Read Me" in wb.sheetnames:
-        for row in wb["Read Me"].iter_rows():
-            for c in row:
-                v = c.value
-                if isinstance(v, str) and "CALL READY > VENDOR CALLED > " in v:
-                    v = c.value = v.replace("CALL READY > VENDOR CALLED > ", "") + " Vendor calls are logged with Log a vendor call, not as a status."
-                    done.append("Read Me: status list updated")
-                if isinstance(v, str) and "APPLIED > FOLLOW-UP > " in v:
-                    c.value = v.replace("APPLIED > FOLLOW-UP > ", "APPLIED > ") + " Follow-ups are recorded in Notes, not as a status."
-                    done.append("Read Me: FOLLOW-UP removed from the status list")
-    return done
-
-
-def old_dashboard_rows(wb):
-    """[(row, what)] of Dashboard rows that still have the old Applied formula, the old Excluded Jobs row or the retired call-status rows."""
-    if "Dashboard" not in wb.sheetnames:
-        return []
-    found = []
-    for r, vals in enumerate(wb["Dashboard"].iter_rows(max_col=2, values_only=True), 1):  # works in read-only mode too
-        label, f = text(vals[0] if vals else None), (vals[1] if vals and len(vals) > 1 else None)
-        if label == "Applied" and isinstance(f, str) and OLD_APPLIED.match(f.replace(" ", "")) and "Applied Date" not in f:
-            found.append((r, "applied"))
-        elif label == OLD_EXCLUDED_LABEL:
-            found.append((r, "excluded"))
-        elif label in ("Call Ready", "Vendor Called"):
-            found.append((r, "calls" if label == "Call Ready" else "recruiter_calls"))
-        elif label == "Follow-Up Required":
-            found.append((r, "waiting"))
-    return found
-
-
-def update_dashboard(wb, end=100000):
-    """Replaces the old Applied formula and the old Excluded Jobs row (always 0 in a candidate's tracker) with Skipped. Returns
-    what changed."""
-    done = []
-    for r, what in old_dashboard_rows(wb):
-        ws = wb["Dashboard"]
-        if what == "applied":
-            ws.cell(r, 2).value = applied_formula(wb, end)
-            done.append("Dashboard: Applied now counts every job with an Applied Date (and APPLIED or FOLLOW-UP ones without one)")
-        elif what == "waiting":
-            ws.cell(r, 1).value = WAITING_LABEL
-            ws.cell(r, 2).value = waiting_formula(wb, end)
-            done.append(f'Dashboard: "Follow-Up Required" (the retired FOLLOW-UP status) replaced by "{WAITING_LABEL}"')
-        elif what in ("calls", "recruiter_calls"):
-            ws.cell(r, 1).value = CALLS_LABEL if what == "calls" else RECRUITER_CALLS_LABEL
-            ws.cell(r, 2).value = calls_formula(wb, end, recruiter=what == "recruiter_calls")
-            done.append(f'Dashboard: "{"Call Ready" if what == "calls" else "Vendor Called"}" row replaced by '
-                        f'"{CALLS_LABEL if what == "calls" else RECRUITER_CALLS_LABEL}"')
-        else:
-            ws.cell(r, 1).value = "Skipped"
-            ws.cell(r, 2).value = skipped_formula(wb, end)
-            done.append(f'Dashboard: "{OLD_EXCLUDED_LABEL}" (always 0 in your tracker) replaced by Skipped')
     return done
 
 
 def cmd_extend_ranges(a):
-    guard_writable(a.tracker)
+    tr = open_tracker(a.tracker, write=True)
     n = a.rows
-    wb = openpyxl.load_workbook(a.tracker)
-    done = update_dashboard(wb, n) + retire_statuses(wb)
-
-    def grow(ref):
-        # "A1:AC1000" -> "A1:AC100000" (only when the end row is below n)
-        m = re.match(r"^([A-Z]{1,3}\d+):([A-Z]{1,3})(\d+)$", str(ref))
-        if m and int(m.group(3)) < n:
-            return f"{m.group(1)}:{m.group(2)}{n}"
-        return None
-
-    for ws in wb:
-        if ws.auto_filter.ref:
-            new = grow(ws.auto_filter.ref)
-            if new:
-                done.append(f"{ws.title}: filter {ws.auto_filter.ref} -> {new}")
-                ws.auto_filter.ref = new
-        if ws.data_validations:
-            for dv in ws.data_validations.dataValidation:
-                refs, changed = [], False
-                for rng in str(dv.sqref).split():
-                    new = grow(rng)
-                    refs.append(new or rng)
-                    changed = changed or bool(new)
-                if changed:
-                    done.append(f"{ws.title}: dropdown {dv.sqref} -> {' '.join(refs)}")
-                    dv.sqref = MultiCellRange(" ".join(refs))
-        for row in ws.iter_rows():
-            for c in row:
-                v = c.value
-                if isinstance(v, str) and v.startswith("="):
-                    nv = re.sub(r"(:\$[A-Z]{1,3}\$)(\d+)", lambda m: m.group(1) + str(n) if 1000 <= int(m.group(2)) < n else m.group(0), v)
-                    if nv != v:
-                        c.value = nv
-                        done.append(f"{ws.title}!{c.coordinate}: formula range extended")
+    # A workbook also has a Dashboard, dropdown lists, filters and formula ranges (tracker_store.ExcelStore.upkeep_*); the database has
+    # only the rows.
+    done = tr.upkeep_dashboard(n) + retire_status_rows(tr) + tr.upkeep_lists_and_ranges(n)
     if not done:
         out(f"Nothing to change: filters, dropdowns and formulas already reach row {n} or beyond, and the Dashboard is up to date.")
         return
-    save_atomic(wb, a.tracker)
-    chk = openpyxl.load_workbook(a.tracker)
-    bad = [ws.title for ws in chk if ws.auto_filter.ref and grow(ws.auto_filter.ref)]
+    tr.save()
+    bad = tr.upkeep_check(n)
     if bad:
         raise Refused("Read-back check failed for " + ", ".join(bad) + ". Check the file before continuing.")
     kinds = {}
@@ -1908,6 +1591,10 @@ TEMPLATE_NAME = "Master Job Tracker - TEMPLATE.xlsx"
 TRACKER_TXT = os.path.join(APP_FOLDER, "tracker_path.txt")
 FEED_TXT = os.path.join(APP_FOLDER, "feed_path.txt")
 FEED_FIRST_ID = 1001  # feed Job IDs start here; a candidate's own jobs are below it
+# True only on the candidate platform's server, which runs these commands on a candidate's database tracker: then no step reads or
+# writes the server's own disk for a candidate (the Resume Path checks and search, edit's file-path step, init). Those checks run on
+# the candidate's computer first (local_checks). False everywhere else, which is today's behaviour.
+SERVER_MODE = False
 EXAMPLE_SHEETS = (MASTER, JDS, EXCL)
 
 
@@ -1924,6 +1611,8 @@ def example_rows(ws):
 
 
 def cmd_init(a):
+    if SERVER_MODE:
+        raise Refused("A database tracker is made by import, not init. Nothing was changed.")
     part = file_safe_name(a.name)
     if not part:
         raise Refused("Give your name with --name, for example --name \"Asha Rao\" (letters or digits).")
@@ -1972,16 +1661,9 @@ def _read_txt(path):
         return ""
 
 
-def _last_job_row(ws, idc):
-    """Last row (1-based) whose Job ID cell is filled; 1 when there are no data rows (formatted empty rows do not count)."""
-    last = 1
-    for r in range(2, ws.max_row + 1):
-        if text(ws.cell(r, idc).value):
-            last = r
-    return last
-
-
 def cmd_import_feed(a):
+    if SERVER_MODE:  # a workbook a candidate sends could name jobs in other candidates' trackers: the owner records feeds (apply_feed)
+        raise Refused("On the server, new jobs come from the feed the owner records; import-feed is not run here. Nothing was changed.")
     feed = a.feed or _read_txt(FEED_TXT)
     if not feed:
         raise Refused("Give your job feed file with --feed \"<feed file>\" (the Master Job Tracker - SHARED.xlsx or Job Feed - <name>.xlsx shared with you). "
@@ -1993,28 +1675,81 @@ def cmd_import_feed(a):
         raise Refused("--feed is your own tracker; give the job feed file shared with you.")
     if a.from_id and a.after_id:
         raise Refused("Give --from or --after, not both.")
-    guard_writable(a.tracker)
+    tr = open_tracker(a.tracker, write=True)
+    apply_feed(tr, WorkbookFeed(feed), a.from_id, a.after_id, a.dry_run)
+    _remember_feed(a, feed)
 
-    wb = openpyxl.load_workbook(a.tracker)
-    tm, tj = sheet(wb, MASTER), sheet(wb, JDS)
-    thm = header_map([c.value for c in tm[1]])
-    t_id = need(thm, "Job ID", MASTER) + 1
-    mine = {text(tm.cell(r, t_id).value).upper() for r in range(2, tm.max_row + 1)} - {""}
+
+class WorkbookFeed:
+    """A feed workbook (Master Job Tracker - SHARED.xlsx or Job Feed - <name>.xlsx) as apply_feed reads it."""
+
+    def __init__(self, path):
+        self.path, self.fw = path, None
+
+    def rows(self):
+        """(header row, iterator of Master Tracker row tuples)."""
+        self.fw = open_read(self.path)
+        return rows_of(sheet(self.fw, MASTER))
+
+    def descriptions(self, want):
+        """{JOB ID in capitals: {header: value}} of the JD Store rows of the wanted jobs (the first row of each)."""
+        jd = {}
+        if JDS in self.fw.sheetnames:
+            jhead, jit = rows_of(self.fw[JDS])
+            jhm = header_map(jhead)
+            j_id = jhm.get(norm("Job ID"))
+            if j_id is not None:
+                jcols = [h for h in jhead if text(h)]
+                for r in jit:
+                    k = text(r[j_id] if j_id < len(r) else None).upper()
+                    if k in want and k not in jd:
+                        jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
+        return jd
+
+    def close(self):
+        if self.fw is not None:
+            self.fw.close()  # the feed only (the tracker may be a database connection, closed when the command ends)
+
+
+class RowsFeed:
+    """A feed given as data (the publisher recording new feed jobs on the platform): columns, row lists in that order, and
+    {Job ID: {header: value}} descriptions."""
+
+    def __init__(self, columns, rows, descriptions=None):
+        self.columns, self._rows, self._jd = list(columns), rows, descriptions or {}
+
+    def rows(self):
+        return tuple(self.columns), iter(tuple(r) for r in self._rows)
+
+    def descriptions(self, want):
+        return {text(k).upper(): v for k, v in self._jd.items() if text(k).upper() in want}
+
+    def close(self):
+        pass
+
+
+def apply_feed(tr, feed, from_id=None, after_id=None, dry_run=False):
+    """import-feed's rules, on an open tracker (write mode) and a feed (WorkbookFeed or RowsFeed): the feed's jobs from the start
+    (from_id, after_id, or the one after the tracker's highest feed job) that the tracker does not have yet are added, with their
+    descriptions, and the result is printed. Raises Refused as import-feed does."""
+    thm = header_map(tr.columns(MASTER))
+    tr.columns(JDS)  # refuses a tracker without a JD Store
+    t_id = need(thm, "Job ID", MASTER)
+    mine = {text(vals[t_id] if t_id < len(vals) else None).upper() for _, vals in tr.rows(MASTER)} - {""}
     mine_nos = {n for n in (job_no(x) for x in mine) if n is not None}  # matched by number, as get and list do (JOB-01047 = JOB-1047)
     have_feed = [n for n in mine_nos if n >= FEED_FIRST_ID]
-    if a.from_id or a.after_id:
-        n = job_no(a.from_id or a.after_id)
+    if from_id or after_id:
+        n = job_no(from_id or after_id)
         if n is None:
-            raise Refused(f"{a.from_id or a.after_id} is not a Job ID like JOB-1234.")
-        floor = n if a.from_id else n + 1
+            raise Refused(f"{from_id or after_id} is not a Job ID like JOB-1234.")
+        floor = n if from_id else n + 1
     elif have_feed:
         floor = max(have_feed) + 1
     else:
         raise Refused("Your tracker has no feed jobs yet, so say where to start: --after JOB-#### (the starting Job ID you were given: "
                       "the jobs above it are added) or --from JOB-#### (that job and the ones after it).")
 
-    fw = open_read(feed)
-    head, it = rows_of(sheet(fw, MASTER))
+    head, it = feed.rows()
     fhm = header_map(head)
     f_id = need(fhm, "Job ID", MASTER + " sheet of the feed")
     feed_cols = [h for h in head if text(h)]
@@ -2032,27 +1767,16 @@ def cmd_import_feed(a):
         new.append((n, {h: (r[fhm[norm(h)]] if fhm[norm(h)] < len(r) else None) for h in feed_cols}))
     new.sort(key=lambda x: x[0])
     want = {f"JOB-{n:04d}" for n, _ in new} | {text(row["Job ID"]).upper() for _, row in new}
-    jd = {}
-    if JDS in fw.sheetnames:
-        jhead, jit = rows_of(fw[JDS])
-        jhm = header_map(jhead)
-        j_id = jhm.get(norm("Job ID"))
-        if j_id is not None:
-            jcols = [h for h in jhead if text(h)]
-            for r in jit:
-                k = text(r[j_id] if j_id < len(r) else None).upper()
-                if k in want and k not in jd:
-                    jd[k] = {h: (r[jhm[norm(h)]] if jhm[norm(h)] < len(r) else None) for h in jcols}
-    close_all()
+    jd = feed.descriptions(want)
+    feed.close()
 
     if not new:
         out(f"No new jobs: the feed's last job is {('JOB-%04d' % feed_max) if feed_max else 'none'}, and you already have every job "
             f"from JOB-{floor:04d} on." + (f" ({skipped} already in your tracker.)" if skipped else ""))
-        _remember_feed(a, feed)
         return
     first, last = f"JOB-{new[0][0]:04d}", f"JOB-{new[-1][0]:04d}"
     missing_jd = [text(row["Job ID"]) for _, row in new if text(row["Job ID"]).upper() not in jd]
-    if a.dry_run:
+    if dry_run:
         out(f"Would add {len(new)} job(s), {first} to {last}, with {len(new) - len(missing_jd)} description(s)"
             + (f"; {skipped} already in your tracker" if skipped else "") + ". Nothing was changed.")
         return
@@ -2060,46 +1784,23 @@ def cmd_import_feed(a):
     added_cols = []
     for h in feed_cols:
         if norm(h) not in thm:
-            col, added = ensure_column(tm, h, 20)
+            col, added = tr.ensure_column(h, 20)
             if added:
                 added_cols.append(h)
-    thm = header_map([c.value for c in tm[1]])
-    from copy import copy
-    row = _last_job_row(tm, t_id)
-    style = {c: copy(tm.cell(row, c)._style) for c in range(1, tm.max_column + 1)} if row >= 2 else {}
-    for _, vals in new:
-        row += 1
-        for h, v in vals.items():
-            c = tm.cell(row, thm[norm(h)] + 1)
-            if thm[norm(h)] + 1 in style:
-                c._style = copy(style[thm[norm(h)] + 1])
-            c.value = v if v not in ("",) else None
-            if norm(h) == norm("Job URL") and isinstance(v, str) and re.match(r"^https?://", v.strip(), re.I):
-                c.hyperlink = v.strip()
-    jhm2 = header_map([c.value for c in tj[1]])
-    j_idc = need(jhm2, "Job ID", JDS) + 1
-    jrow = _last_job_row(tj, j_idc)
-    jd_have = {job_no(tj.cell(x, j_idc).value) for x in range(2, tj.max_row + 1)} - {None}  # descriptions already there are kept
-    jstyle = {c: copy(tj.cell(jrow, c)._style) for c in range(1, tj.max_column + 1)} if jrow >= 2 else {}
-    jd_added = 0
+    tr.append_rows(MASTER, [vals for _, vals in new])  # styled like the last job's row; Job URL links kept
+    jhm2 = header_map(tr.columns(JDS))
+    j_idc = need(jhm2, "Job ID", JDS)
+    jd_have = {job_no(vals[j_idc] if j_idc < len(vals) else None) for _, vals in tr.rows(JDS)} - {None}  # descriptions already there are kept
+    jd_rows = []
     for _, vals in new:
         rec = jd.get(text(vals["Job ID"]).upper())
         if not rec or job_no(vals["Job ID"]) in jd_have:
             continue
-        jrow += 1
-        jd_added += 1
-        for h, v in rec.items():
-            if norm(h) in jhm2:
-                c = tj.cell(jrow, jhm2[norm(h)] + 1)
-                if jhm2[norm(h)] + 1 in jstyle:
-                    c._style = copy(jstyle[jhm2[norm(h)] + 1])
-                c.value = v
-    save_atomic(wb, a.tracker)
-    chk = openpyxl.load_workbook(a.tracker, read_only=True)  # read-back: every new Job ID is in the saved file
-    try:
-        ids = {text(r[t_id - 1]).upper() for r in chk[MASTER].iter_rows(min_row=2, values_only=True) if r and len(r) >= t_id}
-    finally:
-        chk.close()
+        jd_rows.append(rec)
+    jd_added = tr.append_rows(JDS, jd_rows)
+    tr.save()
+    _, saved = tr.saved_table(MASTER)  # read-back: every new Job ID is in the saved tracker
+    ids = {text(r[t_id]).upper() for r in saved if r and len(r) > t_id}
     lost = [text(v["Job ID"]) for _, v in new if text(v["Job ID"]).upper() not in ids]
     if lost:
         raise Refused(f"Read-back check failed: {len(lost)} job(s) not found after saving ({lost[0]}...). Check the tracker before continuing.")
@@ -2109,7 +1810,6 @@ def cmd_import_feed(a):
         out(f"No description in the feed for {len(missing_jd)} job(s): {', '.join(missing_jd[:5])}{' ...' if len(missing_jd) > 5 else ''}.")
     if added_cols:
         out("Columns added at the end of your Master Tracker: " + ", ".join(added_cols) + ".")
-    _remember_feed(a, feed)
 
 
 def _remember_feed(a, feed):
@@ -2119,12 +1819,15 @@ def _remember_feed(a, feed):
         out("Saved the feed's location in feed_path.txt; next time run it without --feed.")
 
 
-def main(argv):
-    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def build_parser(allow_abbrev=True):
+    """The command-line parser (main uses it as it is; the platform's server passes allow_abbrev=False, so an option is only ever
+    its full name)."""
+    p = argparse.ArgumentParser(prog="tracker_tool.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                allow_abbrev=allow_abbrev)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, job=False):
-        s = sub.add_parser(name)
+        s = sub.add_parser(name, allow_abbrev=allow_abbrev)
         s.add_argument("tracker")
         if job:
             s.add_argument("job")
@@ -2205,11 +1908,15 @@ def main(argv):
     s.add_argument("--from", dest="from_id")
     s.add_argument("--after", dest="after_id")
     s.add_argument("--dry-run", action="store_true", dest="dry_run")
-    s = sub.add_parser("init")
+    s = sub.add_parser("init", allow_abbrev=allow_abbrev)
     s.add_argument("--name", required=True)
     s.add_argument("--folder")
     s.set_defaults(fn=cmd_init)
-    a = p.parse_args(argv)
+    return p
+
+
+def run_args(a):
+    """Runs parsed arguments: 0, or 2 after printing "REFUSED: ..."; whatever the command opened is closed."""
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
@@ -2222,6 +1929,92 @@ def main(argv):
     finally:
         close_all()
     return 0
+
+
+def main(argv, client=None):
+    """Excel mode (the default): runs the command on the workbook, as always. Database mode (platform_client's switch): the command
+    runs on the platform, on the candidate's own tracker there, after the checks that read this computer's disk (local_checks)."""
+    a = build_parser().parse_args(argv)  # a mistyped command is refused here, the same in both modes
+    if not SERVER_MODE:
+        if client is None:
+            import platform_client as client
+        if client.backend() == "db":
+            return run_on_platform(list(argv), a, client)
+    return run_args(a)
+
+
+def run_on_platform(argv, a, client):
+    """One command in database mode: 0 or 2, and the platform's printed text as it is."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    if a.cmd == "import-feed":  # the platform adds the feed's new jobs itself (feed recording); a feed file is never sent
+        out("No import needed: in database mode the feed's new jobs are added to your tracker on the platform.")
+        return 0
+    if a.cmd == "init":
+        out("REFUSED: Your tracker is on the platform (database mode); init is not needed.")
+        return 2
+
+    def current(job, col):
+        rc, got = client.run(["get", a.tracker, job])
+        m = re.search(r"^" + re.escape(col) + r": (.*)$", got, re.M) if rc == 0 else None
+        return m.group(1) if m else ""
+    try:
+        argv = local_checks(argv, current)
+        rest = list(argv[1:])
+        if a.tracker in rest:  # the tracker can stand after options (related --limit 3 <tracker> ...): it is never sent
+            rest.remove(a.tracker)
+        rc, got = client.run([argv[0], a.tracker] + rest)
+    except (Refused, client.PlatformError) as e:
+        out("REFUSED: " + str(e))
+        return 2
+    sys.stdout.write(got)
+    return rc
+
+
+def local_checks(argv, current=None):
+    """The checks that read the candidate's own disk, run on their computer before a command goes to the platform's server (which
+    runs it in SERVER_MODE). Returns the arguments to send: a Resume Path given to set is checked as set checks it today and replaced
+    by the folder it resolves to; for set with a Resume Filename and no Resume Path, the one folder holding that file (resume_path
+    find) is added; edit keeps only the folder of a pasted file path. Raises Refused with today's message. current(job, column) gives
+    a cell of the job as the tracker has it now (the Resume Filename when the arguments do not give one). Any other command, and
+    arguments argparse refuses, come back unchanged."""
+    argv = list(argv)
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            a = build_parser(allow_abbrev=False).parse_args(argv)
+    except SystemExit:
+        return argv
+    if a.cmd not in ("set", "edit") or not a.set:
+        return argv
+    sets = []  # (index in argv, prefix, "Field=Value")
+    for i, tok in enumerate(argv):
+        if tok == "--set" and i + 1 < len(argv):
+            sets.append((i + 1, "", argv[i + 1]))
+        elif tok.startswith("--set="):
+            sets.append((i, "--set=", tok[len("--set="):]))
+    field = lambda item: norm(item.split("=", 1)[0]) if "=" in item else ""
+    job = a.job.upper()
+    paths = [(i, pre, item) for i, pre, item in sets if field(item) == norm("Resume Path")]
+    names = [item.split("=", 1)[1].strip() for _, _, item in sets if field(item) == norm("Resume Filename")]
+    if a.cmd == "edit":
+        for i, pre, item in paths:
+            k, v = item.split("=", 1)
+            if os.path.isfile(v.strip()):
+                argv[i] = f"{pre}{k}={os.path.dirname(os.path.normpath(v.strip()))}"
+        return argv
+    filename = names[-1] if names else (text(current(job, "Resume Filename")) if current else "")
+    for i, pre, item in paths:
+        k, v = item.split("=", 1)
+        if v.strip():
+            argv[i] = f"{pre}{k}={clean_resume_path(v, filename)}"
+    if not paths and names and names[-1]:
+        import resume_path
+        hits = resume_path.find_resumes(job, names[-1])
+        if len(hits) == 1:
+            argv += ["--set", f"Resume Path={os.path.dirname(hits[0])}"]
+    return argv
 
 
 if __name__ == "__main__":

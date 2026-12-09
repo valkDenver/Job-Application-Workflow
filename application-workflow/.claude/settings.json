@@ -218,7 +218,9 @@
       "Skill(email-sent)",
       "Skill(email-sent *)",
       "Skill(my-progress)",
-      "Skill(my-progress *)"
+      "Skill(my-progress *)",
+      "Skill(connect)",
+      "Skill(connect *)"
     ],
     "ask": [
       "Bash(python Tools/tracker_tool.py edit *)",

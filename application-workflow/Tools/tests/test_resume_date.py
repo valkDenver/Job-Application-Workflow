@@ -5,6 +5,7 @@ report counts a resume on that date. Offline, temporary folders.
   python Tools/tests/test_resume_date.py      prints "all tests passed"
 """
 import contextlib, datetime as dt, io, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)

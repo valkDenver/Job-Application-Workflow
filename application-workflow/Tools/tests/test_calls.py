@@ -5,6 +5,7 @@ extend-ranges brings an older tracker up to date (rows back to REVIEW, dropdown,
   python Tools/tests/test_calls.py      prints "all tests passed"
 """
 import contextlib, datetime as dt, io, json, os, sys, tempfile
+os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
@@ -117,7 +118,9 @@ def test_extend_ranges_retires_the_call_statuses():
                 if isinstance(c.value, str) and c.value.startswith("REVIEW (new jobs) > SHORTLIST"):
                     c.value = "REVIEW (new jobs) > SHORTLIST (optional, kept for later) > CALL READY > VENDOR CALLED > RESUME NEEDED > CLOSED."
         wb.save(p)
-        check("setup sees the old Dashboard rows", len(T.old_dashboard_rows(openpyxl.load_workbook(p, read_only=True))) == 2)
+        old = openpyxl.load_workbook(p, read_only=True)
+        check("setup sees the old Dashboard rows", len(T.old_dashboard_rows(old)) == 2)
+        old.close()  # a read-only workbook keeps the file open until closed (Windows then cannot remove the folder)
         import setup_check
         msg = setup_check.check_tracker(p)
         check("setup says what the update will do to statuses", "CALL READY" in msg and "back to REVIEW" in msg and "extend-ranges" in msg
