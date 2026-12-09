@@ -39,16 +39,22 @@ def main():
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
     # Phase 4 (D1): the portal opens at today and loads by date; an older Date from fetches from that day, empty fetches everything
     check("test_portal_starts_at_today: the portal's date starts at the browser's local day",
-          "let portalFrom=localDay();" in code and "const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);" in code)
+          "let portalFrom=localDay(),dateT=null;" in code and "const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);" in code)
     check("test_portal_starts_at_today: a saved Date from is never restored in portal mode (other filters are)",
           "if(i==='dDate'&&PORTAL)return;" in code and "if(PORTAL)$('dDate').value=portalFrom;" in code)
     check("test_portal_load_sends_from: every portal load, the periodic one too, sends the portal's date",
           "portalPost('/api/tracker',{from:portalFrom})" in code and "portalPost('/api/tracker',{})" not in code)
-    check("test_date_change_reloads: a changed Date from (not each keystroke) reloads from that day",
-          "$('dDate').addEventListener('change',()=>{if(PORTAL&&$('dDate').value!==portalFrom){portalFrom=$('dDate').value;apiLoad(false)}});" in code)
-    check("test_cleared_date_loads_everything: a cleared Date from is sent as is (the platform sends every job)",
-          "portalFrom=$('dDate').value;" in code)
-    check("reset in portal mode goes back to today", "if(PORTAL){const d=localDay();$('dDate').value=d;if(d!==portalFrom){portalFrom=d;apiLoad(false)}}" in code)
+    check("test_date_change_reloads: Date from changes reload once the date has settled (0.7 s; typing a date by keyboard fires change"
+          " per part and empty in between: final review 2)",
+          "$('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});" in code)
+    check("a year before 2000 (half typed) is never loaded", "if(v&&v<'2000-01-01')return;" in code)
+    check("test_cleared_date_loads_everything: a date that stays cleared is sent as is (the platform sends every job)",
+          "function setPortalFrom(v){" in code and "portalFrom=v;apiLoad(false)" in code)
+    check("an answer for another date than the one now chosen is dropped (final review 1: a slower, older answer never wins)",
+          "if((t.from||'')!==portalFrom)return false;" in code)
+    check("unsaved edits are not dropped by a date change without asking (final review 4)",
+          "if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;return}" in code)
+    check("reset in portal mode goes back to today", "if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}" in code)
     check("test_search_hint_names_the_date",
           "'Searching jobs found from '+portalFrom+'; move Date from back for older ones'" in code)
     check("a refused save or call shows the platform's reason (its answers carry 'error'; pre-merge review F3)",
