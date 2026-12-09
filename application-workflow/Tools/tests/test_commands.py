@@ -15,7 +15,7 @@ sys.path.insert(0, TOOLS)
 import tracker_tool as T
 
 FAIL = []
-EXPECTED = ["setup", "profile", "get-jobs", "check-setup", "call-prep", "build-resume", "email-draft", "email-follow-up", "email-sent", "my-progress"]
+EXPECTED = ["setup", "profile", "get-jobs", "check-setup", "call-prep", "build-resume", "email-draft", "email-follow-up", "email-sent", "my-progress", "connect"]
 BUILT_IN = {"add-dir", "agents", "bug", "clear", "compact", "config", "context", "cost", "doctor", "exit", "export", "help", "hooks", "ide",
             "init", "install-github-app", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "plugin", "pr-comments",
             "release-notes", "resume", "review", "rewind", "security-review", "status", "statusline", "terminal-setup", "upgrade", "usage", "vim"}
@@ -68,16 +68,19 @@ def test_commands():
         if fm:
             check(f"/{name} has a description", re.search(r"^description: \S.{10,}", fm.group(1), re.M) is not None, fm.group(1))
         for ref in re.findall(r"`([^`]+\.(?:txt|md|py))`", text):  # files named in backticks
+            if ref.startswith("python") or ref.startswith("../"):  # a command to run (its tool is checked below), or the sibling folder
+                continue
             if ref in ("tracker_path.txt", "feed_path.txt"):  # each candidate's own files, made by setup and get-jobs
                 continue
             check(f"/{name}: {ref} exists", os.path.exists(os.path.join(FOLDER, ref)), ref)
-        for tool in re.findall(r"Tools/([a-z_]+\.py)", text):
+        own = chr(10).join(l for l in text.split(chr(10)) if "dice-auto-apply" not in l)  # lines about the sibling folder are not checked here
+        for tool in re.findall(r"Tools/([a-z_]+\.py)", own):
             check(f"/{name}: Tools/{tool} exists", os.path.isfile(os.path.join(TOOLS, tool)), tool)
         for sub in re.findall(r"tracker_tool\.py ([a-z][a-z-]+)", text):
             check(f"/{name}: tracker_tool.py {sub} exists", sub in subs, sub)
         for sec in re.findall(r"Section (10[A-C])", text):
             check(f"/{name}: Module 04 Section {sec} exists", re.search(r"^" + sec + r"\. ", module04, re.M) is not None, sec)
-        for other in re.findall(r"(?<![\w/])/([a-z][a-z0-9-]+)\b", text):
+        for other in re.findall(r"(?<![\w/.])/([a-z][a-z0-9-]+)\b", text):
             if other in ("hr",):  # "$/hr" style text is not a command
                 continue
             check(f"/{name} mentions /{other}, which exists", other in EXPECTED, other)

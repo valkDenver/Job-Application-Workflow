@@ -2,7 +2,7 @@
 
   python Tools/tests/test_setup_check.py      prints "all tests passed"
 """
-import contextlib, io, os, shutil, sys, tempfile
+import contextlib, io, os, re, shutil, sys, tempfile
 os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -410,6 +410,30 @@ def test_disconnect():
         rc, out, conn, plat = run_connect(d, "", None, "--disconnect")
         check("disconnect: DISCONNECTED, store deleted", rc == 0 and out.strip() == "DISCONNECTED" and conn.deleted == 1, out)
         check("disconnect: platform.json left alone", open(os.path.join(d, "platform.json")).read() == '{"tracker_backend": "db"}')
+
+
+def test_connect_skill_text():
+    skill = os.path.join(FOLDER, ".claude", "skills", "connect", "SKILL.md")
+    check("connect skill exists", os.path.isfile(skill))
+    if not os.path.isfile(skill):
+        return
+    t = open(skill, encoding="utf-8").read()
+    check("skill has a description", re.search(r"^description: \S.{10,}", t, re.M) is not None)
+    check("git pull only for a git clone", "git pull" in t and re.search(r"only if.{0,80}git clone|git clone.{0,80}only", t, re.I | re.S) is not None)
+    check("asks for the portal address from the welcome message", "welcome message" in t and "address" in t)
+    check("runs setup_check --connect", "python Tools/setup_check.py --connect" in t and "python3" in t)
+    check("never asks to paste into the chat", re.search(r"never (ask me to )?paste", t, re.I) is not None
+          and "Ctrl+V" not in t and "paste it here" not in t.lower())
+    check("runs Dice doctor when ../dice-auto-apply exists", "../dice-auto-apply" in t and "dice_apply.py doctor" in t)
+    check("offers to remove PLATFORM_* variables on a yes", "NOTE:" in t and "PLATFORM_URL" in t and "PLATFORM_KEY" in t
+          and re.search(r"[^a-z]yes[^a-z]", t, re.I) is not None)
+    check("names the portal button", "Connect my tools" in t)
+    check("no hosting name or web address", not re.search(r"https?://|onrender|render\.com|\.com/", t, re.I), t)
+    setup = open(os.path.join(FOLDER, "0 - Setup.txt"), encoding="utf-8").read()
+    m5 = re.search(r"^5\. .*?(?=^6\. )", setup, re.S | re.M)
+    m7 = re.search(r"^7\. .*?(?=^8\. )", setup, re.S | re.M)
+    check("setup step 5 names /connect", bool(m5) and "/connect" in m5.group(0))
+    check("setup step 7 says jobs arrive by the feed", bool(m7) and "feed" in m7.group(0).lower() and "/connect" in m7.group(0))
 
 
 if __name__ == "__main__":
