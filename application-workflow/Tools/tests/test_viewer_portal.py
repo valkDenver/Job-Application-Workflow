@@ -94,6 +94,11 @@ def main():
           and not re.search(r"toast\([^)]*o\.setup", code))
     check("a refused connect (for example 503) shows the server's message as is",
           "toast(e.message,true)" in code and "async function portalGet(" in code)
+    check("connect cannot run twice at once: a busy flag from the click until the call settles, cleared in a finally",
+          "let connectBusy=false;" in code and "if(connectBusy)return;connectBusy=true;" in code and "finally{connectBusy=false}" in code)
+    check("a response without the setup text copies nothing and shows an error",
+          "if(typeof o.setup!=='string'||!o.setup.startsWith('candidate-platform-setup:')){toast('The portal did not return the setup text. Try again.',true);return}" in code
+          and code.index("o.setup.startsWith(") < code.index("navigator.clipboard.writeText(o.setup)"))
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1

@@ -221,12 +221,14 @@ function conflictText(payload,cur){const lines=Object.keys(payload.set||{}).map(
  return 'Changed since you opened it, so nothing was saved. '+lines.join('; ')+'. Your typed values are still in the form: press Save again to keep them.'}
 async function portalGet(path){const r=await fetch(path,{headers:{'Accept':'application/json'},cache:'no-store'});
  let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
-async function connectTools(){try{const st=await portalGet('/api/connect');
+let connectBusy=false;
+async function connectTools(){if(connectBusy)return;connectBusy=true;try{const st=await portalGet('/api/connect');
  if(st.has_key&&!confirm('You are already connected on a computer; connecting here stops it working there. Go ahead?'))return;
  const o=await portalPost('/api/connect',{});
+ if(typeof o.setup!=='string'||!o.setup.startsWith('candidate-platform-setup:')){toast('The portal did not return the setup text. Try again.',true);return}
  try{await navigator.clipboard.writeText(o.setup);toast('Copied. Go back to Claude and say done.')}
  catch{if(confirm('Could not copy it automatically. Show it?'))prompt('Your setup text. Copy all of it, then go back to Claude and say done:',o.setup)}
- }catch(e){toast(e.message,true)}}
+ }catch(e){toast(e.message,true)}finally{connectBusy=false}}
 function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;$('reload').after(b);
  $('q').addEventListener('input',portalSearch)}
 
