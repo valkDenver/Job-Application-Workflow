@@ -207,6 +207,10 @@ def test_failures_are_plain():
 def test_settings_missing_is_plain():
     why = refused(lambda: C.run(["get", "t", "JOB-1"], opener=lambda *a, **k: None, env={}))
     check("no settings: says which", why and "PLATFORM_URL" in why, why)
+    check("no settings: names /connect", why and "/connect" in why, why)
+    conn = {"url": "https://stored.example.com", "client_id": "sid", "client_secret": "ssecret", "key": "skey"}
+    check("a stand-in store is used when the env lacks settings", C.settings({}, store=lambda: conn) == ("https://stored.example.com", "sid", "ssecret", "skey"))
+    check("the environment wins over the store", C.settings(ENV, store=lambda: conn)[0] == "https://portal.example.com")
 
 
 def main():
