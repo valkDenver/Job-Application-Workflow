@@ -138,6 +138,49 @@ def test_golden_cases_in_db_mode():
     check("every case ran", n == len(G.CASES) - len(G.EXCEL_ONLY), n)
 
 
+def test_feed_with_industry_columns_in_db():
+    """A feed with Industry and Industry Need (industry tags), recorded the way the portal records feeds (apply_feed with the feed as
+    data), adds both columns to a database tracker; their values are kept in jobs.extra, so the database schema is unchanged. Needs
+    TRACKER_TEST_DATABASE_URL (skipped otherwise, like the golden cases)."""
+    why = DB.why_not()
+    if why:
+        print(f"(industry columns in database mode skipped: {why})")
+        return
+    import tracker_store as S
+    with tempfile.TemporaryDirectory() as d:
+        target = DB.load(F.build_tracker(T, d))
+        cols = ["Job ID", "Priority", "Job Title", "Job URL", "Pipeline Status", "Visa", "Industry", "Industry Need"]
+        rows = [["JOB-1101", "Tier 1", "Analyst 1101", "https://example.com/jobs/1101", "REVIEW", "Not stated",
+                 "Banking & Financial Services; Healthcare (Provider / EHR) (Preferred)", "Required"],
+                ["JOB-1102", "Tier 2", "Analyst 1102", "https://example.com/jobs/1102", "REVIEW", "Not stated", "", "None"]]
+        jd = {"JOB-1101": {"Job ID": "JOB-1101", "Job Title": "Analyst 1101", "Full Job Description": "Made-up description 1101"}}
+        buf = io.StringIO()
+        tr = T.open_tracker(target, write=True)
+        try:
+            with contextlib.redirect_stdout(buf):
+                T.apply_feed(tr, T.RowsFeed(cols, rows, jd), from_id="JOB-1101")
+        finally:
+            tr.close()
+            T.close_all()
+        out = buf.getvalue()
+        check("db industry: both jobs added and the columns named", out.startswith("Added 2 job(s)") and "Industry, Industry Need." in out, out)
+        st = S.open_store(target)
+        try:
+            head, it = st.table(S.MASTER)
+            got = {r[head.index("Job ID")]: r for r in it}
+            extra = st.conn.execute("select extra from jobs where owner is null and job_id = %s", ("JOB-1101",)).fetchone()[0]
+        finally:
+            st.close()
+            S.close_all()
+        check("db industry: the two columns at the end of the Master Tracker", list(head[-2:]) == ["Industry", "Industry Need"], head[-4:])
+        a, b = got.get("JOB-1101"), got.get("JOB-1102")
+        ii, ni = head.index("Industry"), head.index("Industry Need")
+        check("db industry: the values read back by name", a and b and a[ni] == "Required" and b[ni] == "None"
+              and a[ii] == "Banking & Financial Services; Healthcare (Provider / EHR) (Preferred)" and not b[ii], (a, b))
+        check("db industry: kept in jobs.extra (no schema change)", S.norm("Industry Need") in (extra or {}) and S.norm("Industry") in (extra or {}),
+              extra)
+
+
 def test_resume_path_companies():
     """resume_path names the job folder from the tracker's Company and Staffing Company: in database mode from the platform (get), never
     from a workbook that is no longer kept up to date."""
@@ -211,7 +254,7 @@ def test_every_test_file_stays_in_excel_mode():
     """Every test file that runs the tools sets TRACKER_BACKEND=excel (directly or through the golden fixtures), so a test run on a
     computer in database mode never reaches a real platform (pre-merge review, I2b follow-up)."""
     import glob
-    exempt = {"test_platform_client.py", "test_viewer_portal.py"}  # the switch's own tests; a static read of the page
+    exempt = {"test_platform_client.py", "test_viewer_portal.py", "test_viewer_industry.py"}  # the switch's own tests; reads of the page
     missing = []
     for f in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         name = os.path.basename(f)

@@ -38,7 +38,7 @@ def make_tracker(d):
     return os.path.join(d, "Master Job Tracker - Test_Person.xlsx")
 
 
-def make_feed(d, numbers, extra_col=False, name="Master Job Tracker - SHARED.xlsx"):
+def make_feed(d, numbers, extra_col=False, name="Master Job Tracker - SHARED.xlsx", industry=False):
     """A feed built like feed_builder.py: the template's sheets, one Master Tracker and one JD Store row per job."""
     p = os.path.join(d, name)
     if os.path.exists(p):
@@ -53,9 +53,15 @@ def make_feed(d, numbers, extra_col=False, name="Master Job Tracker - SHARED.xls
     if extra_col and "Feed Extra" not in head:
         m.cell(1, len([h for h in head if h]) + 1).value = "Feed Extra"
         head = [c.value for c in m[1]]
+    if industry and "Industry" not in head:  # the two columns the publisher adds after Visa (industry tags)
+        for i, h in enumerate(("Visa", "Industry", "Industry Need")):
+            m.cell(1, len([h for h in head if h]) + 1 + i).value = h
+        head = [c.value for c in m[1]]
     for n in numbers:
         vals = {"Job ID": f"JOB-{n:04d}", "Priority": "Tier 1", "Job Title": f"Engineer {n}", "Job URL": f"https://example.com/jobs/{n}",
-                "Pipeline Status": "REVIEW", "Recruiter Email": f"r{n}@example.com", "Feed Extra": f"x{n}"}
+                "Pipeline Status": "REVIEW", "Recruiter Email": f"r{n}@example.com", "Feed Extra": f"x{n}",
+                "Visa": "Not stated", "Industry": "Banking & Financial Services; Healthcare (Provider / EHR) (Preferred)" if n % 2 else "",
+                "Industry Need": "Required" if n % 2 else "None"}
         m.append([vals.get(h) for h in head])
         j.append([f"JOB-{n:04d}", f"Engineer {n}", f"Description of job {n}"])
     wb.save(p)
@@ -116,6 +122,27 @@ def test_columns_matched_by_name_and_progress_kept():
         check("values land by column name", rows["JOB-1002"]["Job Title"] == "Engineer 1002" and rows["JOB-1002"]["Priority"] == "Tier 1", rows.get("JOB-1002"))
         check("my own job kept", "JOB-0007" in rows)
         check("missing feed column added at the end", rows["JOB-1001"].get("Feed Extra") == "x1001" and "Feed Extra" in out, out)
+
+
+def test_feed_with_industry_columns():
+    """A feed with Industry and Industry Need (industry tags) adds both columns at the end of a workbook tracker, in the feed's order,
+    with the jobs' values; the next import adds no column again."""
+    with tempfile.TemporaryDirectory() as d:
+        trk = make_tracker(d)
+        feed = make_feed(d, [1001, 1002], industry=True)
+        rc, out = run(d, "import-feed", trk, "--feed", feed, "--from", "JOB-1001")
+        head = [c.value for c in openpyxl.load_workbook(trk)[T.MASTER][1] if c.value]
+        check("industry: the three columns added at the end, in order", rc == 0 and head[-3:] == ["Visa", "Industry", "Industry Need"], (head[-4:], out))
+        check("industry: the result line names them", "Columns added at the end of your Master Tracker: Visa, Industry, Industry Need." in out, out)
+        rows = {r["Job ID"]: r for r in master(trk)[0]}
+        check("industry: the values land by name", rows["JOB-1001"].get("Industry") == "Banking & Financial Services; Healthcare (Provider / EHR) (Preferred)"
+              and rows["JOB-1001"].get("Industry Need") == "Required" and rows["JOB-1002"].get("Industry Need") == "None"
+              and not rows["JOB-1002"].get("Industry"), rows)
+        make_feed(d, [1003], industry=True)
+        rc, out = run(d, "import-feed", trk)
+        head2 = [c.value for c in openpyxl.load_workbook(trk)[T.MASTER][1] if c.value]
+        check("industry: a later import adds no column again", rc == 0 and head2 == head and "Columns added" not in out
+              and {r["Job ID"]: r for r in master(trk)[0]}["JOB-1003"].get("Industry Need") == "Required", (head2[-4:], out))
 
 
 def test_ids_by_number_and_existing_descriptions():
