@@ -79,7 +79,18 @@ a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.em
 #welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:calc(100vh - 49px);text-align:center;padding:24px}
 #welcome.drag{background:var(--accbg)}#welcome p{color:var(--mute);margin:0;max-width:460px}.err{color:var(--warn)}
 .badge.new{background:var(--ok);color:#fff}.nav{margin-bottom:10px}[hidden]{display:none!important}
+.ddb{min-width:170px;text-align:left;display:inline-flex;align-items:center;gap:6px;justify-content:space-between;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;cursor:pointer;max-width:260px}
+.ddb .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ddb.set{border-color:var(--acc);background:var(--accbg);color:var(--acc)}
+#indPanel{position:fixed;z-index:20;width:300px;max-height:380px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+#indPanel[hidden]{display:none}#indPanel .ph{padding:8px 10px 6px;border-bottom:1px solid var(--line)}#indPanel .ph p{margin:0 0 6px;font-size:12px;color:var(--mute)}
+#indPanel .pl{overflow:auto;padding:4px 0}#indPanel .sec{margin:0;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:6px 10px 2px}
+#indPanel label.it{display:flex;align-items:center;gap:8px;padding:4px 10px;font-size:13px;cursor:pointer}#indPanel label.it:hover{background:var(--bg)}
+#indPanel label.it .n{margin-left:auto;color:var(--mute);font-size:12px}#indPanel .pf{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
+#fitNote{font-size:11px;color:var(--mute);margin-top:3px;max-width:440px}
+.badge.ind{background:var(--bg);color:var(--mute);border:1px solid var(--line)}.badge.ind.ok{background:#e7f6ee;color:var(--ok);border-color:transparent}.badge.ind.bad{background:#fff4e0;color:#8a5300;border-color:transparent}
+@media (prefers-color-scheme:dark){.badge.ind.ok{background:#173326}.badge.ind.bad{background:#3a2c12;color:#f2c46d}}
 </style></head><body>
+<div id="indPanel" hidden><div class="ph"><p>Tick the industries you have experience in. Jobs that require another industry can then be hidden.</p><input type="search" id="indQ" placeholder="Find an industry"></div><div class="pl" id="indList"></div><div class="pf"><button type="button" class="act alt" id="indClear">Clear</button><button type="button" class="act pri" id="indDone">Done</button></div></div>
 <header><h1>Job Tracker Viewer</h1><span class="sub" id="src">No workbook loaded</span>
 <button class="act" id="ftoggle" hidden>Filters ▴</button><button class="act" id="reload" hidden>Reload</button><label id="autoL" hidden style="margin-right:8px;font-size:12px;color:var(--mute)"><input type="checkbox" id="auto" checked> Auto-refresh <span id="autoNote"></span></label><button class="act" id="open">Open workbook…</button>
 <input type="file" id="file" accept=".xlsx,.xlsm" hidden></header>
@@ -101,7 +112,10 @@ a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.em
  <div class="fg"><label class="f">Skipped</label><div class="chips" id="fSkip"></div></div>
  <div class="fg"><label class="f">Portal</label><div class="chips" id="fPortal"></div></div>
  <div class="fg"><label class="f">C2C</label><div class="chips" id="fC2c"></div></div>
+ <div class="fg" id="gInd"><label class="f" title="The industries you have experience in. Saved in this browser; Reset does not clear them.">Industries</label><button type="button" class="ddb" id="indBtn"><span class="v" id="indBtnV">Pick your industries</span><span>&#9662;</span></button></div>
+ <div class="fg" id="gFit"><label class="f" title="Your industry: the posting requires (or, when it requires none, names) one of your industries. No industry needed: the posting names no industry, or only the client's. Another industry preferred: it prefers (does not require) an industry you did not pick. Needs another industry: it requires industries you did not pick.">Industry fit</label><div class="chips" id="fFit"></div><div id="fitNote"></div></div>
  <div class="fg"><label class="f" title="Rate Verified? column. Verified: an hourly rate is stated that reaches the feed's minimum (a range such as $50-60/hr with a $55 minimum counts too; confirm the rate with the recruiter). Unverified: no hourly rate stated.">Rate</label><div class="chips" id="fRate"></div></div>
+ <div class="fg more" id="gNeed"><label class="f" title="How strongly the posting asks for an industry. Required: experience in it is needed. Preferred: a plus, not needed. Not required: the posting names an industry (often the client's) but does not need experience in it. None: the posting names no industry.">Industry need</label><div class="chips" id="fNeed"></div></div>
  <div class="fg more"><label class="f">Work arrangement</label><div class="chips" id="fWork"></div></div>
  <div class="fg"><label class="f">Flags</label><div class="chips" id="fFlag"></div></div>
  <div class="fg"><label class="f">Recruiter has</label><div class="chips" id="fRec"></div></div>
@@ -136,7 +150,7 @@ const staleList=t=>'from' in t&&(t.from||'')!==portalFrom;  // an answer for ano
 function setPortalFrom(v){if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||v<'2000-01-01'))return;if(v===portalFrom)return;if(editDirty&&!confirm('You have unsaved changes in the open job. Change the dates shown anyway?')){$('dDate').value=portalFrom;render();return}portalFrom=v;apiLoad(false)}
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 let lastSig='',autoOn=true,polling=false,jobs=[],fields=[],selected=null,handle=null,seen=new Set(),newIds=new Set(),sessNew=new Set(),newOnly=false,fileKey='';const picked=new Set();
-const state={Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set(),Rate:new Set()};
+const state={Fit:new Set(),Need:new Set(),Priority:new Set(),Portal:new Set(),Status:new Set(),C2c:new Set(),Work:new Set(),Flag:new Set(),Resume:new Set(),Skip:new Set(),Niche:new Set(),Rate:new Set()};
 const rateCat=j=>{const s=String(j['Rate Verified?']||'').trim().toLowerCase();return s==='yes'||s==='partial'?'Verified':'Unverified'};
 const c2cCat=j=>{const s=String(j['C2C Status']||'').trim();return /^verified/i.test(s)?'Verified':s?'Unverified':'Unknown'};
 const work=j=>{const s=String(j['Location / Work Arrangement']||'').toLowerCase();return s.includes('hybrid')?'Hybrid':s.includes('remote')?'Remote':/on[\s-]?site/.test(s)?'Onsite':'Unspecified'};
@@ -151,8 +165,28 @@ const skipCat=j=>String(j['Pipeline Status']||'').trim().toUpperCase()==='SKIPPE
 // starts "Allowed non-niche" = not niche; a row without a Tier Reason (older feed rows) falls back to the old tier meaning (1-4 niche, 5 potential, 6 not niche)
 const nicheCat=j=>{const r=String(j['Tier Reason']||''),w=String(j['Why Niche / Potentially Niche']||'');if(/^\s*allowed non-niche/i.test(w))return 'Not niche';
  if(real(r))return /niche uncertain|outside the profile/i.test(r)?'Potential':'Niche';const n=prioN(j);return n>=1&&n<=4?'Niche':n===5?'Potential':n===6?'Not niche':'Unknown'};
-const facets={Priority:j=>j.Priority||'—',Portal:j=>j['Source Portal']||'—',Status:j=>j['Pipeline Status']||'—',C2c:c2cCat,Work:work,Flag:j=>hasFlag(j)?'Has flags':'None',Resume:j=>real(j['Resume Path'])?'Has resume path':'No resume path',Skip:skipCat,Niche:nicheCat,Rate:rateCat};
-const ids={Priority:'fPriority',Portal:'fPortal',Status:'fStatus',C2c:'fC2c',Work:'fWork',Flag:'fFlag',Resume:'fResume',Skip:'fSkip',Niche:'fNiche',Rate:'fRate'};
+/* industry tags (Industry and Industry Need columns): the candidate's industries (myIndustries, saved apart from the other filters and
+   never dropped), Industry fit and Industry need. fitKeep: the saved Industry fit ticks; fitChosen: the "fit chosen" marker, set the first time
+   the default ticks are applied, so a candidate who unticks every fit chip keeps that across reloads and auto-refreshes */
+const IKEY='myIndustries';let myInd=new Set();try{const a=JSON.parse(localStorage.getItem(IKEY));if(Array.isArray(a))myInd=new Set(a.filter(x=>typeof x==='string'))}catch{}
+let hasInd=false,fitChosen=false,fitKeep=[],needKeep=[];  // needKeep: the saved Industry need ticks, kept by name like fitKeep
+const fitLive=()=>hasInd&&myInd.size>0;
+const FIT_M='Your industry',FIT_O='No industry needed',FIT_P='Another industry preferred',FIT_X='Needs another industry';const FITS=[FIT_M,FIT_O,FIT_P,FIT_X],FIT_DEF=[FIT_M,FIT_O,FIT_P];
+const NEEDS=['Required','Preferred','Not required','None'];
+// the publisher's industry list (publisher/Tools/industries.json); Tools/tests/test_viewer_industry.py holds a copy: change all three together
+const IND_LIST=["Banking & Financial Services","Healthcare (Provider / EHR)","Health Insurance / Payer","Insurance (P&C / Life)","Government / Public Sector","Manufacturing","Semiconductor","Pharma / Biotech / Life Sciences","Medical Devices / MedTech","Retail / E-commerce","Consumer Goods / CPG","Automotive","Aerospace & Defense","Technology / SaaS","Oil & Gas","Utilities / Energy","Transportation & Logistics","Travel & Hospitality","Higher Education / Education","Advertising & Marketing","Telecom","Media & Entertainment","Real Estate & Construction","Legal","Nonprofit","Agriculture"];
+// an entry's level: its own (Preferred) / (Not required), else the row's Industry Need when that is a level; anything else (empty,
+// None, Not read, no column) is no level, so the job is open to everyone (design 5.2)
+const indEntries=j=>{const cell=String(j.Industry||'').trim();if(!cell)return [];const v=String(j['Industry Need']||'').trim(),top=/^(Required|Preferred|Not required)$/.test(v)?v:'';
+ return cell.split(/\s*;\s*/).filter(Boolean).map(x=>{const m=x.match(/^(.*?)\s*\((Preferred|Not required)\)$/);return m?{n:m[1],l:m[2]}:{n:x,l:top}})};
+const needCat=j=>{const v=String(j['Industry Need']||'').trim();return /^(Required|Preferred|Not required)$/.test(v)?v:'None'};
+const fitCat=j=>{const e=indEntries(j),req=e.filter(x=>x.l==='Required');if(req.length)return req.some(x=>myInd.has(x.n))?FIT_M:FIT_X;return e.some(x=>myInd.has(x.n))?FIT_M:e.some(x=>x.l==='Preferred')?FIT_P:FIT_O};
+const shortInd=n=>String(n).split(' (')[0].split(' / ')[0];
+const indBadge=j=>{const e=indEntries(j);if(!e.length)return null;const f=myInd.size?fitCat(j):'',top=e.filter(x=>x.l===e[0].l),req=e.filter(x=>x.l==='Required');
+ const t=f===FIT_X?'Needs '+req.map(x=>shortInd(x.n)).slice(0,2).join(' or ')+(req.length>2?' +'+(req.length-2):''):top.map(x=>shortInd(x.n)).slice(0,2).join(', ')+(top.length>2?' +'+(top.length-2):'')+(e[0].l?' \u00b7 '+e[0].l.toLowerCase():'');
+ return {cls:'badge ind'+(f===FIT_M?' ok':f===FIT_X?' bad':''),text:(f===FIT_M?'\u2713 ':f===FIT_X?'\u26a0 ':'')+t}};
+const facets={Fit:fitCat,Need:needCat,Priority:j=>j.Priority||'—',Portal:j=>j['Source Portal']||'—',Status:j=>j['Pipeline Status']||'—',C2c:c2cCat,Work:work,Flag:j=>hasFlag(j)?'Has flags':'None',Resume:j=>real(j['Resume Path'])?'Has resume path':'No resume path',Skip:skipCat,Niche:nicheCat,Rate:rateCat};
+const ids={Fit:'fFit',Need:'fNeed',Priority:'fPriority',Portal:'fPortal',Status:'fStatus',C2c:'fC2c',Work:'fWork',Flag:'fFlag',Resume:'fResume',Skip:'fSkip',Niche:'fNiche',Rate:'fRate'};
 
 /* ---------- read the workbook (data stays in memory only) ---------- */
 const cellText=v=>v==null?'':v instanceof Date?v.toISOString().slice(0,10):String(v).trim();
@@ -261,16 +295,16 @@ $('file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value
 (async()=>{if(API){startApi();return}handle=await idbGet('h');if(handle){$('reload').hidden=false;$('autoL').hidden=false;setSrc('Last workbook: '+handle.name+' — press Reload');try{if(await handle.queryPermission({mode:'read'})==='granted')loadFile(await handle.getFile())}catch{}}})();
 
 /* ---------- filters, list, detail ---------- */
-function buildFilters(){for(const k in state)state[k].clear();
+function buildFilters(){for(const k in state)state[k].clear();hasInd=fields.includes('Industry');['gInd','gFit','gNeed'].forEach(i=>$(i).hidden=!hasInd);
  const hasRes=fields.includes('Resume Path');$('lResume').hidden=!hasRes;$('fResume').hidden=!hasRes;$('gResume').hidden=!hasRes;
- for(const k in facets){const box=$(ids[k]);box.replaceChildren();if(k==='Resume'&&!hasRes)continue;const vals=jobs.map(facets[k]);[...new Set(vals)].sort().forEach(v=>{const c=el('span','chip',v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state[k].has(v)?state[k].delete(v):state[k].add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+ for(const k in facets){const box=$(ids[k]);box.replaceChildren();if(k==='Resume'&&!hasRes)continue;if((k==='Fit'||k==='Need')&&!hasInd)continue;if(k==='Fit'){rebuildFit();continue}if(k==='Need'){rebuildNeed();continue}const vals=jobs.map(facets[k]);[...new Set(vals)].sort().forEach(v=>{const c=el('span','chip',v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state[k].has(v)?state[k].delete(v):state[k].add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
  recSel.clear();const rb=$('fRec');rb.replaceChildren();Object.keys(recChecks).forEach(k=>{const c=el('span','chip',k);c.onclick=()=>{recSel.has(k)?recSel.delete(k):recSel.add(k);c.classList.toggle('on');render()};rb.appendChild(c)});
  newOnly=false;const nb=$('fNew');nb.replaceChildren();const nc=el('span','chip','Only unseen ('+newIds.size+')');nc.onclick=()=>{newOnly=!newOnly;nc.classList.toggle('on');render()};nb.appendChild(nc);
  ['q','minRate','dDate'].forEach(i=>$(i).value='')}
 ['q','minRate','sort','dDate'].forEach(i=>$(i).addEventListener('input',render));
 $('sort').addEventListener('change',()=>$('sort').blur());
 $('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});
-$('reset').onclick=()=>{for(const k in state)state[k].clear();recSel.clear();newOnly=false;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));['q','minRate','dDate'].forEach(i=>$(i).value='');if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}render()};
+$('reset').onclick=()=>{for(const k in state)state[k].clear();recSel.clear();newOnly=false;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));['q','minRate','dDate'].forEach(i=>$(i).value='');needKeep=[];fitDefault();if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}render()};
 function makeTest(skip){const q=$('q').value.toLowerCase().trim(),mr=+$('minRate').value||0,dd=$('dDate').value;
  return j=>{for(const k in facets)if(k!==skip&&state[k].size&&!state[k].has(facets[k](j)))return false;
   if(mr&&rate(j)<mr)return false;
@@ -284,15 +318,17 @@ function visible(){
 function dateCounts(){
  for(const k in facets){const box=$(ids[k]);if(!box)continue;const vals=jobs.filter(makeTest(k)).map(facets[k]);box.querySelectorAll('.chip').forEach(c=>{const n=vals.filter(x=>x===c.firstChild.textContent).length;c.dataset.n=n;c.classList.toggle('z',n===0)})}
  const nc=document.querySelector('#fNew .chip');if(nc)nc.textContent='Only unseen ('+jobs.filter(makeTest('__new')).filter(j=>newIds.has(j['Job ID'])).length+')'}
-function render(){tipEl().style.display='none';dateCounts();const r=visible();$('count').textContent=r.length+' of '+jobs.length+' jobs · '+picked.size+' picked'+(newIds.size?' · '+newIds.size+' unseen':'')+((n=>n?' · '+n+' skipped':'')(jobs.filter(j=>skipCat(j)!=='Not skipped').length))+(filtersOn()?' · filters on':'');const nm=document.querySelector('#detail .nav .meta');if(nm&&selected!==null)nm.textContent=navText(r,selected);saveFilters();moreLabel();
+function indUi(){const v=$('indBtnV'),b=$('indBtn'),a=[...myInd];v.textContent=!a.length?'Pick your industries':a.length<=2?a.map(shortInd).join(', '):shortInd(a[0])+' +'+(a.length-1)+' more';b.classList.toggle('set',!!a.length);b.title=a.join('\n');
+ const nt=$('fitNote');if(!myInd.size){nt.textContent='Pick your industries to see which jobs fit.';return}const x=jobs.filter(j=>fitCat(j)===FIT_X).length;nt.textContent=state.Fit.size&&!state.Fit.has(FIT_X)&&x?'Hiding '+x+' job'+(x>1?'s':'')+' that require another industry.':''}
+function render(){tipEl().style.display='none';indUi();dateCounts();const r=visible();$('count').textContent=r.length+' of '+jobs.length+' jobs · '+picked.size+' picked'+(newIds.size?' · '+newIds.size+' unseen':'')+((n=>n?' · '+n+' skipped':'')(jobs.filter(j=>skipCat(j)!=='Not skipped').length))+(filtersOn()?' · filters on':'');const nm=document.querySelector('#detail .nav .meta');if(nm&&selected!==null)nm.textContent=navText(r,selected);saveFilters();moreLabel();
  const box=$('cards');box.replaceChildren();if(!r.length)box.appendChild(el('div','empty','No jobs match these filters.'));
  r.forEach(j=>{const c=el('div','card'+(selected===j._k?' sel':'')+(skipCat(j)==='Not skipped'?'':' skipped'));
   c.appendChild(el('h3','',(picked.has(j['Job ID'])?'★ ':'')+j['Job ID']+' · '+(j['Job Title']||'')));
   const m=el('div','meta');m.appendChild(el('span','rate',j['Hourly Rate']||'Rate n/a'));m.appendChild(el('span','',j['Staffing Company']||j.Company||''));m.appendChild(el('span','',j['Location / Work Arrangement']||''));c.appendChild(m);
-  const b=el('div','row');{const tb=el('span','badge',j.Priority||'—');attachTip(tb,j);b.appendChild(tb)}b.appendChild(el('span','badge',j['Pipeline Status']||'—'));if(skipCat(j)==='Skipped by me')b.appendChild(el('span','badge','\u270b Skipped by me'));if(newIds.has(j['Job ID']))b.appendChild(el('span','badge new','NEW'));milestones(j).forEach(m=>b.appendChild(chipEl(m)));
+  const b=el('div','row');{const tb=el('span','badge',j.Priority||'—');attachTip(tb,j);b.appendChild(tb)}b.appendChild(el('span','badge',j['Pipeline Status']||'—'));if(skipCat(j)==='Skipped by me')b.appendChild(el('span','badge','\u270b Skipped by me'));if(newIds.has(j['Job ID']))b.appendChild(el('span','badge new','NEW'));milestones(j).forEach(m=>b.appendChild(chipEl(m)));{const ib=indBadge(j);if(ib)b.appendChild(Object.assign(el('span',ib.cls,ib.text),{title:'Industry: '+j.Industry+'\nIndustry Need: '+(j['Industry Need']||'')}))}
   if(hasFlag(j))b.appendChild(Object.assign(el('span','badge warn','⚠ '+String(j['Red Flags']).slice(0,70)),{title:String(j['Red Flags'])}));c.appendChild(b);
   c.onclick=()=>select(j);box.appendChild(c)})}
-const G={'Overview':['Job Title','Company','Staffing Company','Location / Work Arrangement','Hourly Rate','Rate Verified?','C2C Status','Visa','Seniority','Source Portal','Posted / Posting Age','Date Found','Run Timestamp','Applicants','Job URL'],
+const G={'Overview':['Job Title','Company','Staffing Company','Location / Work Arrangement','Hourly Rate','Rate Verified?','C2C Status','Visa','Industry','Industry Need','Seniority','Source Portal','Posted / Posting Age','Date Found','Run Timestamp','Applicants','Job URL'],
  'Recruiter':['Recruiter Name','Recruiter Email','Recruiter Phone'],'Assessment':['Tier Reason','Red Flags','Why Niche / Potentially Niche','Verification Notes'],
  'Pipeline':['Priority','Pipeline Status','Skip Reason','Vendor Call Date','Email Drafted Date','Email Sent Date','Reply Date','Submitted Date','Resume Filename','Resume Path','Resume Created Date','Applied Date','Follow-Up Date','Notes']};
 
@@ -461,7 +497,7 @@ function linkContact(c,k,v){const isMail=k==='Recruiter Email';const m=real(v)&&
 const FKEY='filters';
 let filtersOpen=true;try{filtersOpen=localStorage.getItem('filtersOpen')!=='off'}catch{}
 let moreOpen=false;try{moreOpen=localStorage.getItem('moreFilters')==='on'}catch{}
-const moreActive=()=>state.Work.size+state.Resume.size;
+const moreActive=()=>state.Work.size+state.Resume.size+state.Need.size;
 function moreLabel(){$('reset').classList.toggle('on',!!filtersOn());$('fNew').parentElement.hidden=!(newIds.size||newOnly);$('fSkip').parentElement.hidden=!(state.Skip.size||jobs.some(j=>skipCat(j)!=='Not skipped'));const n=moreActive();$('filters').classList.toggle('showmore',moreOpen);$('fmore').textContent='More'+(n&&!moreOpen?' ('+n+')':'')+(moreOpen?' \u25b4':' \u25be')}
 $('fmore').onclick=()=>{moreOpen=!moreOpen;try{localStorage.setItem('moreFilters',moreOpen?'on':'off')}catch{}moreLabel()};
 function applyFiltersOpen(){$('filters').classList.toggle('off',!filtersOpen);$('ftoggle').textContent=filtersOpen?'Filters \u25b4':'Filters \u25be'}
@@ -471,13 +507,36 @@ function applyDensity(){$('cards').classList.toggle('compact',compact);$('densit
 $('density').onclick=()=>{compact=!compact;try{localStorage.setItem('compactCards',compact?'on':'off')}catch{}applyDensity()};applyDensity();
 $('ftoggle').onclick=()=>{filtersOpen=!filtersOpen;try{localStorage.setItem('filtersOpen',filtersOpen?'on':'off')}catch{}applyFiltersOpen()};
 const filtersOn=()=>Object.values(state).some(s=>s.size)||recSel.size||$('q').value||$('minRate').value||$('dDate').value;
-function saveFilters(){try{const o={q:$('q').value,minRate:$('minRate').value,dDate:$('dDate').value,sort:$('sort').value,rec:[...recSel],sets:{}};
- for(const k in state)o.sets[k]=[...state[k]];localStorage.setItem(FKEY,JSON.stringify(o))}catch{}}
+function fitDefault(){if(!fitChosen&&!fitLive())return;fitKeep=[...FIT_DEF];fitChosen=true;if(fitLive())state.Fit=new Set(FIT_DEF);document.querySelectorAll('#fFit .chip').forEach(c=>c.classList.toggle('on',state.Fit.has(c.firstChild.textContent)))}
+function syncFit(){if(fitLive()){if(!fitChosen){fitKeep=[...FIT_DEF];fitChosen=true}state.Fit=new Set(fitKeep)}else state.Fit.clear();rebuildFit()}
+function rebuildFit(){const box=$('fFit');box.replaceChildren();if(!fitLive())return;const vals=jobs.map(fitCat);
+ FITS.forEach(v=>{const c=el('span','chip'+(state.Fit.has(v)?' on':''),v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Fit.has(v)?state.Fit.delete(v):state.Fit.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+function rebuildNeed(){const box=$('fNeed');box.replaceChildren();if(!hasInd)return;const vals=jobs.map(needCat);
+ NEEDS.forEach(v=>{const c=el('span','chip'+(state.Need.has(v)?' on':''),v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Need.has(v)?state.Need.delete(v):state.Need.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+function syncNeed(){state.Need=new Set(hasInd?needKeep:[]);rebuildNeed()}
+function saveInd(){try{localStorage.setItem(IKEY,JSON.stringify([...myInd]))}catch{}}
+function indCounts(){const m=new Map();IND_LIST.forEach(n=>m.set(n,0));jobs.forEach(j=>new Set(indEntries(j).map(x=>x.n)).forEach(n=>m.set(n,(m.get(n)||0)+1)));myInd.forEach(n=>{if(!m.has(n))m.set(n,0)});return m}
+function drawIndList(){const q=$('indQ').value.toLowerCase().trim(),m=indCounts(),L=$('indList');L.replaceChildren();
+ const all=[...m.keys()].filter(n=>!q||n.toLowerCase().includes(q)),mine=all.filter(n=>myInd.has(n)).sort(),rest=all.filter(n=>!myInd.has(n)).sort((a,b)=>m.get(b)-m.get(a)||a.localeCompare(b));
+ const sec=(t,list)=>{if(!list.length)return;L.appendChild(el('div','sec',t));list.forEach(n=>{const lb=el('label','it'),cb=document.createElement('input');cb.type='checkbox';cb.checked=myInd.has(n);
+  cb.onchange=()=>{cb.checked?myInd.add(n):myInd.delete(n);saveInd();syncFit();render()};
+  lb.append(cb,el('span','',n),el('span','n',String(m.get(n))));L.appendChild(lb)})};
+ sec('Your industries',mine);sec(q?'Matches':'All industries in your jobs',rest);if(!all.length)L.appendChild(el('div','sec','No industry matches "'+q+'"'))}
+function openInd(){const P=$('indPanel'),r=$('indBtn').getBoundingClientRect();P.style.left=Math.min(r.left,innerWidth-310)+'px';P.style.top=(r.bottom+4)+'px';$('indQ').value='';drawIndList();P.hidden=false;$('indQ').focus()}
+function closeInd(){$('indPanel').hidden=true}
+$('indBtn').onclick=e=>{e.stopPropagation();$('indPanel').hidden?openInd():closeInd()};
+$('indQ').oninput=drawIndList;$('indDone').onclick=closeInd;
+$('indClear').onclick=()=>{myInd.clear();saveInd();syncFit();drawIndList();render()};
+document.addEventListener('mousedown',e=>{const P=$('indPanel');if(!P.hidden&&!P.contains(e.target)&&e.target!==$('indBtn')&&!$('indBtn').contains(e.target))closeInd()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('indPanel').hidden)closeInd()});
+addEventListener('resize',()=>{if(!$('indPanel').hidden)openInd()});
+function saveFilters(){try{if(fitLive())fitKeep=[...state.Fit];if(hasInd)needKeep=[...state.Need];const o={q:$('q').value,minRate:$('minRate').value,dDate:$('dDate').value,sort:$('sort').value,rec:[...recSel],sets:{}};
+ for(const k in state)o.sets[k]=[...state[k]];o.sets.Fit=fitKeep;o.sets.Need=needKeep;o.fitChosen=fitChosen;localStorage.setItem(FKEY,JSON.stringify(o))}catch{}}
 function restoreFilters(){try{const o=JSON.parse(localStorage.getItem(FKEY));if(!o||typeof o!=='object')return;
- const sets=o.sets&&typeof o.sets==='object'?o.sets:{};const rec=Array.isArray(o.rec)?o.rec:[];
+ const sets=o.sets&&typeof o.sets==='object'?o.sets:{};const rec=Array.isArray(o.rec)?o.rec:[];fitChosen=o.fitChosen===true;fitKeep=(Array.isArray(sets.Fit)?sets.Fit:[]).filter((x,i,a)=>FITS.includes(x)&&a.indexOf(x)===i);needKeep=(Array.isArray(sets.Need)?sets.Need:[]).filter((x,i,a)=>NEEDS.includes(x)&&a.indexOf(x)===i);
  ['q','minRate','dDate','sort'].forEach(i=>{if(i==='dDate'&&PORTAL)return;if(typeof o[i]!=='string')return;if(i==='sort'&&![...$('sort').options].some(x=>x.value===o[i]))return;$(i).value=o[i]});
- for(const k in state)document.querySelectorAll('#'+ids[k]+' .chip').forEach(c=>{if(Array.isArray(sets[k])&&sets[k].includes(c.textContent)){state[k].add(c.textContent);c.classList.add('on')}});
- document.querySelectorAll('#fRec .chip').forEach(c=>{const key=Object.keys(recChecks).find(x=>x===c.textContent);if(key&&rec.includes(key)){recSel.add(key);c.classList.add('on')}})}catch{}finally{if(PORTAL)$('dDate').value=portalFrom;}}
+ for(const k in state)if(k!=='Fit'&&k!=='Need')document.querySelectorAll('#'+ids[k]+' .chip').forEach(c=>{if(Array.isArray(sets[k])&&sets[k].includes(c.textContent)){state[k].add(c.textContent);c.classList.add('on')}});
+ document.querySelectorAll('#fRec .chip').forEach(c=>{const key=Object.keys(recChecks).find(x=>x===c.textContent);if(key&&rec.includes(key)){recSel.add(key);c.classList.add('on')}})}catch{}finally{if(PORTAL)$('dDate').value=portalFrom;syncFit();syncNeed()}}
 function show(j){shownJob=j['Job ID'];shownT=j._t||loadedAt;editDirty=false;const d=$('detail');d.replaceChildren();d.appendChild(navRow(j));const th=el('div','th');th.appendChild(el('h2','',j['Job ID']+' · '+(j['Job Title']||'')));d.appendChild(th);
  const a=el('div');const isP=picked.has(j['Job ID']),cp=el('button','ib'+(isP?' on':''),isP?'\u2605':'\u2606');cp.title=isP?'Unpick this job':'Pick this job (to copy several IDs at once)';cp.setAttribute('aria-label',cp.title);cp.onclick=()=>{markSeen(j['Job ID'],true);picked.has(j['Job ID'])?picked.delete(j['Job ID']):picked.add(j['Job ID']);render();show(j)};
  const ci=el('button','ib','\u29c9');ci.title='Copy Job ID';ci.setAttribute('aria-label','Copy Job ID');ci.onclick=()=>copyText(j['Job ID'],ci,'\u2713');
