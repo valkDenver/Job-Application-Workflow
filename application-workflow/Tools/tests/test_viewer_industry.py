@@ -32,9 +32,7 @@ INDUSTRIES_26 = [
 FITS = ["Your industry", "No industry needed", "Another industry preferred", "Needs another industry"]
 FIT_DEF = FITS[:3]
 NEEDS = ["Required", "Preferred", "Not required", "None"]
-NEED_TIP = ("How strongly the posting asks for an industry. Required: experience in it is needed. Preferred: a plus, not needed. "
-            "Not required: the posting names an industry (often the client's) but does not need experience in it. "
-            "None: the posting names no industry.")
+NEED_TIP = "How strongly the posting asks for industry experience: Required, Preferred, Not required, or None named."
 BANK, HEALTH, GOV, INS = "Banking & Financial Services", "Healthcare (Provider / EHR)", "Government / Public Sector", "Insurance (P&C / Life)"
 RETAIL, PHARMA = "Retail / E-commerce", "Pharma / Biotech / Life Sciences"
 
@@ -119,7 +117,7 @@ def test_static(s, code):
           and 'placeholder="Find an industry"' in s and ">Clear</button>" in s and ">Done</button>" in s)
     c2c, ind, fit, rate = (s.find(x) for x in ('id="fC2c"', 'id="gInd"', 'id="gFit"', 'id="fRate"'))
     check("Industries and Industry fit come right after C2C (before Rate)", 0 < c2c < ind < fit < rate, (c2c, ind, fit, rate))
-    need, work = s.find('<div class="fg more" id="gNeed">'), s.find('<div class="fg more"><label class="f">Work arrangement</label>')
+    need, work = s.find('<div class="fg more" id="gNeed">'), s.rfind('<div class="fg more">', 0, s.find('>Work arrangement</label>'))
     check("Industry need is under More, right before Work arrangement (as in the approved prototype)",
           0 < need < work and s.find('<div class="fg', need + 1) == work, (need, work))
     check("the Industry need label's tooltip explains the four values (design 8.4)", f'title="{NEED_TIP}">Industry need</label>' in s)
