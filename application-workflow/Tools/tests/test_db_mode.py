@@ -254,7 +254,7 @@ def test_every_test_file_stays_in_excel_mode():
     """Every test file that runs the tools sets TRACKER_BACKEND=excel (directly or through the golden fixtures), so a test run on a
     computer in database mode never reaches a real platform (pre-merge review, I2b follow-up)."""
     import glob
-    exempt = {"test_platform_client.py", "test_viewer_portal.py", "test_viewer_industry.py"}  # the switch's own tests; reads of the page
+    exempt = {"test_platform_client.py", "test_viewer_portal.py", "test_viewer_industry.py", "test_viewer_hints.py"}  # the switch's own tests; reads of the page
     missing = []
     for f in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         name = os.path.basename(f)

@@ -119,7 +119,7 @@ def test_static(s, code):
           and 'placeholder="Find an industry"' in s and ">Clear</button>" in s and ">Done</button>" in s)
     c2c, ind, fit, rate = (s.find(x) for x in ('id="fC2c"', 'id="gInd"', 'id="gFit"', 'id="fRate"'))
     check("Industries and Industry fit come right after C2C (before Rate)", 0 < c2c < ind < fit < rate, (c2c, ind, fit, rate))
-    need, work = s.find('<div class="fg more" id="gNeed">'), s.find('<div class="fg more"><label class="f">Work arrangement</label>')
+    need, work = s.find('<div class="fg more" id="gNeed">'), s.rfind('<div class="fg more">', 0, s.find('>Work arrangement</label>'))
     check("Industry need is under More, right before Work arrangement (as in the approved prototype)",
           0 < need < work and s.find('<div class="fg', need + 1) == work, (need, work))
     check("the Industry need label's tooltip explains the four values (design 8.4)", f'title="{NEED_TIP}">Industry need</label>' in s)

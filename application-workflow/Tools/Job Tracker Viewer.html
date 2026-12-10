@@ -103,26 +103,26 @@ a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.em
 
 <main id="app" hidden>
 <div class="filters" id="filters">
- <div class="fg grow"><label class="f">Search</label><input type="search" id="q" placeholder="JOB-0014, Azure, Virginia   ( / )"></div>
- <div class="fg"><label class="f">Sort</label><select id="sort"><option value="id">Job ID</option><option value="rate">Rate</option><option value="date">Date found</option><option value="prio">Priority</option></select></div>
- <div class="fg"><label class="f">Unseen</label><div class="chips" id="fNew"></div></div>
- <div class="fg"><label class="f">Priority</label><div class="chips" id="fPriority"></div></div>
+ <div class="fg grow"><label class="f" title="Shows jobs whose Job ID, Job Title, Company, Staffing Company, Location / Work Arrangement or job description contain every word you type, in any order. Press / to jump here.">Search</label><input type="search" id="q" title="Shows jobs whose Job ID, Job Title, Company, Staffing Company, Location / Work Arrangement or job description contain every word you type, in any order. Press / to jump here." placeholder="JOB-0014, Azure, Virginia   ( / )"></div>
+ <div class="fg"><label class="f" title="Order of the list. Job ID: lowest first. Rate: highest Hourly Rate first. Date found: newest Date Found first. Priority: Priority 1 first, jobs without a priority last.">Sort</label><select id="sort" title="Order of the list. Job ID: lowest first. Rate: highest Hourly Rate first. Date found: newest Date Found first. Priority: Priority 1 first, jobs without a priority last."><option value="id">Job ID</option><option value="rate">Rate</option><option value="date">Date found</option><option value="prio">Priority</option></select></div>
+ <div class="fg"><label class="f" title="Jobs you have not dealt with yet. A job stops being unseen when you press Mark seen, pick it (☆), skip it or save a change to it; a job whose Pipeline Status has moved past FOUND or REVIEW counts as seen. Shown only while there are unseen jobs.">Unseen</label><div class="chips" id="fNew"></div></div>
+ <div class="fg"><label class="f" title="Priority column. Pick one or more values to show only those jobs; pick none to show all.">Priority</label><div class="chips" id="fPriority"></div></div>
  <div class="fg"><label class="f" title="Worked out from Tier Reason and Why Niche: niche, potential niche (Tier Reason says niche uncertain), not niche (the allowed roles such as Java, Workday, Software Engineer). Older rows without a Tier Reason: Tier 1-4 = niche, Tier 5 = potential, Tier 6 = not niche">Niche</label><div class="chips" id="fNiche"></div></div>
- <div class="fg"><label class="f">Status</label><div class="chips" id="fStatus"></div></div>
- <div class="fg"><label class="f">Skipped</label><div class="chips" id="fSkip"></div></div>
- <div class="fg"><label class="f">Portal</label><div class="chips" id="fPortal"></div></div>
- <div class="fg"><label class="f">C2C</label><div class="chips" id="fC2c"></div></div>
+ <div class="fg"><label class="f" title="Pipeline Status column (FOUND, APPLIED, SKIPPED and so on). Pick one or more to show only jobs at those stages.">Status</label><div class="chips" id="fStatus"></div></div>
+ <div class="fg"><label class="f" title="Pipeline Status SKIPPED, split by Skip Reason. Skipped by me: the Skip Reason starts with &quot;Manual&quot;. Skipped automatically: any other reason. Not skipped: every other status. Shown only when some job is skipped.">Skipped</label><div class="chips" id="fSkip"></div></div>
+ <div class="fg"><label class="f" title="Source Portal column: the job board the job came from. Pick one or more to show only those.">Portal</label><div class="chips" id="fPortal"></div></div>
+ <div class="fg"><label class="f" title="C2C Status column. Verified: it starts with &quot;Verified&quot; (corp-to-corp confirmed). Unverified: it says something else. Unknown: it is empty.">C2C</label><div class="chips" id="fC2c"></div></div>
  <div class="fg" id="gInd"><label class="f" title="The industries you have experience in. Saved in this browser; Reset does not clear them.">Industries</label><button type="button" class="ddb" id="indBtn"><span class="v" id="indBtnV">Pick your industries</span><span>&#9662;</span></button></div>
  <div class="fg" id="gFit"><label class="f" title="Your industry: the posting requires (or, when it requires none, names) one of your industries. No industry needed: the posting names no industry, or only the client's. Another industry preferred: it prefers (does not require) an industry you did not pick. Needs another industry: it requires industries you did not pick.">Industry fit</label><div class="chips" id="fFit"></div><div id="fitNote"></div></div>
  <div class="fg"><label class="f" title="Rate Verified? column. Verified: an hourly rate is stated that reaches the feed's minimum (a range such as $50-60/hr with a $55 minimum counts too; confirm the rate with the recruiter). Unverified: no hourly rate stated.">Rate</label><div class="chips" id="fRate"></div></div>
  <div class="fg more" id="gNeed"><label class="f" title="How strongly the posting asks for an industry. Required: experience in it is needed. Preferred: a plus, not needed. Not required: the posting names an industry (often the client's) but does not need experience in it. None: the posting names no industry.">Industry need</label><div class="chips" id="fNeed"></div></div>
- <div class="fg more"><label class="f">Work arrangement</label><div class="chips" id="fWork"></div></div>
- <div class="fg"><label class="f">Flags</label><div class="chips" id="fFlag"></div></div>
- <div class="fg"><label class="f">Recruiter has</label><div class="chips" id="fRec"></div></div>
- <div class="fg more" id="gResume"><label class="f" id="lResume">Resume path</label><div class="chips" id="fResume"></div></div>
- <div class="fg"><label class="f">Date from</label><input type="date" id="dDate" title="Jobs found on or after this day"></div>
- <div class="fg"><label class="f">Min rate $</label><input type="number" id="minRate" min="0" step="5"></div>
- <div class="fg end"><span><button class="act" id="fmore">More ▾</button> <button class="act" id="reset">Reset</button></span></div>
+ <div class="fg more"><label class="f" title="Read from the Location / Work Arrangement column. Hybrid: it says hybrid. Remote: it says remote (and not hybrid). Onsite: it says onsite or on-site. Unspecified: none of these.">Work arrangement</label><div class="chips" id="fWork"></div></div>
+ <div class="fg"><label class="f" title="Red Flags column. Has flags: something is written there. None: it is empty or says only None, N/A, No flags or similar.">Flags</label><div class="chips" id="fFlag"></div></div>
+ <div class="fg"><label class="f" title="Shows only jobs whose recruiter details are filled in. Name: Recruiter Name. Email: Recruiter Email (with an @). Phone: Recruiter Phone (at least 7 digits). Picking several needs all of them.">Recruiter has</label><div class="chips" id="fRec"></div></div>
+ <div class="fg more" id="gResume"><label class="f" title="Resume Path column. Has resume path: a resume has been made for this job. No resume path: not yet. Shown only when the tracker has the column." id="lResume">Resume path</label><div class="chips" id="fResume"></div></div>
+ <div class="fg"><label class="f" title="Date Found column: shows jobs found on or after this day. On the portal it also sets how far back jobs are loaded, and Reset sets it to today.">Date from</label><input type="date" id="dDate" title="Date Found column: shows jobs found on or after this day. On the portal it also sets how far back jobs are loaded, and Reset sets it to today."></div>
+ <div class="fg"><label class="f" title="Hourly Rate column: hides jobs whose highest stated rate is below this number. Jobs with no rate stated are hidden too.">Min rate $</label><input type="number" id="minRate" title="Hourly Rate column: hides jobs whose highest stated rate is below this number. Jobs with no rate stated are hidden too." min="0" step="5"></div>
+ <div class="fg end"><span><button class="act" id="fmore" title="Show or hide the less used filters (the count says how many of them are on)">More ▾</button> <button class="act" id="reset" title="Clear every filter (on the portal, Date from goes back to today). Your Industries stay picked.">Reset</button></span></div>
 </div>
 <div class="panes">
 <section class="list"><div class="lhead"><div class="count" id="count"></div><button class="lnk" id="density" title="Show more jobs per screen">Compact</button></div><div id="cards"></div></section>
@@ -158,6 +158,7 @@ const rate=j=>{const m=String(j['Hourly Rate']||'').match(/\d+(\.\d+)?/g);return
 const hasFlag=j=>{const s=String(j['Red Flags']||'').trim().toLowerCase();return !(!s||/^(none\b|n\/?a\b|nil\b|nothing\b|not applicable|no (red )?flags?\b|no (issues?|concerns?)\b|-+$|\u2014$)/.test(s)||s==='no')};
 const prioN=j=>{const m=String(j.Priority||'').match(/\d+/);return m?+m[0]:99};
 const real=v=>{const s=String(v||'').trim();return s!==''&&!/^(not\b|n\/a|none\b|unknown\b|nil\b|-+$)/i.test(s)};
+const REC_TIP={Name:'Recruiter Name is filled in',Email:'Recruiter Email is filled in (with an @)',Phone:'Recruiter Phone is filled in (at least 7 digits)'};
 const recChecks={'Name':j=>real(j['Recruiter Name']),'Email':j=>real(j['Recruiter Email'])&&/@/.test(String(j['Recruiter Email'])),'Phone':j=>real(j['Recruiter Phone'])&&(String(j['Recruiter Phone']).match(/\d/g)||[]).length>=7};
 const recSel=new Set();
 const skipCat=j=>String(j['Pipeline Status']||'').trim().toUpperCase()==='SKIPPED'?(/^manual/i.test(String(j['Skip Reason']||'').trim())?'Skipped by me':'Skipped automatically'):'Not skipped';
@@ -298,8 +299,8 @@ $('file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value
 function buildFilters(){for(const k in state)state[k].clear();hasInd=fields.includes('Industry');['gInd','gFit','gNeed'].forEach(i=>$(i).hidden=!hasInd);
  const hasRes=fields.includes('Resume Path');$('lResume').hidden=!hasRes;$('fResume').hidden=!hasRes;$('gResume').hidden=!hasRes;
  for(const k in facets){const box=$(ids[k]);box.replaceChildren();if(k==='Resume'&&!hasRes)continue;if((k==='Fit'||k==='Need')&&!hasInd)continue;if(k==='Fit'){rebuildFit();continue}if(k==='Need'){rebuildNeed();continue}const vals=jobs.map(facets[k]);[...new Set(vals)].sort().forEach(v=>{const c=el('span','chip',v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state[k].has(v)?state[k].delete(v):state[k].add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
- recSel.clear();const rb=$('fRec');rb.replaceChildren();Object.keys(recChecks).forEach(k=>{const c=el('span','chip',k);c.onclick=()=>{recSel.has(k)?recSel.delete(k):recSel.add(k);c.classList.toggle('on');render()};rb.appendChild(c)});
- newOnly=false;const nb=$('fNew');nb.replaceChildren();const nc=el('span','chip','Only unseen ('+newIds.size+')');nc.onclick=()=>{newOnly=!newOnly;nc.classList.toggle('on');render()};nb.appendChild(nc);
+ recSel.clear();const rb=$('fRec');rb.replaceChildren();Object.keys(recChecks).forEach(k=>{const c=el('span','chip',k);c.title=REC_TIP[k];c.onclick=()=>{recSel.has(k)?recSel.delete(k):recSel.add(k);c.classList.toggle('on');render()};rb.appendChild(c)});
+ newOnly=false;const nb=$('fNew');nb.replaceChildren();const nc=el('span','chip','Only unseen ('+newIds.size+')');nc.title='Show only the jobs you have not dealt with yet';nc.onclick=()=>{newOnly=!newOnly;nc.classList.toggle('on');render()};nb.appendChild(nc);
  ['q','minRate','dDate'].forEach(i=>$(i).value='')}
 ['q','minRate','sort','dDate'].forEach(i=>$(i).addEventListener('input',render));
 $('sort').addEventListener('change',()=>$('sort').blur());
