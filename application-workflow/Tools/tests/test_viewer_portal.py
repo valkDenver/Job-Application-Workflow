@@ -39,7 +39,7 @@ def main():
     check("the portal polls every 30 s at most", "PORTAL&&Date.now()-lastPoll<30000" in code)
     # Phase 4 (D1): the portal opens at today and loads by date; an older Date from fetches from that day, empty fetches everything
     check("test_portal_starts_at_today: the portal's date starts at the browser's local day",
-          "let portalFrom=localDay(),dateT=null;" in code and "const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);" in code)
+          "let portalFrom=localDay(),portalOldest='',dateT=null;" in code and "const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);" in code)
     check("test_portal_starts_at_today: a saved Date from is never restored in portal mode (other filters are)",
           "if(i==='dDate'&&PORTAL)return;" in code and "if(PORTAL)$('dDate').value=portalFrom;" in code)
     check("test_portal_load_sends_from: every portal load, the periodic one too, sends the portal's date",
@@ -49,10 +49,19 @@ def main():
           "$('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});" in code)
     check("a year before 2000 (half typed) or any malformed date (a 5-digit year) is never loaded (pre-merge review 2)",
           "if(v&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(v)||v<'2000-01-01'))return;" in code)
-    check("test_cleared_date_loads_everything: a date that stays cleared is sent as is (the platform sends every job)",
-          "function setPortalFrom(v){" in code and "portalFrom=v;apiLoad(false)" in code)
+    check("a cleared date or one before the portal's oldest day is moved to that day before it is sent (183 days, owner 2026-12-10)",
+          "function setPortalFrom(v){" in code and "if(portalOldest&&(!v||v<portalOldest))v=portalOldest;" in code
+          and "portalFrom=v;$('dDate').value=v;apiLoad(false)" in code)
+    check("the oldest day comes from the platform's answer and limits the date box",
+          "if(t.oldest){portalOldest=t.oldest;$('dDate').min=t.oldest}" in code and "let portalFrom=localDay(),portalOldest='',dateT=null;" in code)
+    check("the date the platform used is shown (a page opened before the limit, or a clock a day apart)",
+          "if((t.from||'')!==portalFrom){portalFrom=t.from||'';$('dDate').value=portalFrom}" in code)
+    check("the Date from hint says how far back the portal goes",
+          'title="Jobs found on or after this day. On the portal: at most 6 months back (older jobs are kept, just not shown)"' in s)
     check("an answer for another date than the one now chosen is dropped (final review 1: a slower, older answer never wins)",
-          "const staleList=t=>'from' in t&&(t.from||'')!==portalFrom;" in code and code.count("if(staleList(t))return false;") == 2
+          "const fromFor=(p,o)=>o&&(!p||p<o)?o:(p||'');" in code
+          and "const staleList=t=>'from' in t&&(t.from||'')!==fromFor(portalFrom,t.oldest||'');" in code
+          and code.count("if(staleList(t))return false;") == 2
           and "if(staleList(t))return false;const ok=loadData(" in code)
     check("a service that does not echo from (older than this page) is never dropped (pre-merge review 4)", "'from' in t&&" in code)
     check("unsaved edits are not dropped by a date change without asking (final review 4)",
