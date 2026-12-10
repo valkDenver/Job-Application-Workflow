@@ -64,6 +64,16 @@ FIT_TABLE = [
     (None, None, [BANK], "No industry needed", "None", None),
     (BANK, "Required", [], "Needs another industry", "Required", ["badge ind", "Banking & Financial Services · required"]),
     (RETAIL, "Not required", [], "No industry needed", "Not required", ["badge ind", "Retail · not required"]),
+    # a filled Industry cell whose Industry Need is empty, None, Not read, unknown or missing: open to everyone, like needCat's None
+    # (design 5.2: the viewer treats empty, None and Not read the same); the badge names the industry without a level
+    (BANK, "", [HEALTH], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (BANK, "None", [HEALTH], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (BANK, "Not read", [HEALTH], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (BANK, "Something else", [HEALTH], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (BANK, None, [HEALTH], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (BANK, "", [BANK], "Your industry", "None", ["badge ind ok", "✓ Banking & Financial Services"]),
+    (BANK, "Not read", [], "No industry needed", "None", ["badge ind", "Banking & Financial Services"]),
+    (f"{BANK}; {GOV} (Preferred)", "", [HEALTH], "Another industry preferred", "None", ["badge ind", "Banking & Financial Services"]),
 ]
 
 
@@ -117,8 +127,13 @@ def test_static(s, code):
     check("the fit chips are in the fixed order", "const FITS=[FIT_M,FIT_O,FIT_P,FIT_X],FIT_DEF=[FIT_M,FIT_O,FIT_P];" in code
           and "const FIT_M='Your industry',FIT_O='No industry needed',FIT_P='Another industry preferred',FIT_X='Needs another industry';" in code)
     check("the fit chips are drawn from FITS (not sorted, all four always)", "FITS.forEach(v=>" in fn_body(code, "function rebuildFit("))
-    check("the need chips are in the fixed order", "const NEEDS=['Required','Preferred','Not required','None'];" in code
-          and "k==='Need'?(x,y)=>NEEDS.indexOf(x)-NEEDS.indexOf(y)" in code)
+    check("the need chips are in the fixed order", "const NEEDS=['Required','Preferred','Not required','None'];" in code)
+    check("all four need chips are always drawn, from NEEDS (design 8.4)", "NEEDS.forEach(v=>" in fn_body(code, "function rebuildNeed(")
+          and "if(k==='Need'){rebuildNeed();continue}" in code)
+    check("the need ticks are saved by name and kept while a tracker without the column is shown",
+          "if(hasInd)needKeep=[...state.Need];" in fn_body(code, "function saveFilters(") and "o.sets.Need=needKeep" in fn_body(code, "function saveFilters("))
+    check("the need ticks are restored by name, not from chips that exist", "needKeep=" in fn_body(code, "function restoreFilters(")
+          and "k!=='Fit'&&k!=='Need'" in fn_body(code, "function restoreFilters(") and "state.Need=new Set(hasInd?needKeep:[])" in fn_body(code, "function syncNeed("))
     m = re.search(r"const IND_LIST=(\[[^\]]*\]);", code)
     names = json.loads(m.group(1)) if m else None
     check("the built-in industry list is the publisher's 26 names (update INDUSTRIES_26 here, IND_LIST and industries.json together)",
@@ -150,6 +165,8 @@ def test_static(s, code):
     check("the fit rules (design 8.3) are in the page as specified",
           "if(req.length)return req.some(x=>myInd.has(x.n))?FIT_M:FIT_X;return e.some(x=>myInd.has(x.n))?FIT_M:e.some(x=>x.l==='Preferred')?FIT_P:FIT_O" in blk
           and "/^(Required|Preferred|Not required)$/.test(v)?v:'None'" in blk and "(Preferred|Not required)" in blk, blk[:300])
+    check("only Required, Preferred and Not required are levels; an empty or other Industry Need is never read as Required",
+          "'Required'}" not in blk and "top||" not in blk, blk[:300])
 
 
 # ---------------------------------------------------------------- 2. the fit rules on made-up cells
@@ -283,6 +300,18 @@ tick('Banking & Financial Services');R.repick_fit=onNames('fFit');
 const OUT=R
 """
 
+PHASE_D = r"""
+const tickNeed=n=>[...document.querySelectorAll('#fNeed .chip')].find(c=>c.firstChild.textContent===n).click();
+loadData('ind.xlsx',J(IND),'s1');['Preferred','Not required','None'].forEach(tickNeed);R.on=onNames('fNeed');R.count=$('count').textContent;
+const noNR=J(IND).filter(j=>j['Industry Need']!=='Not required');
+loadData('ind.xlsx',noNR,'s2');R.chips2=chips('fNeed');R.z2=[...document.querySelectorAll('#fNeed .chip')].map(c=>c.classList.contains('z'));
+R.saved2=JSON.parse(localStorage.getItem('filters')).sets.Need;
+loadData('old.xlsx',J(OLD),'s3');R.old_hidden=hid();R.old_count=$('count').textContent;R.saved3=JSON.parse(localStorage.getItem('filters')).sets.Need;
+loadData('ind.xlsx',J(IND),'s4');R.on4=onNames('fNeed');R.count4=$('count').textContent;
+$('reset').click();R.reset=onNames('fNeed');R.saved5=JSON.parse(localStorage.getItem('filters')).sets.Need;
+const OUT=R
+"""
+
 PHASE_C = r"""
 loadData('ind.xlsx',J(IND),'s1');
 R.fit=onNames('fFit');R.saved=JSON.parse(localStorage.getItem('filters'));R.note=$('fitNote').textContent;
@@ -369,6 +398,22 @@ def test_page(s, browser, d):
     check("C: saved filters without the marker get the default fit ticks, and the marker", c["fit"] == FIT_DEF and c["saved"].get("fitChosen") is True,
           c)
     check("C: an industry with no loaded job can be picked (0)", c["list"] == ["#Your industries", "Telecom=0", "#All industries in your jobs"], c["list"])
+    dd = page_run(s, browser, d, "D", {}, PHASE_D)
+    if "error" in dd:
+        check("page phase D ran", False, dd["error"])
+        return
+    picked = ["Preferred", "Not required", "None"]
+    check("D: need ticks filter the jobs", dd["on"] == picked and dd["count"].startswith("4 of 8 jobs"), (dd["on"], dd["count"]))
+    check("D: a load without any Not required job keeps all four need chips and the tick (0, zero style)",
+          [[c[0], c[1]] for c in dd["chips2"]] == [["Required", False], ["Preferred", True], ["Not required", True], ["None", True]]
+          and dd["chips2"][2][2] == 0 and dd["z2"] == [False, False, True, False], (dd["chips2"], dd["z2"]))
+    check("D: and the saved need ticks keep it", dd["saved2"] == picked, dd["saved2"])
+    check("D: a tracker without the Industry column hides no job and keeps the saved need ticks",
+          dd["old_hidden"] == [True, True, True] and dd["old_count"].startswith("8 of 8 jobs") and dd["saved3"] == picked, dd)
+    check("D: back on a tracker with the column, the need ticks are as they were", dd["on4"] == picked and dd["count4"].startswith("4 of 8 jobs"),
+          (dd["on4"], dd["count4"]))
+    check("D: Reset clears the need ticks", dd["reset"] == [] and dd["saved5"] == [], (dd["reset"], dd["saved5"]))
+
     check("C: the note counts the jobs that require another industry", c["note"] == "Hiding 4 jobs that require another industry.", c["note"])
 
 
