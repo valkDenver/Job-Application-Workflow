@@ -32,9 +32,7 @@ INDUSTRIES_26 = [
 FITS = ["Your industry", "No industry needed", "Another industry preferred", "Needs another industry"]
 FIT_DEF = FITS[:3]
 NEEDS = ["Required", "Preferred", "Not required", "None"]
-NEED_TIP = ("How strongly the posting asks for an industry. Required: experience in it is needed. Preferred: a plus, not needed. "
-            "Not required: the posting names an industry (often the client's) but does not need experience in it. "
-            "None: the posting names no industry.")
+NEED_TIP = "How strongly the posting asks for industry experience: Required, Preferred, Not required, or None named."
 BANK, HEALTH, GOV, INS = "Banking & Financial Services", "Healthcare (Provider / EHR)", "Government / Public Sector", "Insurance (P&C / Life)"
 RETAIL, PHARMA = "Retail / E-commerce", "Pharma / Biotech / Life Sciences"
 
