@@ -57,7 +57,7 @@ def main():
     check("the date the platform used is shown (a page opened before the limit, or a clock a day apart)",
           "if((t.from||'')!==portalFrom){portalFrom=t.from||'';$('dDate').value=portalFrom}" in code)
     check("the Date from hint says how far back the portal goes",
-          'title="Jobs found on or after this day. On the portal: at most 6 months back (older jobs are kept, just not shown)"' in s)
+          "On the portal, also sets how far back jobs load (at most 6 months; older jobs are kept, just not shown)." in s)
     check("an answer for another date than the one now chosen is dropped (final review 1: a slower, older answer never wins)",
           "const fromFor=(p,o)=>o&&(!p||p<o)?o:(p||'');" in code
           and "const staleList=t=>'from' in t&&(t.from||'')!==fromFor(portalFrom,t.oldest||'');" in code
