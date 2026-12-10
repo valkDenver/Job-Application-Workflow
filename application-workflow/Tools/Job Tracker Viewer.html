@@ -16,6 +16,7 @@ main{display:flex;flex-direction:column;height:calc(100vh - 49px)}
 @media(max-width:900px){main{height:auto}.panes{grid-template-columns:1fr}.filters{max-height:none}}
 aside,section{overflow:auto;padding:12px}aside{border-right:1px solid var(--line);background:var(--panel)}section.list{border-right:1px solid var(--line)}
 label.f{display:block;font-size:12px;color:var(--mute);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.filters label.f[title]{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 input[type=search],input[type=number],input[type=date],select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
 .chips{display:flex;flex-wrap:wrap;gap:5px}.chip{border:1px solid var(--line);border-radius:14px;padding:1px 8px;cursor:pointer;font-size:12px;user-select:none}
 .chip.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
@@ -187,6 +188,18 @@ const shortInd=n=>String(n).split(' (')[0].split(' / ')[0];
 const indBadge=j=>{const e=indEntries(j);if(!e.length)return null;const f=myInd.size?fitCat(j):'',top=e.filter(x=>x.l===e[0].l),req=e.filter(x=>x.l==='Required');
  const t=f===FIT_X?'Needs '+req.map(x=>shortInd(x.n)).slice(0,2).join(' or ')+(req.length>2?' +'+(req.length-2):''):top.map(x=>shortInd(x.n)).slice(0,2).join(', ')+(top.length>2?' +'+(top.length-2):'')+(e[0].l?' \u00b7 '+e[0].l.toLowerCase():'');
  return {cls:'badge ind'+(f===FIT_M?' ok':f===FIT_X?' bad':''),text:(f===FIT_M?'\u2713 ':f===FIT_X?'\u26a0 ':'')+t}};
+// hover hints for filter options whose meaning is not obvious (owner, 2026-12-10); the filter's own hint covers the rest
+const OPT_TIP={
+ Priority:{'Tier 1':'C2C verified and a recruiter email or phone.','Tier 2':'A recruiter email or phone; C2C still to confirm with the recruiter.','Tier 3':'C2C verified and a rate stated; no recruiter contact.','Tier 4':'C2C verified; no contact or rate; a niche role.','Tier 5':'C2C verified; no contact or rate; niche not confirmed.','Tier 6':'Neither C2C verified nor a recruiter contact.'},
+ Niche:{'Niche':'Tier Reason counts the role as niche.','Potential':'Tier Reason says niche is uncertain.','Not niche':'An allowed common role such as Java or Workday (Why Niche).','Unknown':'No Tier Reason or tier to tell from.'},
+ Skip:{'Not skipped':'Jobs whose status is not SKIPPED.','Skipped automatically':'Skipped by the workflow (Skip Reason does not start with Manual).','Skipped by me':'Skipped by you (Skip Reason starts with Manual).'},
+ C2c:{'Verified':'C2C Status says verified: the posting allows corp-to-corp.','Unverified':'C2C Status is filled but not verified.','Unknown':'C2C Status is blank.'},
+ Rate:{'Verified':'Rate Verified? is Yes or Partial: an hourly rate is stated.','Unverified':'No hourly rate stated (Rate Verified? is No or blank).'},
+ Work:{'Hybrid':'Location / Work Arrangement says hybrid.','Remote':'Location / Work Arrangement says remote.','Onsite':'Location / Work Arrangement says onsite.','Unspecified':'Location / Work Arrangement does not say.'},
+ Flag:{'Has flags':'The Red Flags column notes a concern.','None':'No concern in the Red Flags column.'},
+ Resume:{'Has resume path':'A resume has been made (Resume Path is filled).','No resume path':'No resume yet (Resume Path is empty).'},
+ Fit:{'Your industry':'The posting needs or names one of your industries.','No industry needed':'The posting names no industry, or does not need one.','Another industry preferred':'Another industry is a plus, not needed.','Needs another industry':'The posting requires an industry you have not picked.'},
+ Need:{'Required':'Experience in the industry is needed.','Preferred':'Industry experience is a plus, not needed.','Not required':'An industry is named, but experience in it is not needed.','None':'The posting names no industry (or it was not read).'}};
 const facets={Fit:fitCat,Need:needCat,Priority:j=>j.Priority||'—',Portal:j=>j['Source Portal']||'—',Status:j=>j['Pipeline Status']||'—',C2c:c2cCat,Work:work,Flag:j=>hasFlag(j)?'Has flags':'None',Resume:j=>real(j['Resume Path'])?'Has resume path':'No resume path',Skip:skipCat,Niche:nicheCat,Rate:rateCat};
 const ids={Fit:'fFit',Need:'fNeed',Priority:'fPriority',Portal:'fPortal',Status:'fStatus',C2c:'fC2c',Work:'fWork',Flag:'fFlag',Resume:'fResume',Skip:'fSkip',Niche:'fNiche',Rate:'fRate'};
 
@@ -300,13 +313,15 @@ $('file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value
 /* ---------- filters, list, detail ---------- */
 function buildFilters(){for(const k in state)state[k].clear();hasInd=fields.includes('Industry');['gInd','gFit','gNeed'].forEach(i=>$(i).hidden=!hasInd);
  const hasRes=fields.includes('Resume Path');$('lResume').hidden=!hasRes;$('fResume').hidden=!hasRes;$('gResume').hidden=!hasRes;
- for(const k in facets){const box=$(ids[k]);box.replaceChildren();if(k==='Resume'&&!hasRes)continue;if((k==='Fit'||k==='Need')&&!hasInd)continue;if(k==='Fit'){rebuildFit();continue}if(k==='Need'){rebuildNeed();continue}const vals=jobs.map(facets[k]);[...new Set(vals)].sort().forEach(v=>{const c=el('span','chip',v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state[k].has(v)?state[k].delete(v):state[k].add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+ for(const k in facets){const box=$(ids[k]);box.replaceChildren();if(k==='Resume'&&!hasRes)continue;if((k==='Fit'||k==='Need')&&!hasInd)continue;if(k==='Fit'){rebuildFit();continue}if(k==='Need'){rebuildNeed();continue}const vals=jobs.map(facets[k]);[...new Set(vals)].sort().forEach(v=>{const c=el('span','chip',v);const t=(OPT_TIP[k]||{})[v];if(t)c.title=t;c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state[k].has(v)?state[k].delete(v):state[k].add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
  recSel.clear();const rb=$('fRec');rb.replaceChildren();Object.keys(recChecks).forEach(k=>{const c=el('span','chip',k);c.title=REC_TIP[k];c.onclick=()=>{recSel.has(k)?recSel.delete(k):recSel.add(k);c.classList.toggle('on');render()};rb.appendChild(c)});
- newOnly=false;const nb=$('fNew');nb.replaceChildren();const nc=el('span','chip','Only unseen ('+newIds.size+')');nc.title='Show only unseen jobs';nc.onclick=()=>{newOnly=!newOnly;nc.classList.toggle('on');render()};nb.appendChild(nc);
+ newOnly=false;const nb=$('fNew');nb.replaceChildren();const nc=el('span','chip','Only unseen ('+newIds.size+')');nc.title='Show only jobs you have not acted on yet (marked seen, picked, skipped or edited).';nc.onclick=()=>{newOnly=!newOnly;nc.classList.toggle('on');render()};nb.appendChild(nc);
  ['q','minRate','dDate'].forEach(i=>$(i).value='')}
 ['q','minRate','sort','dDate'].forEach(i=>$(i).addEventListener('input',render));
 $('sort').addEventListener('change',()=>$('sort').blur());
 $('dDate').addEventListener('change',()=>{if(!PORTAL)return;clearTimeout(dateT);dateT=setTimeout(()=>setPortalFrom($('dDate').value),700)});
+// the whole filter group shows its hint (a chip's own hint, where it has one, wins)
+document.querySelectorAll('#filters .fg').forEach(g=>{const l=g.querySelector('label.f[title]');if(l&&!g.title)g.title=l.title});
 $('reset').onclick=()=>{for(const k in state)state[k].clear();recSel.clear();newOnly=false;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));['q','minRate','dDate'].forEach(i=>$(i).value='');needKeep=[];fitDefault();if(PORTAL){$('dDate').value=localDay();setPortalFrom(localDay())}render()};
 function makeTest(skip){const q=$('q').value.toLowerCase().trim(),mr=+$('minRate').value||0,dd=$('dDate').value;
  return j=>{for(const k in facets)if(k!==skip&&state[k].size&&!state[k].has(facets[k](j)))return false;
@@ -513,9 +528,9 @@ const filtersOn=()=>Object.values(state).some(s=>s.size)||recSel.size||$('q').va
 function fitDefault(){if(!fitChosen&&!fitLive())return;fitKeep=[...FIT_DEF];fitChosen=true;if(fitLive())state.Fit=new Set(FIT_DEF);document.querySelectorAll('#fFit .chip').forEach(c=>c.classList.toggle('on',state.Fit.has(c.firstChild.textContent)))}
 function syncFit(){if(fitLive()){if(!fitChosen){fitKeep=[...FIT_DEF];fitChosen=true}state.Fit=new Set(fitKeep)}else state.Fit.clear();rebuildFit()}
 function rebuildFit(){const box=$('fFit');box.replaceChildren();if(!fitLive())return;const vals=jobs.map(fitCat);
- FITS.forEach(v=>{const c=el('span','chip'+(state.Fit.has(v)?' on':''),v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Fit.has(v)?state.Fit.delete(v):state.Fit.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+ FITS.forEach(v=>{const c=el('span','chip'+(state.Fit.has(v)?' on':''),v);const t=OPT_TIP.Fit[v];if(t)c.title=t;c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Fit.has(v)?state.Fit.delete(v):state.Fit.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
 function rebuildNeed(){const box=$('fNeed');box.replaceChildren();if(!hasInd)return;const vals=jobs.map(needCat);
- NEEDS.forEach(v=>{const c=el('span','chip'+(state.Need.has(v)?' on':''),v);c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Need.has(v)?state.Need.delete(v):state.Need.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
+ NEEDS.forEach(v=>{const c=el('span','chip'+(state.Need.has(v)?' on':''),v);const t=OPT_TIP.Need[v];if(t)c.title=t;c.dataset.n=vals.filter(x=>x===v).length;c.onclick=()=>{state.Need.has(v)?state.Need.delete(v):state.Need.add(v);c.classList.toggle('on');render()};box.appendChild(c)})}
 function syncNeed(){state.Need=new Set(hasInd?needKeep:[]);rebuildNeed()}
 function saveInd(){try{localStorage.setItem(IKEY,JSON.stringify([...myInd]))}catch{}}
 function indCounts(){const m=new Map();IND_LIST.forEach(n=>m.set(n,0));jobs.forEach(j=>new Set(indEntries(j).map(x=>x.n)).forEach(n=>m.set(n,(m.get(n)||0)+1)));myInd.forEach(n=>{if(!m.has(n))m.set(n,0)});return m}
