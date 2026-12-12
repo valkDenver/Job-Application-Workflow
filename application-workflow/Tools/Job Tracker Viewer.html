@@ -560,7 +560,8 @@ addEventListener('resize',()=>{if(!$('indPanel').hidden)openInd()});
 // Exclusions (portal): the candidate's lists; new feed jobs that match arrive SKIPPED (the portal's exclusions.py)
 const EXCL=[['emails','Vendor emails','name@vendor.com or @vendor.com'],['companies','Vendor companies','Company name'],['titles','Job titles','A word or phrase, e.g. QA'],['recruiters','Recruiter names','Full name']];
 let exclLists=null,exclFocus=null;
-async function openExcl(){const P=$('exclusions'),r=$('exclBtn').getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px';
+function placeExcl(){const P=$('exclusions'),r=$('exclBtn').getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
+async function openExcl(){const P=$('exclusions');placeExcl();
  if(!exclLists){$('exclList').textContent='';$('exclList').appendChild(el('p','sec','Loading…'));P.hidden=false;
   try{const r2=await fetch('/api/exclusions',{cache:'no-store'});const o=await r2.json();if(!r2.ok)throw new Error(o.error||('HTTP '+r2.status));exclLists=o.lists}
   catch(e){closeExcl();toast('Could not load your exclusions: '+e.message,true);return}}
@@ -580,7 +581,7 @@ function drawExcl(){const L=$('exclList');L.textContent='';let focus=null;
 $('exclDone').onclick=closeExcl;
 document.addEventListener('mousedown',e=>{const P=$('exclusions'),B=$('exclBtn');if(!P.hidden&&!P.contains(e.target)&&!(B&&B.contains(e.target)))closeExcl()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('exclusions').hidden)closeExcl()});
-addEventListener('resize',()=>{if(!$('exclusions').hidden)openExcl()});
+addEventListener('resize',()=>{if(!$('exclusions').hidden)placeExcl()});  // moved only: a redraw would lose what is being typed (a phone's keyboard resizes)
 function saveFilters(){try{if(fitLive())fitKeep=[...state.Fit];if(hasInd)needKeep=[...state.Need];const o={q:$('q').value,minRate:$('minRate').value,dDate:$('dDate').value,sort:$('sort').value,rec:[...recSel],sets:{}};
  for(const k in state)o.sets[k]=[...state[k]];o.sets.Fit=fitKeep;o.sets.Need=needKeep;o.fitChosen=fitChosen;localStorage.setItem(FKEY,JSON.stringify(o))}catch{}}
 function restoreFilters(){try{const o=JSON.parse(localStorage.getItem(FKEY));if(!o||typeof o!=='object')return;
