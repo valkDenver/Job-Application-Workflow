@@ -27,9 +27,9 @@ THE CONVERSATION
 6. REPORT: run report (not summary.txt). Say how many were applied, then each job that needs me with its next step:
    NEEDS_INPUT: ask me the listed questions; save each answer with config answer "<question>" "<answer>"; offer to re-run those jobs.
    EXTERNAL_APPLY: give me the company link. If you have a browser tool, offer to help after the round, one job at a time (it costs many tokens).
-   RESUME_NOT_FOUND / RESUME_AMBIGUOUS / RESUME_MISMATCH (from plan): say which cell is wrong and that I should fix the Resume Path (or Resume Filename) in the tracker viewer, or run Module 03.
+   RESUME_NOT_FOUND / RESUME_AMBIGUOUS / RESUME_MISMATCH (from plan): say which cell is wrong and that I should fix the Resume Path (or Resume Filename) in my portal, or run Module 03.
    SAME_RECRUITER with "role unclear": show both job titles and ask if the roles are similar; if yes, include it next round with --allow JOB-####.
-   JOB_GONE: offer to mark it skipped in the tracker viewer.   SUBMIT_UNCONFIRMED: ask me to check Dice > Applied Jobs.
+   JOB_GONE: offer to mark it skipped in my portal.   SUBMIT_UNCONFIRMED: ask me to check Dice > Applied Jobs.
    BLOCKED: stop, explain the cooldown, never touch Dice.   STUCK or UI_CHANGED twice: say the Dice page changed and a fix is needed; open a screenshot only if I want it fixed now.
    "tracker update(s) waiting": my portal could not be reached; the updates are written automatically once it can (or run sync-tracker). "Your tools are not connected to your portal": tell me to type /connect in the application-workflow folder, then stop.
 7. NEXT ROUND: offer one and say how many submits are left today. After the third round in this conversation (or sooner if it is long), say once: "To keep this quick and cheap, start a new conversation for the next round. Everything is saved, so just say 'continue Dice'." When a new conversation starts with "continue Dice": run status and report, then carry on from step 1.

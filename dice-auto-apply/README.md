@@ -51,7 +51,7 @@ After a few rounds the assistant will suggest starting a fresh conversation, to 
 |---|---|
 | NEEDS_INPUT | Answer the questions; the assistant saves them and re-runs the job |
 | EXTERNAL_APPLY | Apply on the company's own site (link given) |
-| RESUME_NOT_FOUND / MISMATCH | Fix the Resume Path (or Resume Filename) in the tracker viewer, or run Module 03 |
+| RESUME_NOT_FOUND / MISMATCH | Fix the Resume Path (or Resume Filename) in your portal, or run Module 03 |
 | SAME_RECRUITER (role unclear) | Tell the assistant whether the two roles are similar |
 | SUBMIT_UNCONFIRMED | Check Dice > Applied Jobs: it may have gone through |
 | COOLDOWN | Dice showed a bot check. Don't use Dice from this tool until the time shown; then check Dice by hand and ask to clear the cooldown |

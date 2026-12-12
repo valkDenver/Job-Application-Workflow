@@ -12,7 +12,7 @@ is stored are these user environment variables used (the older way, never in a f
     PLATFORM_CLIENT_SECRET
     PLATFORM_KEY             your personal key, given by the owner
 
-Python's standard library only, so database mode installs nothing. Nothing is ever retried by itself: a change whose answer was lost
+Python's standard library only, so connecting installs nothing. Nothing is ever retried by itself: a change whose answer was lost
 is reported as unknown, to be checked with get.
 """
 import gzip, http.client, json, os, socket, urllib.error, urllib.request, zlib
