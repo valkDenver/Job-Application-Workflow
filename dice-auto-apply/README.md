@@ -62,7 +62,6 @@ After a few rounds the assistant will suggest starting a fresh conversation, to 
 - **Settings:** `Tools/dice_apply_config.json`, one file shared by everyone, with the defaults (150 applications a day, Monday to Friday, 05:00–22:00, normal pace). To change a setting for yourself, ask your assistant or use `config set` (for example `config set max_submits_per_day=150`). Your change is saved in `settings.json` next to the Dice login (below), so the shared file never changes and `git pull` never conflicts. `config show` marks your own settings.
 - **Your screening answers:** `screening_answers.json`, kept next to the Dice login (below), outside this folder, because they are personal.
 - **The Dice login session, round results and screenshots:** `~/.job-workflow/dice-apply/` (Mac) or `%USERPROFILE%\.job-workflow\dice-apply\` (Windows). Deleting `browser-profile` there logs you out.
-- **Tracker backups:** a `Backups` folder next to your tracker, once a day before the first update.
 
 ## For maintainers
 

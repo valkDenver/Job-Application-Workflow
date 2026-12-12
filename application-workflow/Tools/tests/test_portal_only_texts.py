@@ -16,7 +16,7 @@ FAIL = []
 
 BANNED = ["close it in excel", "close the tracker in excel", "close your tracker in excel", "close excel", "excel open",
           "open in excel", "type into the workbook", "import-feed", "/get-jobs", "tracker_tool.py init", "<tracker file>",
-          "master job tracker file", "start tracker viewer", "the tracker viewer", "feed_path", "google drive", "database mode"]
+          "master job tracker file", "start tracker viewer", "the tracker viewer", "drag your master job tracker", "next to your tracker", "move your tracker", "feed_path", "google drive", "database mode"]
 SHARED_ON_DRIVE = re.compile(r"shared with[^.\n]{0,80}drive|drive[^.\n]{0,80}shared with", re.I)
 REAL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(com|org|net)\b)[A-Za-z0-9-]+\.[A-Za-z.]{2,}")
 
@@ -39,7 +39,8 @@ def documents():
              os.path.join(APP, "CLAUDE.md"), os.path.join(APP, "0 - Setup.txt"), os.path.join(APP, "2 - Vendor Call Assistant.txt"),
              os.path.join(APP, "3 - Resume Generator.txt"), os.path.join(APP, "4 - Recruiter Follow-up Email.txt"),
              os.path.join(APP, "Run Notes", "BATCH_RUN.md"), os.path.join(APP, ".claude", "settings.json"),
-             os.path.join(DICE, "README.md"), os.path.join(DICE, "5 - Dice Auto Apply.txt")]
+             os.path.join(DICE, "README.md"), os.path.join(DICE, "5 - Dice Auto Apply.txt"),
+             os.path.join(APP, "Start Tracker Viewer.bat"), os.path.join(APP, "Start Tracker Viewer.command")]
     files += sorted(glob.glob(os.path.join(APP, ".claude", "skills", "*", "SKILL.md")))
     for f in files:
         yield f, open(f, encoding="utf-8").read()
@@ -78,6 +79,15 @@ def test_documents_are_portal_only():
 def test_tool_messages_are_portal_only():
     for path, text in tool_strings():
         check(f"{rel(path)}: no Excel-era message", not findings(path, text), findings(path, text))
+
+
+def test_launchers_only_point_to_the_portal():
+    """The old Start Tracker Viewer launchers (removed in step 3) never start the helper or rewrite tracker_path.txt."""
+    for name in ("Start Tracker Viewer.bat", "Start Tracker Viewer.command"):
+        t = open(os.path.join(APP, name), encoding="utf-8").read()
+        check(f"{name}: points to the portal", "portal" in t.lower(), t)
+        check(f"{name}: never writes tracker_path.txt or starts the helper", ">\"tracker_path.txt\"" not in t
+              and "> tracker_path.txt" not in t and "tracker_server.py" not in t, t)
 
 
 def test_no_get_jobs_skill():

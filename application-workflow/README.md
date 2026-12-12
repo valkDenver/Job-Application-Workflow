@@ -20,7 +20,7 @@ There is no Module 01 here: the job search is run by the person who onboarded yo
 ## Quick path
 
 1. Install the Claude desktop app ([claude.ai/download](https://claude.ai/download)) and sign in; Claude Code needs a Pro or Max plan. You use its **Code** tab for everything below.
-2. Get this folder from GitHub: `git clone https://github.com/valkDenver/Job-Application-Workflow.git` (recommended: `git pull` then gets every update, see [Getting updates](#getting-updates)). Without git, use **Code > Download ZIP** on that page and unzip it; to update, download it again and move your tracker, profile and `Resumes` folder across. Use no other copy of the workflow.
+2. Get this folder from GitHub: `git clone https://github.com/valkDenver/Job-Application-Workflow.git` (recommended: `git pull` then gets every update, see [Getting updates](#getting-updates)). Without git, use **Code > Download ZIP** on that page and unzip it; to update, download it again, move your profile and `Resumes` folder across, and type `/connect` again. Use no other copy of the workflow.
 3. Install Python 3 ([python.org](https://www.python.org); on Windows tick "Add to PATH").
 4. Open the `application-workflow` folder in the Code tab and type **`/setup`** (or say "Set up the workflow. Follow 0 - Setup.txt."). It checks your computer (`Tools/setup_check.py`), installs the two packages with your OK, offers to build your Candidate Profile, connects your tools to your portal (`/connect`, see [Connecting your tools](#connecting-your-tools-connect)), checks Gmail, and finishes when the check says "All good." Run `python Tools/setup_check.py` (Mac: `python3`) any time something seems wrong.
 

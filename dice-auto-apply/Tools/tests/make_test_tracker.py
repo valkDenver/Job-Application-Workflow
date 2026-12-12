@@ -8,6 +8,7 @@ Writes Tools/testdata/expected.json. With --check it runs the selection rules an
 Re-running rebuilds everything from scratch. Never touches the TestSample file itself.
 """
 import argparse
+import os
 import datetime as dt
 import json
 import shutil
@@ -15,6 +16,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+os.environ["TRACKER_BACKEND"] = "excel"  # a workbook copy of TestSample, never the portal-only switch
 sys.path.insert(0, str(HERE.parent))
 import openpyxl  # noqa: E402
 

@@ -97,5 +97,15 @@ class Unconnected(unittest.TestCase):
         self.assertEqual(digest(self.tracker), self.before)
 
 
+class MaintainerScript(unittest.TestCase):
+    def test_make_test_tracker_works_on_workbooks(self):
+        """make_test_tracker.py reads a workbook copy of TestSample on the maintainer's PC: it forces TRACKER_BACKEND=excel before it
+        imports the tracker code, so the portal-only switch never refuses it."""
+        src = (Path(__file__).resolve().parent / "make_test_tracker.py").read_text(encoding="utf-8")
+        at = src.find('os.environ["TRACKER_BACKEND"] = "excel"')
+        self.assertNotEqual(at, -1)
+        self.assertLess(at, src.find("import tracker_io"))
+
+
 if __name__ == "__main__":
     unittest.main()
