@@ -1,10 +1,10 @@
 ---
-description: Connect my tools to the online tracker (the portal) the person who onboarded me set up for me; also undo it
+description: Connect my tools to the online tracker (the portal) the person who onboarded me set up for me; also disconnect this computer
 ---
 
 Connect this folder to my online tracker. Plain words, one step at a time, and wait for me where a step says so. Run every command from this folder (python3 instead of python on a Mac). Never ask me to paste the setup, a key or a password into this chat: the setup stays on my clipboard and the script reads it from there. Never print it, and never write it into a file.
 
-If I said "disconnect" or "go back to Excel", go to GOING BACK at the end instead.
+If I said "disconnect", go to DISCONNECT at the end instead.
 
 1. UPDATE. Run `git -C .. rev-parse --is-inside-work-tree` (do not ask me about hidden folders). If it does not print `true`, this is not a git clone: skip this step and say nothing about it. If it does, run `git pull` and tell me in one line what happened. If `git pull` fails, STOP here: tell me in one line what happened and what to do (close any open files in this folder and type /connect again, or ask the person who onboarded me), and do not run the connect command on a half-updated folder.
 
@@ -25,7 +25,7 @@ If I said "disconnect" or "go back to Excel", go to GOING BACK at the end instea
 
 5. DICE. Only if the folder `../dice-auto-apply` exists: run `python Tools/dice_apply.py doctor` from that folder (`python3` on a Mac) and tell me in one or two lines whether it is fine or what it needs. If it does not exist, skip this and say nothing about it.
 
-6. FINISH. Run `python Tools/setup_check.py` and tell me in one line that my tracker is now on the portal and new jobs arrive there from the job feed on their own (no /get-jobs needed). Remind me to open the portal address from my welcome message instead of "Start Tracker Viewer".
+6. FINISH. Run `python Tools/setup_check.py` and tell me in one line that my tracker is now on the portal and new jobs arrive there on their own after each search run. Remind me to open the portal address from my welcome message to see and update my jobs.
 
 OLD SETTINGS. Tell me in plain words that my older settings (the `PLATFORM_URL`, `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY` user variables) are no longer used, because this connection replaces them, and offer to remove them as a tidy-up. Only on my yes:
    - Windows: run `[Environment]::SetEnvironmentVariable('PLATFORM_URL',$null,'User')` and the same for `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY`.
@@ -33,4 +33,4 @@ OLD SETTINGS. Tell me in plain words that my older settings (the `PLATFORM_URL`,
    No restart is needed for my tools; the connection is already in use. Then carry on with step 5. If I came here from /setup, tell me to say the setup line again to carry on.
    On my no, leave them; they are harmless.
 
-GOING BACK. Only on my clear yes: run `python Tools/setup_check.py --disconnect` and tell me its result (DISCONNECTED, or the REFUSED reason in plain words). Going back to Excel also needs the owner's export of my tracker and `platform.json` deleted in this folder (the README's "Database mode" says how); tell me to ask the person who onboarded me, and do not delete anything myself without my yes.
+DISCONNECT. For a computer I stop using. Only on my clear yes: run `python Tools/setup_check.py --disconnect` and tell me its result (DISCONNECTED, or the REFUSED reason in plain words). It removes this computer's stored connection; my tracker stays on my portal, and my tools on this computer stop working until I type /connect again. Delete nothing else.

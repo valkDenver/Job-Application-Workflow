@@ -72,23 +72,38 @@ def run_with(d, client, *args):
         S.PLATFORM = saved
 
 
-def test_database_mode_reported():
+def test_not_connected_is_a_fix_and_the_run_carries_on():
+    """Portal only: without a connection ("none", and "excel" too, which only tests and the owner's tools set) the tracker line is a
+    FIX naming /connect; the other checks still run (/setup runs this before /connect); no workbook, Drive or sharing check."""
     with tempfile.TemporaryDirectory() as d:
         mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
         clean_copy(TEMPLATE, mine)
-        excel = Platform("excel")
-        rc, out = run_with(d, excel, "--tracker", mine)
-        check("excel mode: nothing sent, no platform line", not excel.sent and "platform" not in out.lower(), out)
+        for mode in ("none", "excel"):
+            client = Platform(mode)
+            rc, out = run_with(d, client)
+            check(f"{mode}: a FIX line naming /connect", rc == 1 and "FIX  tracker: not connected to your portal" in out
+                  and "/connect" in out and not client.sent, out)
+            check(f"{mode}: packages and the profile still checked", "packages" in out and "Candidate Profile" in out, out)
+            check(f"{mode}: no Drive, sharing or workbook line", "Google Drive" not in out and "Viewer" not in out
+                  and ".xlsx" not in out, out)
+            rc, out = run_with(d, client, "--tracker", mine, "--fix")
+            check(f"{mode}: --tracker on a plain run is only for /connect", "--tracker is only for /connect" in out
+                  and not os.path.exists(os.path.join(d, "tracker_path.txt")), out)
+    check("no sharing address in the module", not hasattr(S, "SHARE_WITH") and "@gmail.com" not in open(S.__file__, encoding="utf-8").read())
+
+
+def test_database_mode_reported():
+    with tempfile.TemporaryDirectory() as d:
         ok = Platform("db", {"candidate": "alex", "name": "Alex"})
-        rc, out = run_with(d, ok, "--tracker", mine)
-        check("db mode: the platform answers as the candidate", "tracker: on the platform, as alex (database mode)" in out and ok.sent == ["me"], out)
-        check("db mode: the workbook is not checked", "Google Drive" not in out, out)
+        rc, out = run_with(d, ok)
+        check("connected: the portal answers as the candidate", "tracker: on your portal, as alex" in out and ok.sent == ["me"], out)
+        check("connected: no 'database mode' wording", "database mode" not in out.lower(), out)
         down = Platform("db", Platform.PlatformError("The platform could not be reached (x). Nothing was changed; try again when you are online."))
-        rc, out = run_with(d, down, "--tracker", mine)
-        check("db mode: a platform that does not answer is a problem to fix", rc == 1 and "could not be reached" in out, out)
-        unset = Platform("db", Platform.PlatformError("Database mode needs these user environment variables: PLATFORM_KEY"))
-        rc, out = run_with(d, unset, "--tracker", mine)
-        check("db mode: missing settings are named", rc == 1 and "PLATFORM_KEY" in out, out)
+        rc, out = run_with(d, down)
+        check("connected: a portal that does not answer is a problem to fix", rc == 1 and "could not be reached" in out, out)
+        unset = Platform("db", Platform.PlatformError("Your tools' connection is incomplete: PLATFORM_KEY is missing"))
+        rc, out = run_with(d, unset)
+        check("connected: the client's reason is shown", rc == 1 and "PLATFORM_KEY" in out, out)
 
 
 def test_db_mode_tracker_path_missing_is_a_fix():
@@ -130,31 +145,9 @@ def PlatformErrorFor(text):
     return Platform.PlatformError(text)
 
 
-def test_tracker_checks():
+def test_profile_checks():
     with tempfile.TemporaryDirectory() as d:
-        renamed = os.path.join(d, "Master Job Tracker - Me.xlsx")
-        shutil.copy(TEMPLATE, renamed)
-        check("EXAMPLE rows are reported", "EXAMPLE rows left on Master Tracker, JD Store, Excluded Jobs" in S.check_tracker(renamed), S.check_tracker(renamed))
-        check("the template itself is refused", "TEMPLATE" in S.check_tracker(TEMPLATE))
-        for name in ("Master Job Tracker - SHARED.xlsx", "Master Job Tracker - LIVE.xlsx", "Job Feed - pm-ba-h1b.xlsx"):
-            p = os.path.join(d, name); shutil.copy(TEMPLATE, p)
-            check("feed or publisher file refused: " + name, "not your own" in S.check_tracker(p), S.check_tracker(p))
-        mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
-        clean_copy(TEMPLATE, mine)
-        check("a clean tracker passes", S.check_tracker(mine) == "", S.check_tracker(mine))
-        check("a missing file is reported", S.check_tracker(os.path.join(d, "nope.xlsx")) == "file not found")
-
-
-def test_fix_saves_tracker_path_and_profile_checks():
-    with tempfile.TemporaryDirectory() as d:
-        mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
-        clean_copy(TEMPLATE, mine)
-        rc, out = run(d, "--tracker", mine)
-        check("without --fix nothing is saved", not os.path.exists(os.path.join(d, "tracker_path.txt")) and "add --fix" in out, out)
-        rc, out = run(d, "--tracker", mine, "--fix")
-        check("--fix saves the tracker", open(os.path.join(d, "tracker_path.txt"), encoding="utf-8").read().strip() == mine, out)
         rc, out = run(d)
-        check("saved tracker is used", "OK   tracker: " + mine in out, out)
         check("no profile is reported", "FIX  Candidate Profile  ->  none yet" in out, out)
         shutil.copy(os.path.join(FOLDER, "Candidate Profile - TEMPLATE.txt"), os.path.join(d, "Candidate Profile - TEMPLATE.txt"))
         prof = os.path.join(d, "Candidate Profile - Me.txt")
@@ -175,49 +168,6 @@ def test_fix_saves_tracker_path_and_profile_checks():
         check("two profiles need --profile", "more than one" in out, out)
         rc, out = run(d, "--profile", prof)
         check("--profile picks one", "OK   Candidate Profile: Candidate Profile - Me.txt" in out, out)
-
-
-def test_tracker_must_be_in_google_drive():
-    check("Windows Drive path", S.in_google_drive(r"G:\My Drive\Job Application Workflow\Master Job Tracker - A.xlsx"))
-    check("Mac Drive path", S.in_google_drive("/Users/a/Library/CloudStorage/GoogleDrive-a@gmail.com/My Drive/Job Application Workflow/t.xlsx"))
-    check("local folder is not Drive", not S.in_google_drive(r"C:\Users\a\Documents\Job-Application-Workflow\application-workflow\t.xlsx"))
-    with tempfile.TemporaryDirectory() as d:
-        local = os.path.join(d, "Master Job Tracker - Local.xlsx")
-        clean_copy(TEMPLATE, local)
-        rc, out = run(d, "--tracker", local)
-        check("local tracker gets a FIX", "FIX  tracker is in Google Drive" in out and S.SHARE_WITH in out, out)
-        drive = os.path.join(d, "My Drive", "Job Application Workflow")
-        os.makedirs(drive)
-        mine = os.path.join(drive, "Master Job Tracker - Drive.xlsx")
-        clean_copy(TEMPLATE, mine)
-        rc, out = run(d, "--tracker", mine)
-        check("Drive tracker passes", "OK   tracker is in Google Drive" in out, out)
-
-
-
-def test_tracker_compared_with_the_template():
-    sys.path.insert(0, TOOLS)
-    import tracker_tool as T
-    with tempfile.TemporaryDirectory() as d:
-        mine = os.path.join(d, "Master Job Tracker - Mine.xlsx")
-        clean_copy(TEMPLATE, mine)
-        wb = openpyxl.load_workbook(mine)
-        ws = wb["Master Tracker"]
-        heads = [c.value for c in ws[1]]
-        ws.delete_cols(heads.index("Reply Date") + 1)
-        ws.delete_cols(heads.index("Seniority") + 1)
-        ws.cell(2, 1).value, ws.cell(2, heads.index("Pipeline Status") + 1).value = "JOB-1001", "FOLLOW-UP"
-        wb.save(mine)
-        msg = S.check_tracker(mine)
-        check("missing template columns name add-columns", "Seniority, Reply Date" in msg and "add-columns" in msg, msg)
-        check("a job still in a retired status names extend-ranges", "retired status (FOLLOW-UP)" in msg and "extend-ranges" in msg, msg)
-        saved = T.TRACKER_TXT
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                T.main(["add-columns", mine]); T.main(["extend-ranges", mine])
-        finally:
-            T.TRACKER_TXT = saved
-        check("after add-columns and extend-ranges the tracker is up to date", S.check_tracker(mine) == "", S.check_tracker(mine))
 
 
 # ---- --connect and --disconnect (clipboard, credential store and platform are stand-ins)
@@ -510,9 +460,12 @@ def test_connect_skill_text():
     m7 = re.search(r"^7\. .*?(?=^8\. )", setup, re.S | re.M)
     check("setup step 5 names /connect and runs it within setup", bool(m5) and "/connect" in m5.group(0) and "right here" in m5.group(0))
     m8 = re.search(r"^8\. .*?(?=^RULES)", setup, re.S | re.M)
-    check("setup step 8: platform candidates skip Drive/sharing and open the portal", bool(m8) and "apply only to an Excel tracker" in m8.group(0)
-          and "portal address" in m8.group(0))
-    check("setup step 7 says jobs arrive by the feed", bool(m7) and "feed" in m7.group(0).lower() and "/connect" in m7.group(0))
+    check("setup step 8: the portal, no Drive or sharing", bool(m8) and "portal" in m8.group(0) and "Google Drive" not in m8.group(0)
+          and "Viewer" not in m8.group(0) and "/get-jobs" not in m8.group(0))
+    check("setup step 7: jobs arrive in the portal on their own, nothing to import", bool(m7) and "portal on their own" in m7.group(0)
+          and "import-feed" not in m7.group(0))
+    check("setup step 5: no Excel branch", bool(m5) and "Excel" not in m5.group(0) and "Google Drive" not in m5.group(0))
+    check("connect skill: DISCONNECT, no way back to Excel", "DISCONNECT." in t and "GOING BACK" not in t and "go back to Excel" not in t)
 
 
 if __name__ == "__main__":

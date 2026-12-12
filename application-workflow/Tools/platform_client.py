@@ -1,8 +1,9 @@
-"""Database mode on the candidate's computer (migration Phase 3): the switch, the settings, and sending a tracker command to the
-candidate platform, which runs it on the candidate's own tracker there.
+"""The candidate's tools and their portal (migration Phase 3; portal only since the Excel retirement, step 1): the switch, the
+settings, and sending a tracker command to the candidate platform, which runs it on the candidate's own tracker there.
 
-The switch is the file platform.json in the application-workflow folder (never in git):
-    {"tracker_backend": "db"}        database mode; anything else, or no file, is Excel mode (the default, today's behaviour)
+The switch is the file platform.json in the application-workflow folder (never in git), written by /connect:
+    {"tracker_backend": "db"}        connected: the tools work on the portal; anything else, or no file, is "not connected", and
+                                     every candidate command refuses with NOT_CONNECTED (there is no Excel mode for candidates)
 
 The settings are the connection kept in the system's credential store by /connect (platform_connect.py), which wins. Only when nothing
 is stored are these user environment variables used (the older way, never in a file):
@@ -11,7 +12,7 @@ is stored are these user environment variables used (the older way, never in a f
     PLATFORM_CLIENT_SECRET
     PLATFORM_KEY             your personal key, given by the owner
 
-Python's standard library only, so database mode installs nothing. Nothing is ever retried by itself: a change whose answer was lost
+Python's standard library only, so connecting installs nothing. Nothing is ever retried by itself: a change whose answer was lost
 is reported as unknown, to be checked with get.
 """
 import gzip, http.client, json, os, socket, urllib.error, urllib.request, zlib
@@ -22,21 +23,25 @@ TIMEOUT, DICE_TIMEOUT = 60, 300
 WRITES = {"set", "edit", "call", "skip", "reopen", "add-columns", "prune-excluded", "extend-ranges", "dice"}
 
 
+NOT_CONNECTED = "Your tools are not connected to your portal. Type /connect (the portal address is in your welcome message)."
+
+
 class PlatformError(Exception):
     """A plain message for one REFUSED: line."""
 
 
 def backend(folder=APP_FOLDER):
-    """ "db" only when platform.json says exactly {"tracker_backend": "db"}; otherwise "excel". The environment variable
-    TRACKER_BACKEND=excel overrides the file (the tests set it, so a test run never reaches a real platform)."""
+    """ "db" only when platform.json says exactly {"tracker_backend": "db"}; otherwise "none" (not connected: the candidate commands
+    refuse with NOT_CONNECTED). Only the environment variable TRACKER_BACKEND=excel gives "excel", whatever the file says: the
+    tests, the owner's tools and the service's init child set it, so they work on workbooks and never reach a real platform."""
     if os.environ.get("TRACKER_BACKEND") == "excel":
         return "excel"
     try:
         with open(os.path.join(folder, SWITCH), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return "excel"
-    return "db" if isinstance(data, dict) and data.get("tracker_backend") == "db" else "excel"
+        return "none"
+    return "db" if isinstance(data, dict) and data.get("tracker_backend") == "db" else "none"
 
 
 def settings(env=None, store=None):
@@ -61,9 +66,11 @@ def settings(env=None, store=None):
                "PLATFORM_KEY": conn.get("key") or ""}
     else:
         missing = [k for k in ("PLATFORM_URL", "PLATFORM_CLIENT_ID", "PLATFORM_CLIENT_SECRET") if not str(env.get(k) or "").strip()]
-        if missing:
-            raise PlatformError("Database mode needs these user environment variables: " + ", ".join(missing) +
-                                " (ask the owner), or type /connect in Claude. Nothing was changed.")
+        if len(missing) == 3:
+            raise PlatformError("Your tools are not connected to your portal: type /connect. Nothing was changed.")
+        if missing:  # the owner-only route (decision 9): some PLATFORM_* variables set, say which are missing
+            raise PlatformError("Your tools' connection is incomplete: " + ", ".join(missing) +
+                                " is missing (ask the owner), or type /connect. Nothing was changed.")
     url = env["PLATFORM_URL"].strip().rstrip("/")
     if not url.startswith("https://"):
         raise PlatformError("PLATFORM_URL must start with https://. Nothing was changed.")

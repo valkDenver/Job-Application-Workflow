@@ -245,7 +245,11 @@ def job_companies(tracker, job, client=None):
     import tracker_tool as tt
     if client is None:
         import platform_client as client
-    if client.backend() == "db":  # database mode: the tracker is on the platform; the workbook is no longer kept up to date
+    mode = client.backend()
+    if mode == "none":  # portal only: never opens a workbook for a candidate
+        import platform_client
+        raise Refused(platform_client.NOT_CONNECTED)
+    if mode == "db":  # the tracker is on the portal; the workbook is no longer kept up to date
         if tt.job_no(job) is None:
             raise Refused(f"{job} is not a Job ID like JOB-0123.")
         try:

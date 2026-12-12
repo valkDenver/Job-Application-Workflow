@@ -15,7 +15,7 @@ sys.path.insert(0, TOOLS)
 import tracker_tool as T
 
 FAIL = []
-EXPECTED = ["setup", "profile", "get-jobs", "check-setup", "call-prep", "build-resume", "email-draft", "email-follow-up", "email-sent", "my-progress", "connect"]
+EXPECTED = ["setup", "profile", "check-setup", "call-prep", "build-resume", "email-draft", "email-follow-up", "email-sent", "my-progress", "connect"]
 BUILT_IN = {"add-dir", "agents", "bug", "clear", "compact", "config", "context", "cost", "doctor", "exit", "export", "help", "hooks", "ide",
             "init", "install-github-app", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "plugin", "pr-comments",
             "release-notes", "resume", "review", "rewind", "security-review", "status", "statusline", "terminal-setup", "upgrade", "usage", "vim"}
@@ -90,10 +90,10 @@ def test_commands():
 
 # Writes Claude may run without asking (approved 2026-11-25): each tool protects the tracker or file itself
 # (status only forward, first dates kept, no Job ID added twice, no file overwritten except the resume being rendered).
-SAFE_WRITES = {"tracker_tool.py": {"set", "import-feed"}, "resume_render.py": {"render"},
+SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
                "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
-MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "init", "add-columns", "extend-ranges")] \
+MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit

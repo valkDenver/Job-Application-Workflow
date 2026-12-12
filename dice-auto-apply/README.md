@@ -2,7 +2,7 @@
 
 Applies to Dice jobs from your Master Job Tracker for you. Each application gets that job's own resume, at a natural pace, only in rounds you approve. You ask your AI assistant in plain English; you never need to know the tools underneath.
 
-This folder is separate from `application-workflow/`. The two share only your tracker file and your Resumes folder.
+This folder is separate from `application-workflow/`. The two share only your tracker (on your portal: connect your tools with `/connect` in `application-workflow` first) and your Resumes folder.
 
 ## What it does
 
@@ -13,7 +13,7 @@ This folder is separate from `application-workflow/`. The two share only your tr
   - the same posting twice
   - a second job for **the same recruiter when it's a different role**. A similar role, meaning a resume in the same technology folder, is fine.
 - **On Dice** it opens the job, clicks Apply, replaces the resume with the job's own file, answers screening questions you've saved, and submits.
-- **In the tracker** it marks the job **APPLIED** with today's date and a note "by dice-auto-apply". It writes in batches of 5, so it waits if you have the tracker open in Excel.
+- **In the tracker** it marks the job **APPLIED** with today's date and a note "by dice-auto-apply". It writes in batches of 5 to your portal; if the portal cannot be reached, the updates wait and are written later.
 - **Anything it can't do, it reports with the next step:** a company site outside Dice, a question with no saved answer, a job that has closed.
 
 ## One-time setup
@@ -51,18 +51,17 @@ After a few rounds the assistant will suggest starting a fresh conversation, to 
 |---|---|
 | NEEDS_INPUT | Answer the questions; the assistant saves them and re-runs the job |
 | EXTERNAL_APPLY | Apply on the company's own site (link given) |
-| RESUME_NOT_FOUND / MISMATCH | Fix the Resume Path (or Resume Filename) in the tracker viewer, or run Module 03 |
+| RESUME_NOT_FOUND / MISMATCH | Fix the Resume Path (or Resume Filename) in your portal, or run Module 03 |
 | SAME_RECRUITER (role unclear) | Tell the assistant whether the two roles are similar |
 | SUBMIT_UNCONFIRMED | Check Dice > Applied Jobs: it may have gone through |
 | COOLDOWN | Dice showed a bot check. Don't use Dice from this tool until the time shown; then check Dice by hand and ask to clear the cooldown |
-| tracker updates waiting | Close the tracker in Excel; the updates are written automatically |
+| tracker updates waiting | Your portal could not be reached; the updates are written automatically once it can (or run `sync-tracker`) |
 
 ## Where things are
 
 - **Settings:** `Tools/dice_apply_config.json`, one file shared by everyone, with the defaults (150 applications a day, Monday to Friday, 05:00–22:00, normal pace). To change a setting for yourself, ask your assistant or use `config set` (for example `config set max_submits_per_day=150`). Your change is saved in `settings.json` next to the Dice login (below), so the shared file never changes and `git pull` never conflicts. `config show` marks your own settings.
 - **Your screening answers:** `screening_answers.json`, kept next to the Dice login (below), outside this folder, because they are personal.
 - **The Dice login session, round results and screenshots:** `~/.job-workflow/dice-apply/` (Mac) or `%USERPROFILE%\.job-workflow\dice-apply\` (Windows). Deleting `browser-profile` there logs you out.
-- **Tracker backups:** a `Backups` folder next to your tracker, once a day before the first update.
 
 ## For maintainers
 

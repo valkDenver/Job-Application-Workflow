@@ -4,7 +4,7 @@ The folders have their own CLAUDE.md files for their tasks (`application-workflo
 
 ## Branches: never work on main
 
-These rules are for changes to files git tracks (code, prompts, skills, docs, templates). A candidate's own working files are not tracked (the tracker, `tracker_path.txt`, their Candidate Profile, resumes): updating those needs no branch.
+These rules are for changes to files git tracks (code, prompts, skills, docs, templates). A candidate's own working files are not tracked (`platform.json`, `tracker_path.txt`, their Candidate Profile, resumes; their tracker is on their portal): updating those needs no branch.
 
 - Before the first edit of a tracked file, check the branch (`git branch --show-current`). If it is `main`, create a branch first: `git switch -c <short-change-name>` (for example `viewer-rate-filter`). Uncommitted changes come along to the new branch.
 - One branch per change. Commit on that branch, push it, and open a pull request into `main`. Never merge the pull request yourself unless the owner says to.

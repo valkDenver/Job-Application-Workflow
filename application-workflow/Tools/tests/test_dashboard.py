@@ -12,7 +12,6 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 import openpyxl
 import tracker_tool as T
-import setup_check as S
 
 FAIL = []
 TEMPLATE = os.path.join(T.APP_FOLDER, T.TEMPLATE_NAME)
@@ -63,7 +62,6 @@ def test_template_is_up_to_date():
 def test_extend_ranges_updates_an_old_dashboard_once():
     with tempfile.TemporaryDirectory() as d:
         p = old_tracker(d)
-        check("setup_check notices it", "Dashboard is out of date" in S.check_tracker(p), S.check_tracker(p))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = T.main(["extend-ranges", p])
@@ -74,7 +72,6 @@ def test_extend_ranges_updates_an_old_dashboard_once():
         w = dash.get(T.WAITING_LABEL) or ""
         check("Follow-Up Required (the retired status) became Waiting for a reply", "Follow-Up Required" not in dash
               and w.count('"<>"') == 1 and w.count(',"",') == 1 and '"<>SKIPPED"' in w and '"<>CLOSED"' in w, (dash, w))
-        check("setup_check is happy afterwards", S.check_tracker(p) == "", S.check_tracker(p))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             T.main(["extend-ranges", p])

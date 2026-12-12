@@ -3,7 +3,7 @@ description: Show my progress - jobs, calls, resumes, emails drafted and sent, s
 argument-hint: "[number of days, default 7]"
 ---
 
-Show my progress. My tracker is the path in `tracker_path.txt` (missing: tell me to run /setup and stop). Run from this folder (python3 on a Mac), changing nothing:
+Show my progress. My tracker is on my portal; `tracker_path.txt` says `platform` once I am connected (missing: tell me to type /connect and stop). Run from this folder (python3 on a Mac), changing nothing:
 1. python Tools/tracker_tool.py summary "<my tracker>"
 2. python Tools/tracker_tool.py report "<my tracker>" --days <"$ARGUMENTS" if I typed a number, else 7>
 3. python Tools/tracker_tool.py unsent "<my tracker>" --limit 0 (only to count the drafts not recorded as sent)

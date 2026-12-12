@@ -21,7 +21,7 @@ Rounds:
   status [--wait SECONDS]        RUNNING / STOPPING / IDLE, progress and today's counts; never opens Dice
   stop                           ends the round after the current step (never between Submit and its success check)
   report [--run FOLDER]          the RUN: line and only the jobs that need attention, with the next step for each
-  sync-tracker                   writes tracker updates that are waiting (for example because Excel had the file open)
+  sync-tracker                   writes tracker updates that are waiting (for example while your portal could not be reached)
   clear-cooldown                 removes a block cooldown after its end time (only when the candidate asks)
   bridge --line-file FILE        the launcher's paste bridge: runs one pasted line after checking it (never through a shell)
 
@@ -102,12 +102,15 @@ def cfg_rt():
 
 
 def tracker_path(a):
+    if T.not_connected():  # portal only: never a workbook, whatever tracker_path.txt or --tracker still names
+        import platform_client
+        raise Usage(platform_client.NOT_CONNECTED)
     if getattr(a, "tracker", None):
         p = Path(a.tracker).expanduser()
     elif TRACKER_TXT.exists():
         p = Path(TRACKER_TXT.read_text(encoding="utf-8").strip().strip('"')).expanduser()
     else:
-        raise Usage("No tracker is set. Run doctor --fix (it copies application-workflow's tracker_path.txt) or config set tracker=<path>.")
+        raise Usage("No tracker is set. Type /connect in the application-workflow folder, then run doctor --fix here.")
     if not p.exists() and T.platform() is None:  # database mode: the tracker is on the platform, the workbook may be gone
         raise Usage(f"Tracker not found: {p}")
     return p
@@ -327,7 +330,7 @@ class Round:
             except Refused as e:
                 self.log(f"tracker waiting: {e}")
                 if i < len(waits):
-                    self.status(state="RUNNING" if not final else "FINISHING", waiting="tracker waiting: close Excel")
+                    self.status(state="RUNNING" if not final else "FINISHING", waiting="tracker waiting: portal not reached")
                     time.sleep(waits[i])
             except Exception as e:  # never lose the round over a tracker problem; the queue keeps the updates
                 self.log(f"tracker waiting: {type(e).__name__}: {e}")
@@ -415,7 +418,7 @@ class Round:
                         f"{self.daily.get('wizard_opens')}/{self.max_opens or 'not set'} wizard opens."
             run_line = (f"RUN: {self.counts['applied']} applied, {self.counts['dry']} dry-run, {self.counts['attention']} need attention, "
                         f"{self.counts['errors']} error(s). Round {self.done}/{self.total}. {daily_txt} Ended: {reason}."
-                        + (f" {waiting} tracker update(s) waiting (Excel open?)." if waiting else ""))
+                        + (f" {waiting} tracker update(s) waiting (portal not reached?)." if waiting else ""))
             with open(self.run_dir / "summary.txt", "a", encoding="utf-8") as f:
                 f.write(run_line + "\n")
             self.log(run_line)
@@ -534,7 +537,8 @@ def cmd_status(a):
         if msg:
             out(msg)
     except Refused:
-        pass
+        if T.not_connected():  # the one tracker problem status does not pass over: the candidate must type /connect
+            raise
     return 2 if cd else 0
 
 
@@ -568,7 +572,8 @@ def cmd_report(a):
         if msg:
             out(msg)
     except Refused:
-        pass
+        if T.not_connected():  # the one tracker problem report does not pass over: the candidate must type /connect
+            raise
     return 0
 
 

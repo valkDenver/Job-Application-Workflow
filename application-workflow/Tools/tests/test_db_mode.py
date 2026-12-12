@@ -19,7 +19,7 @@ import db_backend as DB
 import test_golden as G
 
 FAIL = []
-P6_LINE = "No import needed: in database mode the feed's new jobs are added to your tracker on the platform.\n"
+P6_LINE = "Your new jobs arrive in your portal on their own; nothing to import.\n"
 
 
 def check(name, ok, detail=""):
@@ -82,7 +82,7 @@ def test_db_mode_local_parts():
         rc, out = run_main(client, d, "import-feed", t, "--feed", os.path.join(d, "feed.xlsx"))
         check("import-feed: the P6 line, exit 0, nothing sent", (rc, out) == (0, P6_LINE) and not client.calls, (rc, out))
         rc, out = run_main(client, d, "init", "--name", "Server Two", "--folder", d)
-        check("init: refused locally", rc == 2 and out == "REFUSED: Your tracker is on the platform (database mode); init is not needed.\n"
+        check("init: refused locally", rc == 2 and out == "REFUSED: Your tracker is on your portal; init is not needed.\n"
               and not client.calls, (rc, out))
         reader = FakePlatform(d=d)  # local_checks reads the job's Resume Filename with get; the change itself is never sent
         if not DB.why_not():
@@ -254,7 +254,8 @@ def test_every_test_file_stays_in_excel_mode():
     """Every test file that runs the tools sets TRACKER_BACKEND=excel (directly or through the golden fixtures), so a test run on a
     computer in database mode never reaches a real platform (pre-merge review, I2b follow-up)."""
     import glob
-    exempt = {"test_platform_client.py", "test_viewer_portal.py", "test_viewer_industry.py", "test_viewer_hints.py"}  # the switch's own tests; reads of the page
+    exempt = {"test_platform_client.py", "test_viewer_portal.py", "test_viewer_industry.py", "test_viewer_hints.py",
+              "test_portal_only_texts.py"}  # the switch's own tests; reads of the page; reads of the texts
     missing = []
     for f in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         name = os.path.basename(f)
@@ -274,7 +275,7 @@ def test_helper_refuses_in_db_mode():
             TS.main([t, "--no-browser"], client=FakePlatform(d=d))
             check("helper refused in db mode", False)
         except SystemExit as e:
-            check("helper refused in db mode, pointing to the portal", "portal" in str(e.code) and "database mode" in str(e.code), e.code)
+            check("helper refused in db mode, pointing to the portal", "portal" in str(e.code) and "database mode" not in str(e.code), e.code)
 
 
 def test_resume_path_keeps_the_platforms_refusal():

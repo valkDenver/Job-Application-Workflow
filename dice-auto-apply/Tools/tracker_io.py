@@ -37,6 +37,21 @@ def platform():
         PLATFORM = platform_client
     return PLATFORM if PLATFORM.backend() == "db" else None
 
+
+def not_connected():
+    """True when the candidate's tools are not connected to their portal (no Excel mode for candidates since the Excel retirement,
+    step 1). TRACKER_BACKEND=excel (tests, the owner's tools) is not "not connected"."""
+    platform()  # loads the client (or the tests' stand-in)
+    return PLATFORM.backend() == "none"
+
+
+def _refuse_unconnected():
+    """Refused with the plain line when not connected, so no path can fall through to a workbook. platform_client is imported
+    here, not at the top: the service runs this file alone (it never calls read_jobs or flush)."""
+    if not_connected():
+        import platform_client
+        raise Refused(platform_client.NOT_CONNECTED)
+
 MASTER = "Master Tracker"
 RANK = {"FOUND": 0, "REVIEW": 0, "SELECTED": 1, "SHORTLIST": 1, "RESUME NEEDED": 4,
         "RESUME CREATED": 5, "EMAIL DRAFTED": 6, "APPLIED": 7, "CLOSED": 9}  # SKIPPED is handled separately
@@ -80,6 +95,7 @@ def is_workbook(path):
 def read_jobs(path):
     """All Master Tracker rows that have a Job ID, as dicts keyed by the COLUMNS names ('' when a column is missing).
     Database mode: read from the platform (path is not used)."""
+    _refuse_unconnected()
     client = platform()
     if client is not None:
         try:
@@ -260,6 +276,7 @@ def flush(path, rt, tries=3):
     The tracker is opened through tracker_store: a workbook (Dice's own lock check and in-place save) or the database. Database mode
     (the tracker is on the platform): the items go to the platform, which applies these same rules (write_items); the queue keeps
     everything the platform does not confirm."""
+    _refuse_unconnected()
     items = queue_items(rt)
     if not items:
         return 0, []

@@ -14,8 +14,10 @@ Every rule here was read from the code, not from memory. The tests that hold the
 | `Tools/tests/test_store.py` | The storage layer's reads and writes, on every implementation |
 
 Both writers read and write through one storage layer, `Tools/tracker_store.py` (migration Phase 1): the rules below stay in the
-writers; the storage layer knows only sheets, rows, cells and Notes. Excel is the default; Excel-only behaviour (the lock file, the
-in-place save, the file-time check, dropdowns, formulas, the Dashboard) lives in its Excel implementation.
+writers; the storage layer knows only sheets, rows, cells and Notes. A candidate's tracker is in the database (on their portal; their
+computer's tools refuse without a portal connection); the workbook is the import and export format, and what the tests and the
+owner's tools work on. Excel-only behaviour (the lock file, the in-place save, the file-time check, dropdowns, formulas, the
+Dashboard) lives in its Excel implementation.
 
 A change to a rule changes this file, the code and the expected results of those tests in the same pull request.
 
@@ -103,7 +105,7 @@ skip weekends, US federal holidays (observed dates) and the Friday after Thanksg
 
 ## 7. Saving safely
 
-- A workbook open in Excel is refused; nothing is written. On Windows that means a `~$` lock file and the workbook locked (a lock
+- A workbook open in Excel is refused (the workbook implementation: tests and owner tools); nothing is written. On Windows that means a `~$` lock file and the workbook locked (a lock
   file left by a crash is ignored); on other systems the lock file alone is refused.
 - `edit --if-unchanged-since <time>` refuses when the file changed after the viewer read it. On the database: when that job changed
   after the time, exactly, up to the moment the edit is saved (a change landing in between makes the save refuse).
