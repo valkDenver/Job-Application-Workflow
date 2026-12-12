@@ -87,11 +87,19 @@ a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.em
 #indPanel .pl{overflow:auto;padding:4px 0}#indPanel .sec{margin:0;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:6px 10px 2px}
 #indPanel label.it{display:flex;align-items:center;gap:8px;padding:4px 10px;font-size:13px;cursor:pointer}#indPanel label.it:hover{background:var(--bg)}
 #indPanel label.it .n{margin-left:auto;color:var(--mute);font-size:12px}#indPanel .pf{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
+#exclusions{position:fixed;z-index:20;width:340px;max-height:480px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+#exclusions[hidden]{display:none}#exclusions .ph{padding:8px 10px 6px;border-bottom:1px solid var(--line)}#exclusions .ph p{margin:0;font-size:12px;color:var(--mute)}
+#exclusions .pl{overflow:auto;padding:4px 0}#exclusions .sec{margin:0;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px 2px}
+#exclusions .xr{display:flex;align-items:center;gap:6px;padding:2px 10px;font-size:13px}#exclusions .xr:hover{background:var(--bg)}#exclusions .xr span{flex:1;overflow-wrap:anywhere}
+#exclusions .xr button{border:0;background:none;color:var(--mute);cursor:pointer;font-size:16px;line-height:1;padding:0 2px}#exclusions .xr button:hover{color:var(--text)}
+#exclusions .xa{display:flex;gap:6px;padding:4px 10px 6px}#exclusions .xa input{flex:1;min-width:0}
+#exclusions .pf{display:flex;justify-content:flex-end;padding:6px 10px;border-top:1px solid var(--line)}
 #fitNote{font-size:11px;color:var(--mute);margin-top:3px;max-width:440px}
 .badge.ind{background:var(--bg);color:var(--mute);border:1px solid var(--line)}.badge.ind.ok{background:#e7f6ee;color:var(--ok);border-color:transparent}.badge.ind.bad{background:#fff4e0;color:#8a5300;border-color:transparent}
 @media (prefers-color-scheme:dark){.badge.ind.ok{background:#173326}.badge.ind.bad{background:#3a2c12;color:#f2c46d}}
 </style></head><body>
 <div id="indPanel" hidden><div class="ph"><p>Tick the industries you have experience in. Jobs that require another industry can then be hidden.</p><input type="search" id="indQ" placeholder="Find an industry"></div><div class="pl" id="indList"></div><div class="pf"><button type="button" class="act alt" id="indClear">Clear</button><button type="button" class="act pri" id="indDone">Done</button></div></div>
+<div id="exclusions" hidden role="dialog" aria-label="Exclusions"><div class="ph"><p>New jobs that match an entry arrive in your tracker already skipped (under Skipped automatically). These apply to jobs that arrive from now on. Jobs already in your tracker are not changed.</p></div><div class="pl" id="exclList"></div><div class="pf"><button type="button" class="act pri" id="exclDone">Done</button></div></div>
 <header><h1>Job Tracker Viewer</h1><span class="sub" id="src">No workbook loaded</span>
 <button class="act" id="ftoggle" hidden>Filters ▴</button><button class="act" id="reload" hidden>Reload</button><label id="autoL" hidden style="margin-right:8px;font-size:12px;color:var(--mute)"><input type="checkbox" id="auto" checked> Auto-refresh <span id="autoNote"></span></label><button class="act" id="open">Open workbook…</button>
 <input type="file" id="file" accept=".xlsx,.xlsm" hidden></header>
@@ -281,6 +289,7 @@ async function connectTools(){if(connectBusy)return;connectBusy=true;try{const s
   else toast('Not copied. Click Connect my tools again when you are ready.',true)}
  }catch(e){toast(e.message,true)}finally{connectBusy=false}}
 function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;$('reload').after(b);
+ const x=document.createElement('button');x.textContent='Exclusions';x.id='exclBtn';x.className=$('reload').className;x.title='Vendors, recruiters and titles whose new jobs arrive skipped';x.onclick=e=>{e.stopPropagation();$('exclusions').hidden?openExcl():closeExcl()};b.after(x);
  $('q').addEventListener('input',portalSearch)}
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
@@ -548,6 +557,31 @@ $('indClear').onclick=()=>{myInd.clear();saveInd();syncFit();drawIndList();rende
 document.addEventListener('mousedown',e=>{const P=$('indPanel');if(!P.hidden&&!P.contains(e.target)&&e.target!==$('indBtn')&&!$('indBtn').contains(e.target))closeInd()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('indPanel').hidden)closeInd()});
 addEventListener('resize',()=>{if(!$('indPanel').hidden)openInd()});
+// Exclusions (portal): the candidate's lists; new feed jobs that match arrive SKIPPED (the portal's exclusions.py)
+const EXCL=[['emails','Vendor emails','name@vendor.com or @vendor.com'],['companies','Vendor companies','Company name'],['titles','Job titles','A word or phrase, e.g. QA'],['recruiters','Recruiter names','Full name']];
+let exclLists=null,exclFocus=null;
+function placeExcl(){const P=$('exclusions'),r=$('exclBtn').getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
+async function openExcl(){const P=$('exclusions');placeExcl();
+ if(!exclLists){$('exclList').textContent='';$('exclList').appendChild(el('p','sec','Loading…'));P.hidden=false;
+  try{const r2=await fetch('/api/exclusions',{cache:'no-store'});const o=await r2.json();if(!r2.ok)throw new Error(o.error||('HTTP '+r2.status));exclLists=o.lists}
+  catch(e){closeExcl();toast('Could not load your exclusions: '+e.message,true);return}}
+ drawExcl();P.hidden=false}
+function closeExcl(){$('exclusions').hidden=true}
+async function saveExcl(next){try{const o=await portalPost('/api/exclusions',{lists:next});if(!o||!o.lists)throw new Error((o&&o.error)||'no answer');exclLists=o.lists;drawExcl();return true}
+ catch(e){toast('Could not save your exclusions: '+e.message,true);return false}}
+function drawExcl(){const L=$('exclList');L.textContent='';let focus=null;
+ for(const [k,label,ph] of EXCL){L.appendChild(el('p','sec',label));
+  for(const v of exclLists[k]){const r=el('div','xr'),x=el('button','','\u00d7');x.type='button';x.title='Remove';x.setAttribute('aria-label','Remove '+v);
+   x.onclick=()=>{exclFocus=k;saveExcl(Object.assign({},exclLists,{[k]:exclLists[k].filter(e=>e!==v)}))};r.append(el('span','',v),x);L.appendChild(r)}
+  const f=el('form','xa'),i=el('input'),b=el('button','act alt','Add');i.placeholder=ph;i.maxLength=120;i.setAttribute('aria-label','Add to '+label);b.type='submit';f.append(i,b);
+  f.onsubmit=async e=>{e.preventDefault();const v=i.value.trim();if(!v)return;const n=exclLists[k].length;exclFocus=k;
+   if(await saveExcl(Object.assign({},exclLists,{[k]:exclLists[k].concat(v)}))&&exclLists[k].length===n)toast('Not added: "'+v+'" is already there or is not a valid entry.',true)};
+  L.appendChild(f);if(k===exclFocus)focus=i}
+ if(focus)focus.focus()}
+$('exclDone').onclick=closeExcl;
+document.addEventListener('mousedown',e=>{const P=$('exclusions'),B=$('exclBtn');if(!P.hidden&&!P.contains(e.target)&&!(B&&B.contains(e.target)))closeExcl()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('exclusions').hidden)closeExcl()});
+addEventListener('resize',()=>{if(!$('exclusions').hidden)placeExcl()});  // moved only: a redraw would lose what is being typed (a phone's keyboard resizes)
 function saveFilters(){try{if(fitLive())fitKeep=[...state.Fit];if(hasInd)needKeep=[...state.Need];const o={q:$('q').value,minRate:$('minRate').value,dDate:$('dDate').value,sort:$('sort').value,rec:[...recSel],sets:{}};
  for(const k in state)o.sets[k]=[...state[k]];o.sets.Fit=fitKeep;o.sets.Need=needKeep;o.fitChosen=fitChosen;localStorage.setItem(FKEY,JSON.stringify(o))}catch{}}
 function restoreFilters(){try{const o=JSON.parse(localStorage.getItem(FKEY));if(!o||typeof o!=='object')return;
