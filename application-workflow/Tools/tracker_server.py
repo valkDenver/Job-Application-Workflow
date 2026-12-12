@@ -246,9 +246,13 @@ def main(argv=None, client=None):
     a = ap.parse_args(argv)
     if client is None:
         import platform_client as client
-    if client.backend() == "db":  # the workbook is no longer kept up to date: edits here would split from the portal's
-        sys.exit("Your tracker is in database mode: open the portal in your browser instead (the address the owner gave you). "
-                 "This helper shows the Excel workbook, which is no longer kept up to date.")
+    mode = client.backend()
+    if mode == "none":  # portal only: never opens a workbook for a candidate
+        import platform_client
+        sys.exit(platform_client.NOT_CONNECTED)
+    if mode == "db":  # the workbook is no longer kept up to date: edits here would split from the portal's
+        sys.exit("Your tracker is on your portal: open it in your browser instead (the address in your welcome message). "
+                 "This helper shows an Excel workbook, which is no longer kept up to date.")
     path = os.path.abspath(a.tracker.strip().strip('"'))
     if not os.path.isfile(path):
         sys.exit(f"File not found: {path}")

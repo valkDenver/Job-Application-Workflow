@@ -116,7 +116,8 @@ def test_settings_neither_names_connect():
             C.settings({}, store=P.store_load)
             check("neither raises", False)
         except C.PlatformError as e:
-            check("neither names /connect", "/connect" in str(e) and "PLATFORM_URL" in str(e), e)
+            check("neither names /connect (not connected, no PLATFORM_* names)", "/connect" in str(e) and "not connected" in str(e)
+                  and "PLATFORM_URL" not in str(e), e)
     finally:
         P.STORE = None
 

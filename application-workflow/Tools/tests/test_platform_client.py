@@ -45,15 +45,29 @@ def refused(fn):
 
 
 def test_backend():
-    with tempfile.TemporaryDirectory() as d:
-        check("no switch file: excel", C.backend(d) == "excel")
-        p = os.path.join(d, "platform.json")
-        for content, want in (("{not json", "excel"), ('{"tracker_backend": "x"}', "excel"), ('["db"]', "excel"),
-                              ('{"tracker_backend": "DB"}', "excel"), ('{"tracker_backend": "excel"}', "excel"),
-                              ('{"tracker_backend": "db"}', "db")):
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(content)
-            check(f"switch {content!r}", C.backend(d) == want, C.backend(d))
+    """Portal only: "db" for exactly {"tracker_backend": "db"}; anything else is "none" (not connected), never Excel. Only
+    TRACKER_BACKEND=excel (tests, the owner's tools, the service's init child) gives "excel"."""
+    saved = os.environ.pop("TRACKER_BACKEND", None)
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            check("no switch file: none", C.backend(d) == "none", C.backend(d))
+            p = os.path.join(d, "platform.json")
+            for content, want in (("", "none"), ("{not json", "none"), ('{"tracker_backend": "x"}', "none"), ('["db"]', "none"),
+                                  ('{"tracker_backend": "DB"}', "none"), ('{"tracker_backend": "excel"}', "none"),
+                                  ('{"tracker_backend": "db"}', "db")):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(content)
+                check(f"switch {content!r}", C.backend(d) == want, C.backend(d))
+            os.environ["TRACKER_BACKEND"] = "excel"
+            check("TRACKER_BACKEND=excel wins over the file", C.backend(d) == "excel")
+            os.remove(p)
+            check("TRACKER_BACKEND=excel with no file", C.backend(d) == "excel")
+    finally:
+        os.environ.pop("TRACKER_BACKEND", None)
+        if saved is not None:
+            os.environ["TRACKER_BACKEND"] = saved
+    check("the not-connected line", C.NOT_CONNECTED == "Your tools are not connected to your portal. Type /connect (the portal "
+                                                       "address is in your welcome message).", C.NOT_CONNECTED)
 
 
 def test_settings():
@@ -206,8 +220,8 @@ def test_failures_are_plain():
 
 def test_settings_missing_is_plain():
     why = refused(lambda: C.run(["get", "t", "JOB-1"], opener=lambda *a, **k: None, env={}))
-    check("no settings: says which", why and "PLATFORM_URL" in why, why)
-    check("no settings: names /connect", why and "/connect" in why, why)
+    check("no settings: not connected, names /connect", why and "not connected to your portal" in why and "/connect" in why, why)
+    check("no settings: no PLATFORM_* names for a candidate", why and "PLATFORM_" not in why and "database mode" not in why.lower(), why)
     conn = {"url": "https://stored.example.com", "client_id": "sid", "client_secret": "ssecret", "key": "skey"}
     check("a stand-in store is used when the env lacks settings", C.settings({}, store=lambda: conn) == ("https://stored.example.com", "sid", "ssecret", "skey"))
     check("the store wins over the environment", C.settings(ENV, store=lambda: conn)[0] == "https://stored.example.com")

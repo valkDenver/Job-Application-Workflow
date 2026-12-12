@@ -1938,8 +1938,13 @@ def main(argv, client=None):
     if not SERVER_MODE:
         if client is None:
             import platform_client as client
-        if client.backend() == "db":
+        mode = client.backend()
+        if mode == "db":
             return run_on_platform(list(argv), a, client)
+        if mode == "none":  # portal only: without a connection a candidate's command never opens a workbook
+            import platform_client
+            out("REFUSED: " + platform_client.NOT_CONNECTED)
+            return 2
     return run_args(a)
 
 
@@ -1950,10 +1955,10 @@ def run_on_platform(argv, a, client):
     except Exception:
         pass
     if a.cmd == "import-feed":  # the platform adds the feed's new jobs itself (feed recording); a feed file is never sent
-        out("No import needed: in database mode the feed's new jobs are added to your tracker on the platform.")
+        out("Your new jobs arrive in your portal on their own; nothing to import.")
         return 0
     if a.cmd == "init":
-        out("REFUSED: Your tracker is on the platform (database mode); init is not needed.")
+        out("REFUSED: Your tracker is on your portal; init is not needed.")
         return 2
 
     def current(job, col):
