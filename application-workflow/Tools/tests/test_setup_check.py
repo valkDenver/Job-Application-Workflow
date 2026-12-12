@@ -460,9 +460,12 @@ def test_connect_skill_text():
     m7 = re.search(r"^7\. .*?(?=^8\. )", setup, re.S | re.M)
     check("setup step 5 names /connect and runs it within setup", bool(m5) and "/connect" in m5.group(0) and "right here" in m5.group(0))
     m8 = re.search(r"^8\. .*?(?=^RULES)", setup, re.S | re.M)
-    check("setup step 8: platform candidates skip Drive/sharing and open the portal", bool(m8) and "apply only to an Excel tracker" in m8.group(0)
-          and "portal address" in m8.group(0))
-    check("setup step 7 says jobs arrive by the feed", bool(m7) and "feed" in m7.group(0).lower() and "/connect" in m7.group(0))
+    check("setup step 8: the portal, no Drive or sharing", bool(m8) and "portal" in m8.group(0) and "Google Drive" not in m8.group(0)
+          and "Viewer" not in m8.group(0) and "/get-jobs" not in m8.group(0))
+    check("setup step 7: jobs arrive in the portal on their own, nothing to import", bool(m7) and "portal on their own" in m7.group(0)
+          and "import-feed" not in m7.group(0))
+    check("setup step 5: no Excel branch", bool(m5) and "Excel" not in m5.group(0) and "Google Drive" not in m5.group(0))
+    check("connect skill: DISCONNECT, no way back to Excel", "DISCONNECT." in t and "GOING BACK" not in t and "go back to Excel" not in t)
 
 
 if __name__ == "__main__":

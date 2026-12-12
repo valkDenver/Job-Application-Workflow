@@ -1,14 +1,14 @@
 ---
-description: Check my computer, tracker and Candidate Profile against the latest templates, and bring them up to date with me (asks before each change)
+description: Check my computer, my portal connection and my Candidate Profile against the latest templates, and bring them up to date with me (asks before each change)
 ---
 
 Run from this folder (python3 on a Mac). Change nothing without my yes, and ask one thing at a time.
 
-1. CHECK. Run python Tools/setup_check.py and python Tools/profile_check.py --level call. If everything is OK and neither lists anything, say so in one line and stop. Otherwise show me a short list of what needs doing, in plain words, one line each, grouped as Computer, Tracker and Profile.
+1. CHECK. Run python Tools/setup_check.py and python Tools/profile_check.py --level call. If everything is OK and neither lists anything, say so in one line and stop. Otherwise show me a short list of what needs doing, in plain words, one line each, grouped as Computer, Portal and Profile.
 
-2. COMPUTER. Missing packages: ask for my OK, then run python Tools/setup_check.py --fix. Word, LibreOffice, Google Drive or a tracker in the wrong place: tell me how to fix it (setup_check prints how); you cannot do these for me.
+2. COMPUTER. Missing packages: ask for my OK, then run python Tools/setup_check.py --fix. Word or LibreOffice: tell me how to fix it (setup_check prints how); you cannot do this for me.
 
-3. TRACKER. For each tracker FIX line that names a tracker_tool command (add-columns, extend-ranges): tell me in one line what it changes (from the FIX line), ask for my yes, ask me to close the tracker in Excel, then run exactly that command and show me its result line. Run add-columns before extend-ranges. If it says the workbook is open in Excel, ask me to close it and repeat. Never change the tracker in any other way.
+3. PORTAL. "tracker: not connected to your portal": tell me to type /connect (it needs the portal address from my welcome message), and skip the rest of this step. A FIX line for tracker_path.txt: ask for my yes, then run python Tools/setup_check.py --fix. My tracker itself lives on my portal: never change it in any other way.
 
 4. PROFILE. If there is no profile yet, tell me to type /profile to build it, and skip this step. Otherwise go through profile_check's lines in this order, following the RULES of `0b - Profile.txt` (facts only from my own words or my resume; never guess; never edit the TEMPLATE):
    - Employer of Record old layout or missing: offer to replace section 4 with the template's "4. MY EMPLOYER OF RECORD" section exactly as the template has it (if I say my employer is different, keep the template's field names and fill in my employer's values with me).

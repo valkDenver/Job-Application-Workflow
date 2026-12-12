@@ -1,5 +1,5 @@
 ---
-description: One-time guided setup of the job workflow (checks this computer, profile, tracker in Google Drive, Gmail)
+description: One-time guided setup of the job workflow (checks this computer, profile, connects my tools to my portal, Gmail)
 ---
 
 Set up the workflow for me. Follow `0 - Setup.txt` in this folder from step 1, one step at a time, exactly as it says.
