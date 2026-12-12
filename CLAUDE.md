@@ -1,6 +1,6 @@
 # Working rules for this repository
 
-The folders have their own CLAUDE.md files for their tasks (`application-workflow/`, `dice-auto-apply/`); these rules apply to all of them. `publisher/` is a separate repository with its own CLAUDE.md.
+The folders have their own CLAUDE.md files for their tasks (`application-workflow/`, `dice-auto-apply/`); these rules apply to all of them. The owner's publisher (Module 01) is no longer here: since 2026-12-11 it is the `publisher/` folder of the private portal repository (Job-Application-Portal), and the runs use that folder. `.gitignore` still lists `publisher/` for the old local folder until it is removed.
 
 ## Branches: never work on main
 
