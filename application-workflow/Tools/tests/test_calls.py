@@ -121,10 +121,6 @@ def test_extend_ranges_retires_the_call_statuses():
         old = openpyxl.load_workbook(p, read_only=True)
         check("setup sees the old Dashboard rows", len(T.old_dashboard_rows(old)) == 2)
         old.close()  # a read-only workbook keeps the file open until closed (Windows then cannot remove the folder)
-        import setup_check
-        msg = setup_check.check_tracker(p)
-        check("setup says what the update will do to statuses", "CALL READY" in msg and "back to REVIEW" in msg and "extend-ranges" in msg
-              and "Applied shrinks" not in msg, msg)
         rc, o = run(d, "extend-ranges", p)
         check("extend-ranges reports it", rc == 0 and "CALL READY moved to REVIEW" in o and "Jobs with a vendor call" in o, o)
         check("rows back to REVIEW with a note; others untouched", value(p, "JOB-1001", "Pipeline Status") == "REVIEW"

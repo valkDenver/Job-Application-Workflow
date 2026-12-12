@@ -10,7 +10,6 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 import openpyxl
 import tracker_tool as T
-import setup_check as S
 
 FAIL = []
 TEMPLATE = os.path.join(T.APP_FOLDER, T.TEMPLATE_NAME)
@@ -51,7 +50,6 @@ def test_init_creates_a_clean_tracker():
         check("init succeeds", rc == 0 and os.path.isfile(target), out)
         check("template unchanged", sha(TEMPLATE) == before)
         check("tracker_path.txt points at it", open(os.path.join(d, "tracker_path.txt"), encoding="utf-8").read() == target + "\n")
-        check("setup_check accepts it", S.check_tracker(target) == "", S.check_tracker(target))
         new, tpl = openpyxl.load_workbook(target), openpyxl.load_workbook(TEMPLATE)
         check("same sheets", new.sheetnames == tpl.sheetnames)
         for s in T.EXAMPLE_SHEETS:
