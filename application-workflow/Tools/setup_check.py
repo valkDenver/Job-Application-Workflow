@@ -1,27 +1,28 @@
 """Checks that this computer is ready for the workflow (Modules 02-04), one OK or FIX line per item, like Dice's doctor.
 
 Usage (from the application-workflow folder; python3 on a Mac):
-  python Tools/setup_check.py [--tracker <file.xlsx>] [--profile <file.txt>] [--fix]
-  python Tools/setup_check.py --connect      read the setup text from the clipboard, test it, keep it in the system's credential store,
-                                             switch to database mode; prints CONNECTED: ... or REFUSED: <reason> (exit 2); never the secret
+  python Tools/setup_check.py [--profile <file.txt>] [--fix]
+  python Tools/setup_check.py --connect [--tracker <file.xlsx>]
+                                             read the setup text from the clipboard, test it, keep it in the system's credential store,
+                                             connect the tools to the portal; prints CONNECTED: ... or REFUSED: <reason> (exit 2); never
+                                             the secret. --tracker: where the Excel tracker is, for a first connect's check that it did
+                                             not change after the owner's import
   python Tools/setup_check.py --disconnect   delete the kept connection (platform.json is left alone); prints DISCONNECTED
 
 Checks:
   Python 3.9 or later
   the packages in requirements.txt (openpyxl, python-docx)
   the page-fit engine for three-page resumes: Microsoft Word on Windows, LibreOffice on a Mac or Linux
-  the tracker (--tracker, else the one saved in tracker_path.txt): opens, has the Master Tracker and JD Store sheets,
-    is not the TEMPLATE or TestSample file nor a job feed or the publisher's tracker, and has no EXAMPLE rows left; and it is in
-    Google Drive (required: it is shared with valktech.den@gmail.com as Viewer; the sharing itself cannot be checked from here)
+  the tracker: connected to your portal (it answers as you), and tracker_path.txt says "platform" (the skills and Dice read it);
+    not connected: a FIX line, type /connect
   the Candidate Profile (--profile, else the one "Candidate Profile - <name>.txt" in this folder): ready for the first resume or
     email (profile_check.py's resume level: personal details, employers and their dates, no template text left)
   the Resumes folder (Documents/Job Application Workflow/Resumes) can be written to
 
 Without --fix it changes nothing. --fix only:
   installs the missing packages from requirements.txt with this Python (pip; --user on a Mac or Linux outside a virtual environment)
-  saves --tracker in tracker_path.txt when that tracker passes its check (the tracker viewer and Dice read it from there)
-  in database mode (platform.json): writes "platform" in tracker_path.txt (the candidate commands and Dice need the file; the
-    tools ignore its content there)
+  when connected: writes "platform" in tracker_path.txt (the candidate commands and Dice need the file; the tools ignore its
+    content)
 Exit code 0 = all OK, 1 = something to fix.
 """
 import argparse, glob, hashlib, importlib, importlib.util, json, os, re, shutil, subprocess, sys
@@ -95,80 +96,6 @@ def saved_tracker():
         return None
 
 
-def check_tracker(path):
-    """'' when the tracker is usable, else what is wrong and how to fix it."""
-    if not os.path.isfile(path):
-        return "file not found"
-    base = os.path.basename(path)
-    if any(w.lower() in base.lower() for w in NOT_MINE):
-        return "this is the TEMPLATE or TestSample file; copy the template and rename it Master Job Tracker - <your name>.xlsx"
-    if re.search(r"\b(SHARED|LIVE)\b|^Job Feed - ", base):
-        return "this is a job feed or the publisher's tracker, not your own; add its jobs to your own tracker with tracker_tool.py import-feed"
-    try:
-        import openpyxl
-    except ImportError:
-        return "openpyxl is not installed (see above)"
-    try:
-        wb = openpyxl.load_workbook(path, read_only=True)
-    except Exception as e:  # noqa: BLE001
-        return "cannot open it (%s); close it in Excel and try again" % type(e).__name__
-    try:
-        for s in ("Master Tracker", "JD Store"):
-            if s not in wb.sheetnames:
-                return 'no "%s" sheet; start from Master Job Tracker - TEMPLATE.xlsx' % s
-        left = [ws.title for ws in wb.worksheets if ws.title in ("Master Tracker", "JD Store", "Excluded Jobs")
-                and any(r and str(r[0] or "").strip().upper() == "EXAMPLE" for r in ws.iter_rows(min_row=2, max_row=50, values_only=True))]
-        if left:
-            return "EXAMPLE rows left on %s; delete them (a missed one shows up as a fake job in the viewer), or make a fresh tracker with tracker_tool.py init" % ", ".join(left)
-        sys.path.insert(0, HERE)
-        import tracker_tool
-        fixes = []  # older than the template: what is missing, and the command that brings it up to date
-        ws = wb["Master Tracker"]
-        heads = [c for c in next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())]
-        cols = tracker_tool.missing_template_columns(heads)
-        if cols:
-            fixes.append("it lacks the template's column(s) %s; close it in Excel and run: %s Tools/tracker_tool.py add-columns \"%s\""
-                         % (", ".join(cols), PY, path))
-        hm = tracker_tool.header_map(heads)
-        st = hm.get(tracker_tool.norm("Pipeline Status"))
-        retired = {}
-        if st is not None:
-            for r in ws.iter_rows(min_row=2, values_only=True):
-                v = str(r[st] or "").strip().upper() if st < len(r) else ""
-                if v in tracker_tool.RETIRED_STATUSES:
-                    retired[v] = retired.get(v, 0) + 1
-        old = {what for _, what in tracker_tool.old_dashboard_rows(wb)}
-        if retired and not old:  # the Dashboard was updated, but jobs are still in a retired status
-            fixes.append("%s job(s) are still in a retired status (%s); close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\""
-                         % (sum(retired.values()), ", ".join(sorted(retired)), PY, path))
-        if old:
-            why = []
-            if old & {"applied", "excluded"}:
-                why.append("its Dashboard is out of date (Applied shrinks when a job moves to FOLLOW-UP)")
-            if old & {"calls", "recruiter_calls"}:
-                why.append("it still has the retired CALL READY and VENDOR CALLED statuses (the update moves any job still in them "
-                           "back to REVIEW with a note, removes them from the status list, and turns those Dashboard rows into vendor "
-                           "call counts; calls are now logged with Log a vendor call)")
-            if "waiting" in old:
-                why.append("it still has the retired FOLLOW-UP status (the update moves any job in it to APPLIED, removes it from the "
-                           "status list, and turns the Dashboard's Follow-Up Required row into Waiting for a reply; follow-ups are "
-                           "tracked in Notes)")
-            fixes.append("%s; close it in Excel and run: %s Tools/tracker_tool.py extend-ranges \"%s\"" % ("; and ".join(why), PY, path))
-        return " | ".join(fixes)
-    finally:
-        wb.close()
-
-
-SHARE_WITH = "valktech.den@gmail.com"  # the candidate's tracker is shared with this address as Viewer (onboarding requirement)
-
-
-def in_google_drive(path):
-    """True when the file sits in a Google Drive for desktop folder: a "My Drive" or "Shared drives" folder in its path (G:\\My Drive\\...,
-    ~/Library/CloudStorage/GoogleDrive-<account>/My Drive/...), or a GoogleDrive-<account> / "Google Drive" folder."""
-    parts = [p.lower() for p in re.split(r"[\\/]+", os.path.abspath(path)) if p]
-    return any(p in ("my drive", "shared drives", "google drive") or p.startswith("googledrive") for p in parts)
-
-
 def find_profile(given):
     """(path or None, problem)."""
     if given:
@@ -202,7 +129,7 @@ def resumes_folder():
 
 
 PLATFORM = None  # platform_client, or a stand-in in tests (migration Phase 3: database mode)
-PLATFORM_TRACKER = "platform"  # tracker_path.txt in database mode: the skills and Dice need the file; the tools ignore its content
+PLATFORM_TRACKER = "platform"  # tracker_path.txt when connected: the skills and Dice need the file; the tools ignore its content
 
 
 def platform():
@@ -372,41 +299,26 @@ def main(argv=None):
            + "; without it resumes are still saved, but not fitted to three pages")
 
     client = platform()
-    tracker = a.tracker or saved_tracker()
-    if client.backend() == "db":  # database mode: the tracker is on the platform; the workbook is no longer used
+    if a.tracker:
+        print("     --tracker is only for /connect (setup_check.py --connect --tracker ...); ignored here")
+    if client.backend() == "db":  # connected: the tracker is on the portal
         try:
             me = client.me()
-            r.line(True, "tracker: on the platform, as %s (database mode)" % me.get("candidate"), "")
+            r.line(True, "tracker: on your portal, as %s" % me.get("candidate"), "")
         except client.PlatformError as e:
-            r.line(False, "tracker on the platform (database mode)", str(e))
+            r.line(False, "tracker on your portal", str(e))
         else:
             before = saved_tracker()
             if before != PLATFORM_TRACKER and a.fix:
                 with open(TRACKER_TXT, "w", encoding="utf-8") as f:
                     f.write(PLATFORM_TRACKER + "\n")
                 if before:
-                    print("     %s is no longer used (your tracker is on the platform); you keep it as a copy" % before)
+                    print("     %s is no longer used (your tracker is on your portal); you keep it as a copy" % before)
                 before = PLATFORM_TRACKER
             r.line(before == PLATFORM_TRACKER, "tracker_path.txt: %s" % PLATFORM_TRACKER,
-                   "it must say %s in database mode (your commands read it): %s Tools/setup_check.py --fix" % (PLATFORM_TRACKER, PY))
-    elif not tracker:
-        r.line(False, "tracker", "create it with: %s Tools/tracker_tool.py init --name \"<your name>\"  (or, for a tracker you already have: "
-                                 "%s Tools/setup_check.py --tracker \"<that file>\" --fix)" % (PY, PY))
-    else:
-        tracker = os.path.abspath(tracker)
-        problem = check_tracker(tracker)
-        r.line(not problem, "tracker: %s" % tracker, problem)
-        if not problem and a.tracker and a.fix and os.path.normcase(saved_tracker() or "") != os.path.normcase(tracker):
-            with open(TRACKER_TXT, "w", encoding="utf-8") as f:
-                f.write(tracker + "\n")
-            print("     saved in tracker_path.txt")
-        elif not problem and a.tracker and os.path.normcase(saved_tracker() or "") != os.path.normcase(tracker):
-            print("     not saved in tracker_path.txt yet (add --fix to save it)")
-        if os.path.isfile(tracker):
-            r.line(in_google_drive(tracker), "tracker is in Google Drive (shared with %s as Viewer, so your progress is followed)" % SHARE_WITH,
-                   "required: move it into your Google Drive folder (Google Drive for desktop), for example \"<My Drive>/Job Application "
-                   "Workflow/\", then run %s Tools/setup_check.py --tracker \"<new location>\" --fix and share it with %s as Viewer"
-                   % (PY, SHARE_WITH))
+                   "it must say %s (your commands read it): %s Tools/setup_check.py --fix" % (PLATFORM_TRACKER, PY))
+    else:  # portal only: not connected (there is no Excel tracker for candidates)
+        r.line(False, "tracker: not connected to your portal", "type /connect (the portal address is in your welcome message)")
 
     prof, problem = find_profile(a.profile)
     if not prof:
