@@ -479,6 +479,49 @@ def test_unsaved_edit_elsewhere_is_backed_up():  # Review Focus 1: edit RESUME L
               and "my unsaved line" in open(os.path.join(d, "Profile backups", kept[0]), encoding="utf-8").read(), (out, kept))
         check("one line, none of the profile; the file is the portal's", len(out.splitlines()) == 1 and "unsaved" not in out
               and text_of(p) == LAYOUT and portal.text == LAYOUT and state(d)["version"] == 4, out)
+    with tempfile.TemporaryDirectory() as d:  # words added to the sent section's own heading line are not sent, so they are kept
+        p, portal = pulled(d)
+        edited = LAYOUT.replace("RESUME LAYOUT\n", "RESUME LAYOUT (my note)\n")
+        write(d, edited)
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        kept = backups(d)
+        check("a changed heading line of a sent section is kept in a backup", rc == 0 and len(kept) == 1 and kept[0] in out
+              and "RESUME LAYOUT (my note)" in text_of(os.path.join(d, "Profile backups", kept[0])) and text_of(p) == LAYOUT
+              and "my note" not in out, (out, kept))
+    with tempfile.TemporaryDirectory() as d:  # the file is changed after save read it and before the pull re-reads it
+        p, portal = pulled(d)
+        write(d, LAYOUT)
+        real_send = portal.send
+
+        def send_then_edit(path, body, write=False):
+            answer = real_send(path, body, write)
+            if path == "/api/profile/sections":
+                with open(p, "w", encoding="utf-8", newline="") as f:
+                    f.write(LAYOUT.replace("Resume template: modern", "Resume template: compact"))
+            return answer
+        portal.send = send_then_edit
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        kept = backups(d)
+        check("a sent section changed here after the send is kept in a backup", rc == 0 and len(kept) == 1 and kept[0] in out
+              and "Resume template: compact" in text_of(os.path.join(d, "Profile backups", kept[0])) and text_of(p) == LAYOUT
+              and portal.text == LAYOUT, (out, kept))
+    with tempfile.TemporaryDirectory() as d:  # an EMPLOYER block sent empty that is back in the file before the pull
+        p, portal = pulled(d)
+        h, parts = PT.sections(SAMPLE)
+        write(d, h + "".join(s["heading"] + "\n" + s["body"] for s in parts if s["name"] != "EMPLOYER 5"))
+        real_send = portal.send
+
+        def send_then_restore(path, body, write=False):
+            answer = real_send(path, body, write)
+            if path == "/api/profile/sections":
+                with open(p, "w", encoding="utf-8", newline="") as f:
+                    f.write(SAMPLE.replace("EMPLOYER 5 (earliest)\n", "EMPLOYER 5 (earliest)\nmy unsaved line\n"))
+            return answer
+        portal.send = send_then_restore
+        rc, out = run(d, portal, "save", "--section", "EMPLOYER 5")
+        check("a block sent as removed that is in the file again is kept in a backup", rc == 0 and len(backups(d)) == 1
+              and "EMPLOYER 5" not in text_of(p)
+              and "my unsaved line" in text_of(os.path.join(d, "Profile backups", backups(d)[0])), (out, backups(d)))
     with tempfile.TemporaryDirectory() as d:  # the same for an edit in the lines above the first heading
         p, portal = pulled(d)
         write(d, LAYOUT.replace("Everything here is treated as fact.", "Everything here is treated as fact. My unsaved note."))
@@ -569,7 +612,8 @@ def test_first_move():
         check("the portal not reached: nothing uploaded", rc == 1 and "could not be reached" in out and not any(path.endswith("/upload") for path, _ in portal.sent), out)
         portal = Portal({"not": "a text"}, 3)
         rc, out = run(d, portal, "first-move")
-        check("an answer that cannot be read: nothing uploaded", rc == 1 and len(portal.sent) == 1 and len(out.splitlines()) == 1, out)
+        check("an answer that cannot be read: nothing uploaded, and it says so", rc == 1 and len(portal.sent) == 1 and len(out.splitlines()) == 1
+              and "could not be read" in out and "already" not in out, out)
         portal = Portal(None, 0, backend="none")
         rc, out = run(d, portal, "first-move")
         check("not connected: nothing sent", rc == 1 and portal.sent == [] and "/connect" in out, out)

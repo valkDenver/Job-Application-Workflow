@@ -214,14 +214,40 @@ def _local(folder, path, why):
     return _out(0, "%s There is no profile file in this folder yet; nothing was changed." % why)
 
 
+def _sent_text(body):
+    """A section's lines as save sends them: without blank lines at its ends."""
+    return re.sub(r"\A(?:[ \t]*\n)+", "", body).rstrip()
+
+
 def _rest_equal(local, text, sent):
-    """True when the lines above the first heading and every section not named in `sent` (names in capitals) are the same in the
-    local text and the portal's text: the same sections in the same order, each with the same heading line and the same lines.
-    Blank lines at a section's end are not compared (a section that is last in one text ends without them)."""
-    def rest(t):
-        header, parts = sections(normalize(t))
+    """True when the local text differs from the portal's text only by what the save sent. `sent` is {name in capitals: the text
+    that was sent}. All of these must hold:
+    - the lines above the first heading and every section not in `sent` are the same in both texts: the same sections in the same
+      order, each with the same heading line and the same lines. Blank lines at a section's end are not compared (a section that
+      is last in one text ends without them);
+    - each sent section still reads in the local file as it was sent (the file was not changed after save read it); one sent
+      empty (a removed EMPLOYER block) is still not in the file;
+    - each sent section's heading line is the portal's (a save sends the lines under a heading, never the heading line itself, so
+      words added to a heading line here are not on the portal)."""
+    local_header, local_parts = sections(normalize(local))
+    portal_header, portal_parts = sections(normalize(text))
+
+    def rest(header, parts):
         return [header.rstrip()] + [(s["heading"].rstrip(), s["body"].rstrip()) for s in parts if s["name"].upper() not in sent]
-    return rest(local) == rest(text)
+    if rest(local_header, local_parts) != rest(portal_header, portal_parts):
+        return False
+    for name, was_sent in sent.items():
+        here = [s for s in local_parts if s["name"].upper() == name]
+        there = [s for s in portal_parts if s["name"].upper() == name]
+        if not here:
+            if was_sent != "":
+                return False
+            continue
+        if len(here) != 1 or len(there) != 1 or _sent_text(here[0]["body"]) != was_sent:
+            return False
+        if here[0]["heading"].rstrip() != there[0]["heading"].rstrip():
+            return False
+    return True
 
 
 def pull(client, folder, now, replace=False, path=None):
@@ -230,9 +256,9 @@ def pull(client, folder, now, replace=False, path=None):
 
 
 def _pull(client, folder, now, replace=False, path=None, sent=None):
-    """pull's work, answered as (exit code, line). `sent` (after a save): the names, in capitals, of the sections that save sent;
-    a difference inside them is the save's own edit and not a local edit, so with nothing else changed here the file is replaced
-    without a backup."""
+    """pull's work, answered as (exit code, line). `sent` (after a save): {name in capitals: text} of the sections that save
+    sent; a difference inside them is the save's own edit and not a local edit, so with nothing else changed here (_rest_equal)
+    the file is replaced without a backup."""
     if client.backend() != "db":
         return _local(folder, path, "Your tools are not connected to your portal (type /connect).")
     try:
@@ -329,7 +355,7 @@ def save(client, folder, now, path, headings):
             return _out(2, "The profile file has the heading %s %d times, so that section cannot be sent: keep one of them and run "
                            "save again. Nothing was sent or changed." % (name, len(found)))
         if found:
-            changes.append({"section": found[0]["name"], "text": re.sub(r"\A(?:[ \t]*\n)+", "", found[0]["body"]).rstrip()})
+            changes.append({"section": found[0]["name"], "text": _sent_text(found[0]["body"])})
         elif EMPLOYER.match(name):
             changes.append({"section": name, "text": ""})  # a block removed from the file: saved empty, the portal removes it
         else:
@@ -348,7 +374,7 @@ def save(client, folder, now, path, headings):
         "1 section" if len(changes) == 1 else "%d sections" % len(changes),
         " (version %d)" % version if isinstance(version, int) and not isinstance(version, bool) else "",
         "1 check line" if isinstance(lines, list) and len(lines) == 1 else "%d check lines" % (len(lines) if isinstance(lines, list) else 0))
-    code, line = _pull(client, folder, now, path=path, sent=set(c["section"].upper() for c in changes))
+    code, line = _pull(client, folder, now, path=path, sent=dict((c["section"].upper(), c["text"]) for c in changes))
     return _out(code, "%s %s" % (done, line))
 
 
@@ -362,7 +388,7 @@ def first_move(client, folder, now, path):
         answer = client.send("/api/profile/read", {})
     except platform_client.PlatformError as e:
         return _out(1, "Nothing was uploaded: %s" % e)
-    if not isinstance(answer, dict) or "text" not in answer:
+    if not isinstance(answer, dict) or "text" not in answer or not isinstance(answer.get("text"), (str, type(None))):
         return _out(1, "Nothing was uploaded: the portal's answer could not be read. Try again in a minute.")
     if answer["text"] is not None:
         return _out(1, "Nothing was uploaded: there is already a profile on your portal. Run pull (profile_tool.py pull) to bring "
