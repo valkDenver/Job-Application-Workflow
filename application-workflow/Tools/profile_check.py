@@ -301,6 +301,34 @@ def find_profile():
     return setup_check.find_profile(None)
 
 
+def lines(text, level="resume", today=None):
+    """The report on a profile's text: every line main() prints after its "Profile: <file>" line, in that order."""
+    p = parse(text)
+    out = []
+    fixes = check_resume(p, today)
+    for x in fixes:
+        out.append("FIX    " + x)
+    blank = stale = []
+    if level == "call":
+        blank, stale = check_call(p, today)
+        for x in stale:
+            out.append("STALE  " + x)
+        for x in blank:
+            out.append("BLANK  " + x + "  (answered with \"let me confirm\" on a call)")
+    missing = check_template(p, level=level)
+    for sec, lbl in missing:
+        out.append(f"MISSING  {sec}: {lbl}  (in Candidate Profile - TEMPLATE.txt, not in this profile; add the line and fill it in)")
+    if not fixes:
+        out.append("Ready for resumes and emails." if level == "resume" else
+                   ("Ready for vendor calls." if not blank and not stale else
+                    "Ready for resumes and emails; vendor calls: %d blank, %d stale." % (len(blank), len(stale))))
+    else:
+        out.append("%d thing(s) to fix before your first resume or email." % len(fixes))
+    if missing:
+        out.append("%d field(s) of the template are not in this profile yet." % len(missing))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("profile", nargs="?")
@@ -319,30 +347,12 @@ def main(argv=None):
     if not os.path.isfile(path):
         print("No profile: file not found: " + path)
         return 2
-    p = read(path)
+    with open(path, encoding="utf-8-sig", errors="ignore") as f:  # the same reading as read()
+        report = lines(f.read(), a.level)
     print("Profile: " + os.path.basename(path))
-    fixes = check_resume(p)
-    for x in fixes:
-        print("FIX    " + x)
-    blank = stale = []
-    if a.level == "call":
-        blank, stale = check_call(p)
-        for x in stale:
-            print("STALE  " + x)
-        for x in blank:
-            print("BLANK  " + x + "  (answered with \"let me confirm\" on a call)")
-    missing = check_template(p, level=a.level)
-    for sec, lbl in missing:
-        print(f"MISSING  {sec}: {lbl}  (in Candidate Profile - TEMPLATE.txt, not in this profile; add the line and fill it in)")
-    if not fixes:
-        print("Ready for resumes and emails." if a.level == "resume" else
-              ("Ready for vendor calls." if not blank and not stale else
-               "Ready for resumes and emails; vendor calls: %d blank, %d stale." % (len(blank), len(stale))))
-    else:
-        print("%d thing(s) to fix before your first resume or email." % len(fixes))
-    if missing:
-        print("%d field(s) of the template are not in this profile yet." % len(missing))
-    return 0 if not fixes and not blank and not stale and not missing else 1
+    for ln in report:
+        print(ln)
+    return 1 if any(ln.startswith(("FIX", "STALE", "BLANK", "MISSING")) for ln in report) else 0
 
 
 if __name__ == "__main__":

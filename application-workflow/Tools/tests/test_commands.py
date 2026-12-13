@@ -91,10 +91,15 @@ def test_commands():
 # Writes Claude may run without asking (approved 2026-11-25): each tool protects the tracker or file itself
 # (status only forward, first dates kept, no Job ID added twice, no file overwritten except the resume being rendered).
 SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
-               "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"}}
+               "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"},
+               # the profile file follows the portal (pull); save runs only after the candidate's yes in chat, as every skill requires
+               "profile_tool.py": {"pull", "save"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*", "self_update.py switch *"]
+# The one-time upload of the profile file, and replacing a file that differs from the portal's with no record of a pull.
+# first-move takes no argument: the exact form is listed too, so the bare command asks whatever " *" is taken to match.
+MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py first-move", "profile_tool.py pull *--replace*"]
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
 # itself, not through Claude, so these rules do not touch it.
@@ -141,6 +146,72 @@ def test_settings():
                  for py in ("python", "python3") for r in MUST_DENY}
     check("exactly the candidate-only changes are denied to Claude", set(p.get("deny", [])) == want_deny,
           sorted(set(p.get("deny", [])) ^ want_deny))
+
+
+def test_profile_texts():
+    """The Candidate Profile is changed only on the portal: the skills and prompts pull it before reading it, save every section
+    they change, and send hand edits to the My profile page. The module prompts themselves are unchanged."""
+    doc = lambda *parts: open(os.path.join(FOLDER, *parts), encoding="utf-8").read()
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up"):
+        check(f"/{name} pulls the profile first", "Tools/profile_tool.py pull" in read(name))
+    sk = read("check-setup")
+    check("/check-setup pulls and offers first-move before it can stop", 0 <= sk.find("Tools/profile_tool.py pull") < sk.find("2. COMPUTER")
+          and 0 <= sk.find("first-move") < sk.find("2. COMPUTER") and sk.find("Tools/profile_tool.py pull") < sk.find("profile_check.py"))
+    check("/check-setup saves a missing Employer of Record section", 'save --section "4. MY EMPLOYER OF RECORD"' in sk)
+    check("the batch run pulls once, in the main session", "Tools/profile_tool.py pull" in doc("Run Notes", "BATCH_RUN.md"))
+    check("the batch helper never pulls", "profile_tool" not in doc(".claude", "agents", "resume-helper.md"))
+    check("CLAUDE.md: pull before reading, save after any change", "profile_tool.py pull" in doc("CLAUDE.md") and "profile_tool.py save" in doc("CLAUDE.md"))
+    check("0b pulls first and ends with first-move", "profile_tool.py pull" in doc("0b - Profile.txt") and "first-move" in doc("0b - Profile.txt"))
+    check("setup moves the profile after connecting", "first-move" in doc("0 - Setup.txt"))
+    for parts in (("README.md",), ("Resume Templates", "README.md")):
+        check(f"{parts[-1]} sends hand edits to My profile", "My profile" in doc(*parts))
+    rule = doc("CLAUDE.md")
+    check("CLAUDE.md: a file that differs is settled with pull --replace and the backup, not with save alone",
+          "pull --replace" in rule and "Profile backups" in rule and "show me the difference" not in rule)
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up", "check-setup"):
+        check(f"/{name} sends a file that differs to the CLAUDE.md rule", "`CLAUDE.md`" in read(name) and "let me choose" not in read(name))
+    # A refused save: a profile changed on the portal is pulled first (the same save would be refused every time).
+    check("CLAUDE.md: Not saved because the profile was changed means pull, and the edit comes back from the backup",
+          "If `save` says Not saved because the profile was changed, run `pull` (my edit is kept in `Profile backups`) and bring "
+          "my lines back as above; for any other Not saved, or a `save` line that names something to do, show me the line and fix "
+          "what it names." in rule)
+    check("/check-setup sends a refused save to the CLAUDE.md rule, and no longer says to save again",
+          'If save answers "Not saved", or its line names something to do, follow the rule for that line in `CLAUDE.md`'
+          in read("check-setup") and "run save again" not in read("check-setup"))
+    check("0b's RULES send a refused save to the CLAUDE.md rule",
+          "If save says Not saved, or its line names something to do, follow the rule for that line in CLAUDE.md."
+          in doc("0b - Profile.txt")[doc("0b - Profile.txt").find("RULES"):])
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up"):
+        check(f"/{name} stops on a pull that changed nothing and names something to do",
+              "If it says nothing was sent or changed and names something else to do (more than one profile file here, the file "
+              "is open or cannot be read, this folder cannot be written to), show me the line and stop" in read(name))
+    check("the batch run stops on the same pull lines, before any helper is launched",
+          "If it says nothing was sent or changed and names something else to do (more than one profile file here, the file is open "
+          "or cannot be read, this folder cannot be written to), show the candidate the line and stop; a line that says the local "
+          "file is used, or that there is no profile on the candidate's portal yet, does not stop the run. Helpers never run it."
+          in doc("Run Notes", "BATCH_RUN.md"))
+    b = doc("0b - Profile.txt")
+    check("0b asks about a profile started on the page before it builds a new one", "Is your profile already on your portal (started on its My profile page, or uploaded from another computer)?" in b
+          and b.find("Is your profile already on your portal") < b.find("you will create") and "Did you start your profile" not in b)
+    check("0b fills in a profile started on the page and saves its sections", "fill only" in b and b.find("fill only") < b.find("2. RESUME"))
+    # Inside setup the detour connects only: 0b's own pull must be the one that creates the file, and a file created by any
+    # pull of this conversation is filled in; neither branch may end setup.
+    created, before, asked = b.find("If the pull just created it"), b.find("If there was one before"), b.find("Is your profile already on your portal")
+    check("0b: created by a pull, then already here, then the question, then a new file",
+          0 <= created < before < asked < b.find("you will create"))
+    check("0b fills a file that a pull earlier in this conversation created",
+          created < b.find("a pull earlier in this conversation created it") < b.find("fill only") < before)
+    detour = b[asked:b.find("you will create")]
+    check("0b's setup detour connects without setup's pull, then starts step 1 again",
+          "not its pull" in detour and 0 <= detour.find("not its pull") < detour.find("start this step again"))
+    check("0b: an existing profile inside setup returns to setup's next step", "go back to the setup step that comes next"
+          in b[before:asked])
+    check("0b sends the upload of a not-connected candidate to /check-setup", "/check-setup after /connect" in b)
+    check("/profile does not refuse a profile started on the page", "My profile page" in read("profile"))
+    check("setup handles a file that differs after connecting", "CLAUDE.md" in doc("0 - Setup.txt"))
+    check("README.md lists the profile tool", "`Tools/profile_tool.py`" in doc("README.md"))
+    for parts in (("2 - Vendor Call Assistant.txt",), ("3 - Resume Generator.txt",), ("4 - Recruiter Follow-up Email.txt",)):
+        check(f"{parts[0]} is unchanged", "profile_tool" not in doc(*parts))
 
 
 # The one hook: the workflow updates itself when a session starts. One entry, because Claude Code runs an event's hooks in

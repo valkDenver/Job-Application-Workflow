@@ -111,6 +111,12 @@ def main():
     check("a response without the setup text copies nothing and shows an error",
           "if(typeof o.setup!=='string'||!o.setup.startsWith('candidate-platform-setup:')){toast('The portal did not return the setup text. Try again.',true);return}" in code
           and code.index("o.setup.startsWith(") < code.index("navigator.clipboard.writeText(o.setup)"))
+    check("portal mode links to My profile, built next to the Exclusions button",
+          "x.id='exclBtn'" in code and "id='profileLink'" in code.replace('"', "'") and "'/portal/profile'" in code
+          and code.index("profileLink") > code.index("x.id='exclBtn'"))
+    check("the link is made only in portal code", len(re.findall(r"/portal/profile", s)) == 1)
+    check("My profile opens in a new tab, so unsaved edits in an open job are kept (the page has no leave guard)",
+          "p.href='/portal/profile';p.target='_blank';p.rel='noopener';" in code)
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1
