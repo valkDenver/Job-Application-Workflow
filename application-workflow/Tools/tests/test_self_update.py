@@ -433,6 +433,192 @@ def test_no_command_that_discards():
     check("constants", (S.BRANCH, S.REMOTE, S.FETCH_TIMEOUT) == ("release", "origin", 15))
 
 
+def main_clone(tmp, name="candidate-main"):
+    """A second candidate, cloned on main as the first candidates were: it has no local release branch."""
+    cand = os.path.join(tmp, name)
+    g(tmp, "clone", "--quiet", "--config", "core.autocrlf=false", "--branch", "main", os.path.join(tmp, "remote.git"), cand)
+    return cand
+
+
+ON = "workflow updates: on (release, version %s)"
+SWITCHED = "Switched to releases (version %s). Updates now arrive when a session starts."
+NOT_REACHED = "Not switched: the release could not be reached. Try again later. Nothing was changed."
+GIT_REFUSED = "Not switched: git refused. Ask the person who onboarded you. Nothing was changed."
+
+
+def test_status_lines():
+    with temp() as tmp:
+        owner, cand = make_repos(tmp)
+        check("status release: on", S.status_info(cand) == {"ok": True, "line": ON % S.version(cand), "fix": ""}, S.status_info(cand))
+        remote_before, before = g(cand, "rev-parse", "origin/release"), state(cand)
+        push_release(owner, {README: "second\n"}, "Second commit")
+        check("status release, a new release pushed: still on", S.status_info(cand) == {"ok": True, "line": ON % S.version(cand), "fix": ""},
+              S.status_info(cand))
+        check("status: no fetch", g(cand, "rev-parse", "origin/release") == remote_before)
+        check("status: nothing moved", state(cand) == before)
+        write(cand, README, "my own words\n")
+        check("status release, a tracked file changed: waiting", S.status_info(cand) == {
+            "ok": False, "line": "workflow updates: waiting (you changed %s)" % README,
+            "fix": "ask the person who onboarded you; updates start again when the file is as released"}, S.status_info(cand))
+        check("status: the edit is kept", read(cand, README) == "my own words\n")
+    with temp() as tmp:
+        _owner, cand = make_repos(tmp)
+        g(cand, "switch", "--quiet", "main")
+        check("status main: off, with the fix", S.status_info(cand) == {
+            "ok": False, "line": "workflow updates: off (this copy follows main, version %s)" % S.version(cand),
+            "fix": "type /check-setup to switch to releases"}, S.status_info(cand))
+        g(cand, "switch", "--quiet", "-c", "some-change")
+        check("status another branch: off, a development copy", S.status_info(cand) == {
+            "ok": True, "line": "workflow updates: off (branch some-change: a development copy)", "fix": ""}, S.status_info(cand))
+    check("status not git: off, OK", S.status_info(None) == {
+        "ok": True, "line": "workflow updates: off (not a git clone; README, Getting updates)", "fix": ""}, S.status_info(None))
+
+
+def test_switch_from_main():
+    with temp() as tmp:  # (a) a clone of main, one commit ahead of the release, with no local release branch
+        owner, _cand = make_repos(tmp)
+        first = g(owner, "rev-parse", "HEAD")
+        commit(owner, {README: "second\n"}, "Second commit, not released")
+        g(owner, "push", "--quiet", "origin", "main:main")
+        cand = main_clone(tmp)
+        main_before = g(cand, "rev-parse", "main")
+        check("switch (a): starts on main, ahead, no local release", g(cand, "branch", "--show-current") == "main"
+              and main_before != first and "release" not in g(cand, "branch", "--format=%(refname:short)").split())
+        code, text = S.switch(cand)
+        check("switch (a): code 0 and the line", (code, text) == (0, SWITCHED % S.version(cand)), (code, text))
+        check("switch (a): on release", g(cand, "branch", "--show-current") == "release")
+        check("switch (a): HEAD is origin/release", g(cand, "rev-parse", "HEAD") == g(cand, "rev-parse", "origin/release") == first)
+        check("switch (a): the files are the release's", read(cand, README) == "first\n", read(cand, README))
+        check("switch (a): main is kept", g(cand, "rev-parse", "main") == main_before)
+        check("switch (a): release follows origin/release", g(cand, "rev-parse", "--abbrev-ref", "release@{upstream}") == "origin/release")
+        check("switch (a): the session-start update then works", S.update(cand) == S.UP_TO_DATE.format(version=S.version(cand)), S.update(cand))
+        check("switch (a): the state is on", S.status_info(cand)["line"] == ON % S.version(cand))
+    with temp() as tmp:  # (b) a local release one commit behind origin/release
+        owner, cand = make_repos(tmp)
+        first = g(owner, "rev-parse", "HEAD")
+        push_release(owner, {README: "second\n"}, "Second commit", also_main=True)
+        second = g(owner, "rev-parse", "HEAD")
+        commit(owner, {README: "third\n"}, "Third commit, not released")
+        g(owner, "push", "--quiet", "origin", "main:main")
+        g(cand, "fetch", "--quiet", "origin", "main")
+        g(cand, "switch", "--quiet", "main")
+        check("switch (b): starts on main, ahead; local release behind", g(cand, "rev-parse", "release") == first
+              and g(cand, "rev-parse", "HEAD") == g(owner, "rev-parse", "HEAD") != second)
+        code, text = S.switch(cand)
+        check("switch (b): code 0 and the line", (code, text) == (0, SWITCHED % S.version(cand)), (code, text))
+        check("switch (b): on release", g(cand, "branch", "--show-current") == "release")
+        check("switch (b): HEAD is origin/release", g(cand, "rev-parse", "HEAD") == g(cand, "rev-parse", "origin/release") == second)
+        check("switch (b): the files are the release's", read(cand, README) == "second\n", read(cand, README))
+
+
+def test_switch_refused_with_changes():
+    name = "application-workflow/2 - Call.txt"
+    with temp() as tmp:
+        _owner, _cand = make_repos(tmp, {name: "call\n"})
+        cand = main_clone(tmp)
+        write(cand, name, "my own words\n")
+        before = state(cand)
+        code, text = S.switch(cand)
+        check("switch with changes: code 2 and the line", (code, text) == (
+            2, "Not switched: you changed %s. Ask the person who onboarded you. Nothing was changed." % name), (code, text))
+        check("switch with changes: the edit is kept", read(cand, name) == "my own words\n")
+        check("switch with changes: still on main", g(cand, "branch", "--show-current") == "main")
+        check("switch with changes: nothing moved", state(cand) == before)
+
+
+def test_switch_refused_off_main():
+    for branch in ("some-change", "release"):
+        with temp() as tmp:
+            owner, cand = make_repos(tmp)
+            if branch != "release":
+                g(cand, "switch", "--quiet", "-c", branch)
+            push_release(owner, {README: "second\n"}, "Second commit")
+            before, remote_before = state(cand), g(cand, "rev-parse", "origin/release")
+            code, text = S.switch(cand)
+            check("switch on %s: code 2 and the line" % branch, (code, text) == (
+                2, "Not switched: this copy is on %s. Nothing was changed." % branch), (code, text))
+            check("switch on %s: same branch" % branch, g(cand, "branch", "--show-current") == branch)
+            check("switch on %s: nothing moved" % branch, state(cand) == before)
+            check("switch on %s: no fetch" % branch, g(cand, "rev-parse", "origin/release") == remote_before)
+    check("switch, not git: code 2 and the line", S.switch(None) == (2, "Not switched: this copy is not a git clone. Nothing was changed."),
+          S.switch(None))
+
+
+def test_switch_no_release_yet():
+    with temp() as tmp:  # the owner has not made the release branch yet
+        owner, _cand = make_repos(tmp)
+        g(owner, "push", "--quiet", "origin", "--delete", "release")
+        cand = main_clone(tmp)
+        before = state(cand)
+        code, text = S.switch(cand)
+        check("switch, no release yet: code 2, could not be reached", (code, text) == (2, NOT_REACHED), (code, text))
+        check("switch, no release yet: still on main", g(cand, "branch", "--show-current") == "main")
+        check("switch, no release yet: nothing moved", state(cand) == before)
+    with temp() as tmp:  # no network
+        _owner, _cand = make_repos(tmp)
+        cand = main_clone(tmp)
+        os.rename(os.path.join(tmp, "remote.git"), os.path.join(tmp, "gone.git"))
+        before = state(cand)
+        code, text = S.switch(cand)
+        check("switch, offline: code 2, could not be reached", (code, text) == (2, NOT_REACHED), (code, text))
+        check("switch, offline: still on main", g(cand, "branch", "--show-current") == "main")
+        check("switch, offline: nothing moved", state(cand) == before)
+
+
+def test_switch_untracked_in_the_way():
+    name = "application-workflow/new.txt"
+    with temp() as tmp:  # (a) no local release: git refuses the switch itself
+        owner, _cand = make_repos(tmp)
+        push_release(owner, {name: "the owner's\n"}, "Adds new.txt")  # on release, not on the remote's main
+        cand = main_clone(tmp)
+        write(cand, name, "X")
+        before = state(cand)
+        code, text = S.switch(cand)
+        check("switch, untracked in the way (a): code 2, git refused", (code, text) == (2, GIT_REFUSED), (code, text))
+        check("switch, untracked in the way (a): still X", read(cand, name) == "X")
+        check("switch, untracked in the way (a): still on main", g(cand, "branch", "--show-current") == "main")
+        check("switch, untracked in the way (a): nothing moved", state(cand) == before)
+    with temp() as tmp:  # (b) a local release from before the file: the switch works, the merge is refused, back on main
+        owner, cand = make_repos(tmp)
+        g(cand, "switch", "--quiet", "main")
+        push_release(owner, {name: "the owner's\n"}, "Adds new.txt")
+        write(cand, name, "X")
+        before, release_before = state(cand), g(cand, "rev-parse", "release")
+        code, text = S.switch(cand)
+        check("switch, untracked in the way (b): code 2, git refused", (code, text) == (2, GIT_REFUSED), (code, text))
+        check("switch, untracked in the way (b): still X", read(cand, name) == "X")
+        check("switch, untracked in the way (b): back on main", g(cand, "branch", "--show-current") == "main")
+        check("switch, untracked in the way (b): nothing moved", state(cand) == before)
+        check("switch, untracked in the way (b): the local release did not move", g(cand, "rev-parse", "release") == release_before)
+
+
+def test_main_switch_prints_and_returns_the_code():
+    """main(["switch"]) with repo_root replaced: it starts at a temporary clone, never at the real repository."""
+    real_root = S.repo_root
+
+    def run(cand):
+        S.repo_root = lambda start: cand
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = S.main(["switch"])
+        finally:
+            S.repo_root = real_root
+        return rc, buf.getvalue()
+
+    with temp() as tmp:
+        _owner, cand = make_repos(tmp)
+        rc, out = run(cand)  # on release: refused
+        check("main switch: a refusal prints the line and returns 2",
+              (rc, out) == (2, "Not switched: this copy is on release. Nothing was changed.\n"), (rc, out))
+        g(cand, "switch", "--quiet", "main")
+        rc, out = run(cand)
+        check("main switch: prints the line and returns 0", (rc, out) == (0, SWITCHED % S.version(cand) + "\n"), (rc, out))
+        check("main switch: on release", g(cand, "branch", "--show-current") == "release")
+        rc, out = run(None)
+        check("main switch, not git: 2", (rc, out) == (2, "Not switched: this copy is not a git clone. Nothing was changed.\n"), (rc, out))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

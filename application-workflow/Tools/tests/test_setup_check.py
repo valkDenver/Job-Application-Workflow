@@ -468,6 +468,28 @@ def test_connect_skill_text():
     check("connect skill: DISCONNECT, no way back to Excel", "DISCONNECT." in t and "GOING BACK" not in t and "go back to Excel" not in t)
 
 
+def test_updates_line():
+    """The update state (self_update.status_info) is one line of the report; FOLDER decides which clone it reads."""
+    sys.path.insert(0, HERE)
+    import test_self_update as TU
+    with tempfile.TemporaryDirectory() as d:
+        rc, out = run(d)
+        check("updates: a plain folder is OK, not a git clone", "OK   workflow updates: off (not a git clone; README, Getting updates)\n" in out, out)
+    with TU.temp() as tmp:
+        _owner, cand = TU.make_repos(tmp)
+        d = os.path.join(cand, "application-workflow")
+        before = TU.state(cand)
+        rc, out = run(d)
+        check("updates: a clone on release is on", "OK   workflow updates: on (release, version " in out, out)
+        TU.g(cand, "switch", "--quiet", "main")
+        rc, out = run(d)
+        line = [ln for ln in out.splitlines() if "workflow updates" in ln]
+        check("updates: a clone on main is a FIX naming /check-setup", rc == 1 and len(line) == 1
+              and line[0].startswith("FIX  workflow updates: off (this copy follows main") and "/check-setup" in line[0], out)
+        TU.g(cand, "switch", "--quiet", "release")
+        check("updates: the check changed nothing in the clone", TU.state(cand) == before)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

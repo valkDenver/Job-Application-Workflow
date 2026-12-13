@@ -1,11 +1,14 @@
 """Brings this copy of the workflow up to the owner's latest release when a Claude Code session starts.
 
-  python Tools/self_update.py      prints at most one line for Claude and always exits 0
+  python Tools/self_update.py            prints at most one line for Claude and always exits 0
+  python Tools/self_update.py switch     moves a copy that follows main to the release branch (/check-setup runs it);
+                                         prints one line; exit code 0 = switched, 2 = not switched, nothing changed
 
 It only ever moves forward: it fetches the release branch and fast-forwards to it (git merge --ff-only). It never
 changes, replaces or takes away a file the candidate changed, and never a file git does not track (the tracker
 connection, the Candidate Profile, resumes). When it cannot move forward it leaves everything as it is and says why
 in one line. A copy on main gets one "off" line; a copy on any other branch is left alone, without a fetch.
+setup_check.py shows the state with status_info, which never fetches.
 
 Standard library and the git command only; no other Tool is imported.
 """
@@ -23,6 +26,21 @@ OFF_MAIN = "Workflow updates are off: this copy follows main. Type /check-setup 
 WAITING = "Workflow update waiting: you changed {files}. Type /check-setup."
 PAUSED = "Workflow updates paused: this copy and the release have gone different ways. Ask the person who onboarded you."
 OFFLINE = "Could not check for workflow updates ({reason}); working on {version}."
+
+STATUS_ON = "workflow updates: on (release, version {version})"
+STATUS_WAITING = "workflow updates: waiting (you changed {files})"
+STATUS_WAITING_FIX = "ask the person who onboarded you; updates start again when the file is as released"
+STATUS_MAIN = "workflow updates: off (this copy follows main, version {version})"
+STATUS_MAIN_FIX = "type /check-setup to switch to releases"
+STATUS_OTHER = "workflow updates: off (branch {branch}: a development copy)"
+STATUS_NOT_GIT = "workflow updates: off (not a git clone; README, Getting updates)"
+
+SWITCHED = "Switched to releases (version {version}). Updates now arrive when a session starts."
+NOT_SWITCHED_BRANCH = "Not switched: this copy is on {branch}. Nothing was changed."
+NOT_SWITCHED_NOT_GIT = "Not switched: this copy is not a git clone. Nothing was changed."
+NOT_SWITCHED_CHANGED = "Not switched: you changed {files}. Ask the person who onboarded you. Nothing was changed."
+NOT_SWITCHED_OFFLINE = "Not switched: the release could not be reached. Try again later. Nothing was changed."
+NOT_SWITCHED_GIT = "Not switched: git refused. Ask the person who onboarded you. Nothing was changed."
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 
@@ -84,6 +102,17 @@ def files_text(files):
     return text
 
 
+def _remote_ref():
+    return "refs/remotes/%s/%s" % (REMOTE, BRANCH)
+
+
+def _fetch(repo):
+    """Fetches the release branch into origin/release. Returns git's exit code; None when there was no answer in time."""
+    # The refspec is spelled out so a single-branch clone gets origin/release too.
+    code, _out = git(repo, "fetch", "--quiet", REMOTE, "+refs/heads/%s:%s" % (BRANCH, _remote_ref()))
+    return code
+
+
 def _update(repo):
     if not repo:
         return OFF_NOT_GIT
@@ -92,10 +121,9 @@ def _update(repo):
         return OFF_MAIN
     if code != 0 or branch != BRANCH:
         return ""
-    remote_ref = "refs/remotes/%s/%s" % (REMOTE, BRANCH)
+    remote_ref = _remote_ref()
     old = version(repo)
-    # The refspec is spelled out so a single-branch clone gets origin/release too.
-    code, _out = git(repo, "fetch", "--quiet", REMOTE, "+refs/heads/%s:%s" % (BRANCH, remote_ref))
+    code = _fetch(repo)
     if code is None:
         return OFFLINE.format(reason="no answer in %d s" % FETCH_TIMEOUT, version=old)
     if code != 0:
@@ -134,8 +162,58 @@ def update(repo):
         return OFFLINE.format(reason=type(e).__name__, version=now)
 
 
+def status_info(repo):
+    """The update state for setup_check: {"ok", "line", "fix"}. It reads this copy only and never fetches."""
+    if not repo:
+        return {"ok": True, "line": STATUS_NOT_GIT, "fix": ""}  # a ZIP copy works; it is not forced to become a clone
+    code, branch = git(repo, "branch", "--show-current")
+    if code == 0 and branch == "main":
+        return {"ok": False, "line": STATUS_MAIN.format(version=version(repo)), "fix": STATUS_MAIN_FIX}
+    if code != 0 or branch != BRANCH:
+        return {"ok": True, "line": STATUS_OTHER.format(branch=branch or "none"), "fix": ""}
+    files = changed(repo)
+    if files:
+        return {"ok": False, "line": STATUS_WAITING.format(files=files_text(files)), "fix": STATUS_WAITING_FIX}
+    return {"ok": True, "line": STATUS_ON.format(version=version(repo)), "fix": ""}
+
+
+def switch(repo):
+    """Moves a copy that follows main to the release branch. Returns (0, line) when switched; (2, line) when not,
+    and then the copy is as it was: on main, every file untouched."""
+    if not repo:
+        return 2, NOT_SWITCHED_NOT_GIT
+    code, branch = git(repo, "branch", "--show-current")
+    if code != 0:
+        return 2, NOT_SWITCHED_GIT
+    if branch != "main":
+        return 2, NOT_SWITCHED_BRANCH.format(branch=branch or "no branch")
+    files = changed(repo)
+    if files:
+        return 2, NOT_SWITCHED_CHANGED.format(files=files_text(files))
+    remote_ref = _remote_ref()
+    if _fetch(repo) != 0 or git(repo, "rev-parse", "--verify", "--quiet", remote_ref)[0] != 0:
+        return 2, NOT_SWITCHED_OFFLINE
+    if git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + BRANCH)[0] == 0:
+        code, _out = git(repo, "switch", "--quiet", BRANCH)
+    else:
+        code, _out = git(repo, "switch", "--quiet", "--track", "-c", BRANCH, "%s/%s" % (REMOTE, BRANCH))
+    if code == 0:
+        code, _out = git(repo, "merge", "--ff-only", "--quiet", remote_ref, timeout=MERGE_TIMEOUT)
+    if code != 0:
+        if git(repo, "branch", "--show-current") != (0, "main"):
+            git(repo, "switch", "--quiet", "main")  # the branch had already changed: back to where it was
+        return 2, NOT_SWITCHED_GIT
+    return 0, SWITCHED.format(version=version(repo))
+
+
 def main(argv=None):
-    """Hook mode: prints the line when there is one. Always returns 0, so a session always starts."""
+    """Hook mode: prints the line when there is one. Always returns 0, so a session always starts.
+    With "switch": prints switch's line and returns its code."""
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args[:1] == ["switch"]:
+        code, line = switch(repo_root(TOOLS))
+        print(line)
+        return code
     try:
         try:
             sys.stdout.reconfigure(encoding="utf-8")  # a commit subject may hold a character outside cp1252
