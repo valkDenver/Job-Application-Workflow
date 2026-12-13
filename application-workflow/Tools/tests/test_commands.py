@@ -170,13 +170,28 @@ def test_profile_texts():
           "pull --replace" in rule and "Profile backups" in rule and "show me the difference" not in rule)
     for name in ("call-prep", "build-resume", "email-draft", "email-follow-up", "check-setup"):
         check(f"/{name} sends a file that differs to the CLAUDE.md rule", "`CLAUDE.md`" in read(name) and "let me choose" not in read(name))
+    # A refused save: a profile changed on the portal is pulled first (the same save would be refused every time).
+    check("CLAUDE.md: Not saved because the profile was changed means pull, and the edit comes back from the backup",
+          "If `save` says Not saved because the profile was changed, run `pull` (my edit is kept in `Profile backups`) and bring "
+          "my lines back as above; for any other Not saved, or a `save` line that names something to do, show me the line and fix "
+          "what it names." in rule)
+    check("/check-setup sends a refused save to the CLAUDE.md rule, and no longer says to save again",
+          'If save answers "Not saved", or its line names something to do, follow the rule for that line in `CLAUDE.md`'
+          in read("check-setup") and "run save again" not in read("check-setup"))
+    check("0b's RULES send a refused save to the CLAUDE.md rule",
+          "If save says Not saved, or its line names something to do, follow the rule for that line in CLAUDE.md."
+          in doc("0b - Profile.txt")[doc("0b - Profile.txt").find("RULES"):])
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up"):
+        check(f"/{name} stops on a pull that changed nothing and names something to do",
+              "If it says nothing was sent or changed and names something else to do (more than one profile file here, the file "
+              "is open or cannot be read, this folder cannot be written to), show me the line and stop" in read(name))
     b = doc("0b - Profile.txt")
-    check("0b asks about a profile started on the page before it builds a new one", "Did you start your profile on the My profile page" in b
-          and b.find("Did you start your profile") < b.find("you will create"))
+    check("0b asks about a profile started on the page before it builds a new one", "Is your profile already on your portal (started on its My profile page, or uploaded from another computer)?" in b
+          and b.find("Is your profile already on your portal") < b.find("you will create") and "Did you start your profile" not in b)
     check("0b fills in a profile started on the page and saves its sections", "fill only" in b and b.find("fill only") < b.find("2. RESUME"))
     # Inside setup the detour connects only: 0b's own pull must be the one that creates the file, and a file created by any
     # pull of this conversation is filled in; neither branch may end setup.
-    created, before, asked = b.find("If the pull just created it"), b.find("If there was one before"), b.find("Did you start your profile")
+    created, before, asked = b.find("If the pull just created it"), b.find("If there was one before"), b.find("Is your profile already on your portal")
     check("0b: created by a pull, then already here, then the question, then a new file",
           0 <= created < before < asked < b.find("you will create"))
     check("0b fills a file that a pull earlier in this conversation created",

@@ -25,7 +25,11 @@ def check(name, ok, detail=""):
 
 
 class Portal:
-    """The portal as the tool sees it: the three profile routes, answered as the portal's routes do."""
+    """The portal as the tool sees it: the three profile routes. A profile that is read, saved or uploaded is answered as the
+    portal's routes answer it. A refusal is not: this class raises it as a PlatformError (a stale version, a section the
+    profile does not have, a second upload, an unknown path), which is how the tool sees an answer the client could not
+    take. The portal's routes themselves answer a refusal with {"ok": False, "message", ...}; the tests of that form return
+    it from a subclass (Refusing)."""
 
     def __init__(self, text, version, error=None, backend="db"):
         self.text, self.version, self.error, self.mode, self.sent = text, version, error, backend, []
@@ -353,6 +357,8 @@ def test_portal_not_reached_uses_the_local_file():
         for why in ("Not found. Nothing was changed.", "The platform could not be reached (gaierror). Nothing was changed; try again in a minute."):
             rc, out = run(d, Portal(SAMPLE, 3, error=PT.platform_client.PlatformError(why)), "pull")
             check("the local file is used and untouched", rc == 0 and "local" in out and raw(p) == before, out)
+            check("the reason reads as a sentence of its own, with no bracket around the portal's line",
+                  "was not reached: " + why.rstrip(".") + ". The local profile file is used as it is (" in out, out)
             check("one line, never pulled", len(out.splitlines()) == 1 and "never" in out and not os.path.exists(os.path.join(d, "profile_state.json")), out)
         portal = Portal(SAMPLE, 3, backend="none")
         check("not connected is the same, and nothing is sent", run(d, portal, "pull")[0] == 0 and portal.sent == [] and raw(p) == before)

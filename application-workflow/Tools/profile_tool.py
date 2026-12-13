@@ -264,7 +264,7 @@ def _pull(client, folder, now, replace=False, path=None, sent=None):
     try:
         answer = client.send("/api/profile/read", {})
     except platform_client.PlatformError as e:
-        return _local(folder, path, "The portal's profile was not reached (%s)" % str(e).rstrip("."))
+        return _local(folder, path, "The portal's profile was not reached: %s." % str(e).rstrip("."))
     text = answer.get("text") if isinstance(answer, dict) else ""
     if text is None:
         return _out(0, "There is no profile on your portal yet: fill in My profile on your portal, or run /check-setup to bring the "
