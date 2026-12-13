@@ -13,7 +13,8 @@ import os, subprocess, sys, tempfile
 
 BRANCH = "release"
 REMOTE = "origin"
-FETCH_TIMEOUT = 15  # seconds one git command may take
+FETCH_TIMEOUT = 15  # seconds the fetch, or any other git command, may take
+MERGE_TIMEOUT = 10  # seconds the merge may take: with the fetch, under the hook's 30 seconds
 
 UP_TO_DATE = "Workflow up to date ({version})."
 UPDATED = "Workflow updated from {old} to {new} ({count} change(s); latest: {subject})."
@@ -26,16 +27,17 @@ OFFLINE = "Could not check for workflow updates ({reason}); working on {version}
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 
 
-def git(repo, *args):
+def git(repo, *args, timeout=None):
     """Runs git in <repo>. Returns (exit code, output without the last newline); (None, "") when git is not
-    installed or gave no answer in FETCH_TIMEOUT seconds. Never raises and never prompts."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    installed or gave no answer in <timeout> seconds (FETCH_TIMEOUT when not given). Never raises and never
+    prompts: not in the terminal, not through the credential manager, not over SSH."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_SSH_COMMAND="ssh -o BatchMode=yes")
     try:
         # The output goes to a file, not a pipe: on Windows a fetch stopped at the time limit leaves its
         # git-remote-https child holding the pipe, and the wait for the output would then go past the limit.
         with tempfile.TemporaryFile() as out:
             r = subprocess.run(["git"] + list(args), cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=out,
-                               stderr=subprocess.DEVNULL, timeout=FETCH_TIMEOUT)
+                               stderr=subprocess.DEVNULL, timeout=FETCH_TIMEOUT if timeout is None else timeout)
             out.seek(0)
             text = out.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001  (git missing, the time limit, a folder that is not there)
@@ -112,7 +114,7 @@ def _update(repo):
     files = changed(repo)
     if files:
         return WAITING.format(files=files_text(files))
-    code, _out = git(repo, "merge", "--ff-only", "--quiet", remote_ref)
+    code, _out = git(repo, "merge", "--ff-only", "--quiet", remote_ref, timeout=MERGE_TIMEOUT)
     if code != 0:
         return OFFLINE.format(reason="git refused the update", version=version(repo))
     _code, count = git(repo, "rev-list", "--count", "%s..%s" % (head, target))

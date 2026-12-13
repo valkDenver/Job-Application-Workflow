@@ -289,9 +289,17 @@ def test_git_missing():
             code, out = S.git(cand, "rev-parse", "HEAD")
             root = S.repo_root(cand)
             line = S.update(cand)
+            # main() with its two calls replaced: it starts at the temporary clone, never at the real repository
+            # (on Windows a program can be found outside PATH, so "git is missing" is not a safe guard by itself).
+            real_root, real_update = S.repo_root, S.update
+            S.repo_root = lambda start: real_root(cand)
+            S.update = lambda repo: real_update(repo) if repo is None else "main() reached a repository: " + str(repo)
             buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                rc = S.main([])
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = S.main([])
+            finally:
+                S.repo_root, S.update = real_root, real_update
         except Exception as e:  # noqa: BLE001
             code, out, root, line, rc = "raised", repr(e), "raised", None, None
         finally:
@@ -358,6 +366,61 @@ def test_update_never_raises():
     finally:
         S.git = saved
     check("update: an exception becomes one line", line == S.OFFLINE.format(reason="RuntimeError", version="unknown"), line)
+
+
+def test_git_environment_and_time_limits():
+    """git() never prompts (terminal, credential manager, SSH) and passes its time limit on."""
+    saved = S.subprocess.run
+    calls = []
+
+    class Done:
+        returncode = 0
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw))
+        return Done()
+
+    S.subprocess.run = fake_run
+    try:
+        S.git(".", "status")
+        S.git(".", "status", timeout=3)
+    finally:
+        S.subprocess.run = saved
+    env = calls[0][1].get("env") or {}
+    check("git(): terminal prompts off", env.get("GIT_TERMINAL_PROMPT") == "0", env.get("GIT_TERMINAL_PROMPT"))
+    check("git(): credential manager prompts off", env.get("GCM_INTERACTIVE") == "never", env.get("GCM_INTERACTIVE"))
+    check("git(): SSH never prompts", env.get("GIT_SSH_COMMAND") == "ssh -o BatchMode=yes", env.get("GIT_SSH_COMMAND"))
+    check("git(): the rest of the environment is kept", env.get("PATH") == os.environ.get("PATH"))
+    check("git(): no pipe", calls[0][1].get("stderr") == subprocess.DEVNULL and calls[0][1].get("stdin") == subprocess.DEVNULL
+          and calls[0][1].get("stdout") not in (None, subprocess.PIPE))
+    check("git(): the default time limit is FETCH_TIMEOUT", calls[0][1].get("timeout") == S.FETCH_TIMEOUT, calls[0][1].get("timeout"))
+    check("git(): a given time limit is used", calls[1][1].get("timeout") == 3, calls[1][1].get("timeout"))
+    check("MERGE_TIMEOUT is 10", getattr(S, "MERGE_TIMEOUT", None) == 10, getattr(S, "MERGE_TIMEOUT", None))
+    check("fetch and merge fit in the hook's 30 seconds", S.FETCH_TIMEOUT + getattr(S, "MERGE_TIMEOUT", 99) < 30)
+
+
+def test_merge_has_its_own_time_limit():
+    real = S.git
+    seen = []
+
+    def recording(repo, *args, **kw):
+        seen.append((args[0], kw.get("timeout")))
+        return real(repo, *args, **kw)
+
+    with temp() as tmp:
+        owner, cand = make_repos(tmp)
+        push_release(owner, {README: "second\n"}, "Second commit")
+        S.git = recording
+        try:
+            line = S.update(cand)
+        finally:
+            S.git = real
+    check("merge limit: the update ran", line.startswith("Workflow updated from "), line)
+    merges = [t for cmd, t in seen if cmd == "merge"]
+    others = sorted(set(cmd for cmd, t in seen if cmd != "merge" and t is not None))
+    check("merge limit: the merge passes MERGE_TIMEOUT", merges == [getattr(S, "MERGE_TIMEOUT", "missing")], merges)
+    check("merge limit: every other command keeps the default", not others, others)
+    check("merge limit: there was a fetch", "fetch" in [cmd for cmd, t in seen])
 
 
 def test_no_command_that_discards():
