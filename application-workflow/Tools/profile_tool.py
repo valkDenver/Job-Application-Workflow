@@ -5,8 +5,8 @@ Usage (from the application-workflow folder; python3 on a Mac):
   python Tools/profile_tool.py pull [--replace]
         fetch the profile from the portal into the one "Candidate Profile - <name>.txt" here (made if there is none).
         A file changed here without a save is first copied to "Profile backups/<date time> local edit.txt".
-        With no record of an earlier pull (profile_state.json) and a file that differs, nothing is written: save your sections,
-        or give --replace to keep a copy in "Profile backups" and take the portal's text.
+        With no record of an earlier pull (profile_state.json) and a file that differs, nothing is written: give --replace
+        to keep a copy in "Profile backups" and take the portal's text (save cannot be used before a pull has been recorded).
   python Tools/profile_tool.py save --section "<heading>" [--section "<heading>" ...]
         send those sections of the file to the portal as one save
   python Tools/profile_tool.py first-move
@@ -290,8 +290,8 @@ def _pull(client, folder, now, replace=False, path=None, sent=None):
     st = read_state(folder)
     if st is None and not replace:
         return _out(1, "Nothing was changed: the profile file here differs from the portal's (version %d) and there is no record of "
-                       "an earlier pull. Either send your sections with: profile_tool.py save --section \"<heading>\", or take the "
-                       "portal's text with: profile_tool.py pull --replace (the file here is first copied to \"%s\")."
+                       "an earlier pull. To take the portal's text, run: profile_tool.py pull --replace (the file here is first copied to "
+                       "\"%s\", so its lines can be brought back afterwards)."
                     % (version, BACKUPS))
     kept = None
     if (st is None or st["sha256"] != digest(local)) and not (sent and _rest_equal(local, text, sent)):

@@ -98,7 +98,8 @@ SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
 # The one-time upload of the profile file, and replacing a file that differs from the portal's with no record of a pull.
-MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py pull *--replace*"]
+# first-move takes no argument: the exact form is listed too, so the bare command asks whatever " *" is taken to match.
+MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py first-move", "profile_tool.py pull *--replace*"]
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
 # itself, not through Claude, so these rules do not touch it.
@@ -164,6 +165,18 @@ def test_profile_texts():
     check("setup moves the profile after connecting", "first-move" in doc("0 - Setup.txt"))
     for parts in (("README.md",), ("Resume Templates", "README.md")):
         check(f"{parts[-1]} sends hand edits to My profile", "My profile" in doc(*parts))
+    rule = doc("CLAUDE.md")
+    check("CLAUDE.md: a file that differs is settled with pull --replace and the backup, not with save alone",
+          "pull --replace" in rule and "Profile backups" in rule and "show me the difference" not in rule)
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up", "check-setup"):
+        check(f"/{name} sends a file that differs to the CLAUDE.md rule", "`CLAUDE.md`" in read(name) and "let me choose" not in read(name))
+    b = doc("0b - Profile.txt")
+    check("0b asks about a profile started on the page before it builds a new one", "Did you start your profile on the My profile page" in b
+          and b.find("Did you start your profile") < b.find("you will create"))
+    check("0b fills in a profile started on the page and saves its sections", "fill only" in b and b.find("fill only") < b.find("2. RESUME"))
+    check("0b sends the upload of a not-connected candidate to /check-setup", "/check-setup after /connect" in b)
+    check("/profile does not refuse a profile started on the page", "My profile page" in read("profile"))
+    check("setup handles a file that differs after connecting", "CLAUDE.md" in doc("0 - Setup.txt"))
     check("README.md lists the profile tool", "`Tools/profile_tool.py`" in doc("README.md"))
     for parts in (("2 - Vendor Call Assistant.txt",), ("3 - Resume Generator.txt",), ("4 - Recruiter Follow-up Email.txt",)):
         check(f"{parts[0]} is unchanged", "profile_tool" not in doc(*parts))

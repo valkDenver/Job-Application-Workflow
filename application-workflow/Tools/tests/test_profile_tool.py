@@ -200,9 +200,14 @@ def test_local_edit_with_a_side_file_is_backed_up():  # pull, edit the file by h
 def test_no_side_file_never_replaces():
     with tempfile.TemporaryDirectory() as d:
         p = write(d, SAMPLE + "Certifications: local\n"); rc, out = run(d, Portal(SAMPLE, 3), "pull")
-        check("nothing written, exit 1, both ways out named", rc == 1 and "Certifications: local" in text_of(p)
-              and not os.path.exists(os.path.join(d, "profile_state.json")) and "--replace" in out and "save" in out, out)
+        check("nothing written, exit 1, the one way out named", rc == 1 and "Certifications: local" in text_of(p)
+              and not os.path.exists(os.path.join(d, "profile_state.json")) and "pull --replace" in out and "Profile backups" in out
+              and "save" not in out, out)
         check("one line, nothing kept", len(out.splitlines()) == 1 and backups(d) == [], out)
+        portal = Portal(SAMPLE, 3)  # save is no way out of this state (no record of a pull), so pull's line must not offer it
+        rc, out = run(d, portal, "save", "--section", "OPTIONAL")
+        check("save in that state refuses with Run pull first", rc == 1 and out.startswith("Run pull first") and portal.sent == []
+              and "Certifications: local" in text_of(p) and backups(d) == [], out)
         with open(os.path.join(d, "profile_state.json"), "w") as f:
             f.write("not json")
         check("an unreadable side file is no side file", run(d, Portal(SAMPLE, 3), "pull")[0] == 1 and backups(d) == [])
