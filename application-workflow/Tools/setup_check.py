@@ -13,6 +13,8 @@ Checks:
   Python 3.9 or later
   the packages in requirements.txt (openpyxl, python-docx)
   the page-fit engine for three-page resumes: Microsoft Word on Windows, LibreOffice on a Mac or Linux
+  workflow updates (self_update.py's state, without a fetch): on when this copy follows the release branch; a FIX line when it
+    follows main (type /check-setup) or when a file of the workflow was changed; a copy that is not a git clone is OK
   the tracker: connected to your portal (it answers as you), and tracker_path.txt says "platform" (the skills and Dice read it);
     not connected: a FIX line, type /connect
   the Candidate Profile (--profile, else the one "Candidate Profile - <name>.txt" in this folder): ready for the first resume or
@@ -297,6 +299,11 @@ def main(argv=None):
     r.line(found, "%s, to fit resumes onto three pages" % what,
            ("install Microsoft Word" if what == "Microsoft Word" else "install LibreOffice (free) from libreoffice.org")
            + "; without it resumes are still saved, but not fitted to three pages")
+
+    sys.path.insert(0, HERE)
+    import self_update
+    u = self_update.status_info(self_update.repo_root(FOLDER))
+    r.line(u["ok"], u["line"], u["fix"])
 
     client = platform()
     if a.tracker:

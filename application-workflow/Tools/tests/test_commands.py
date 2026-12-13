@@ -96,7 +96,7 @@ SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
                "profile_tool.py": {"pull", "save"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
-    + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
+    + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*", "self_update.py switch *"]
 # The one-time upload of the profile file, and replacing a file that differs from the portal's with no record of a pull.
 # first-move takes no argument: the exact form is listed too, so the bare command asks whatever " *" is taken to match.
 MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py first-move", "profile_tool.py pull *--replace*"]
@@ -212,6 +212,41 @@ def test_profile_texts():
     check("README.md lists the profile tool", "`Tools/profile_tool.py`" in doc("README.md"))
     for parts in (("2 - Vendor Call Assistant.txt",), ("3 - Resume Generator.txt",), ("4 - Recruiter Follow-up Email.txt",)):
         check(f"{parts[0]} is unchanged", "profile_tool" not in doc(*parts))
+
+
+# The one hook: the workflow updates itself when a session starts. One entry, because Claude Code runs an event's hooks in
+# parallel and two would update at the same time; python runs only when python3 is missing (or is the Microsoft Store stub).
+HOOKS = {"SessionStart": [{"matcher": "startup", "hooks": [
+    {"type": "command", "command": "python3 Tools/self_update.py 2>/dev/null || python Tools/self_update.py", "timeout": 30}]}]}
+
+
+def test_settings_hook():
+    """.claude/settings.json: exactly one hook, at the start of a new session (not on resume, clear or compact)."""
+    import json
+    s = json.load(open(os.path.join(FOLDER, ".claude", "settings.json"), encoding="utf-8"))
+    check("the session-start hook is exactly the update hook, and no other event has one", s.get("hooks") == HOOKS, s.get("hooks"))
+
+
+def _step(text, n):
+    """The text of numbered step <n> of a skill ("" when there is none)."""
+    m = re.search(r"^%d\. (.*?)(?=^%d\. |\Z)" % (n, n + 1), text, re.M | re.S)
+    return m.group(1) if m else ""
+
+
+def test_check_setup_updates():
+    """/check-setup: says when a copy does not update itself, sends a changed file to the person who onboarded the candidate,
+    and switches a copy on main to releases as its last step, only after the candidate's OK."""
+    text = read("check-setup")
+    one, two, six = _step(text, 1), _step(text, 2), _step(text, 6)
+    stop = re.search(r"[^.]*\bstop\b", one)
+    check("step 1 says 'not a git clone' before the sentence that stops", stop is not None and "not a git clone" in one[:stop.start()], one)
+    for phrase in ("waiting", "person who onboarded"):
+        check(f"step 2 holds '{phrase}'", phrase in two, two)
+    for phrase in ("python Tools/self_update.py switch", "follows main", "my OK", "new session"):
+        check(f"step 6 holds '{phrase}'", phrase in six, six)
+    check("step 6 is the last step", six != "" and _step(text, 7) == "", text[-300:])
+    for bad in ("git reset", "git checkout", "git stash"):
+        check(f"/check-setup never names {bad}", bad not in text)
 
 
 if __name__ == "__main__":
