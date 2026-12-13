@@ -224,6 +224,7 @@
       "Bash(python Tools/tracker_tool.py extend-ranges *)",
       "Bash(python Tools/tracker_tool.py set *--confirmed-closed*)",
       "Bash(python Tools/setup_check.py *--fix*)",
+      "Bash(python Tools/self_update.py switch *)",
       "Bash(python3 Tools/tracker_tool.py edit *)",
       "Bash(python3 Tools/tracker_tool.py call *)",
       "Bash(python3 Tools/tracker_tool.py skip *)",
@@ -233,6 +234,7 @@
       "Bash(python3 Tools/tracker_tool.py extend-ranges *)",
       "Bash(python3 Tools/tracker_tool.py set *--confirmed-closed*)",
       "Bash(python3 Tools/setup_check.py *--fix*)",
+      "Bash(python3 Tools/self_update.py switch *)",
       "PowerShell(python Tools/tracker_tool.py edit *)",
       "PowerShell(python Tools/tracker_tool.py call *)",
       "PowerShell(python Tools/tracker_tool.py skip *)",
@@ -242,6 +244,7 @@
       "PowerShell(python Tools/tracker_tool.py extend-ranges *)",
       "PowerShell(python Tools/tracker_tool.py set *--confirmed-closed*)",
       "PowerShell(python Tools/setup_check.py *--fix*)",
+      "PowerShell(python Tools/self_update.py switch *)",
       "PowerShell(python3 Tools/tracker_tool.py edit *)",
       "PowerShell(python3 Tools/tracker_tool.py call *)",
       "PowerShell(python3 Tools/tracker_tool.py skip *)",
@@ -251,6 +254,7 @@
       "PowerShell(python3 Tools/tracker_tool.py extend-ranges *)",
       "PowerShell(python3 Tools/tracker_tool.py set *--confirmed-closed*)",
       "PowerShell(python3 Tools/setup_check.py *--fix*)",
+      "PowerShell(python3 Tools/self_update.py switch *)",
       "PowerShell(python Tools\\tracker_tool.py edit *)",
       "PowerShell(python Tools\\tracker_tool.py call *)",
       "PowerShell(python Tools\\tracker_tool.py skip *)",
@@ -260,6 +264,7 @@
       "PowerShell(python Tools\\tracker_tool.py extend-ranges *)",
       "PowerShell(python Tools\\tracker_tool.py set *--confirmed-closed*)",
       "PowerShell(python Tools\\setup_check.py *--fix*)",
+      "PowerShell(python Tools\\self_update.py switch *)",
       "PowerShell(python3 Tools\\tracker_tool.py edit *)",
       "PowerShell(python3 Tools\\tracker_tool.py call *)",
       "PowerShell(python3 Tools\\tracker_tool.py skip *)",
@@ -268,7 +273,8 @@
       "PowerShell(python3 Tools\\tracker_tool.py add-columns *)",
       "PowerShell(python3 Tools\\tracker_tool.py extend-ranges *)",
       "PowerShell(python3 Tools\\tracker_tool.py set *--confirmed-closed*)",
-      "PowerShell(python3 Tools\\setup_check.py *--fix*)"
+      "PowerShell(python3 Tools\\setup_check.py *--fix*)",
+      "PowerShell(python3 Tools\\self_update.py switch *)"
     ],
     "deny": [
       "Bash(python Tools/tracker_tool.py edit *Pipeline Status=APPLIED*)",
@@ -295,6 +301,20 @@
       "PowerShell(python3 Tools\\tracker_tool.py edit *Pipeline Status=EMAIL DRAFTED*)",
       "PowerShell(python3 Tools\\tracker_tool.py edit *Applied Date=*)",
       "PowerShell(python3 Tools\\tracker_tool.py edit *Email Drafted Date=*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 Tools/self_update.py 2>/dev/null || python Tools/self_update.py",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }
