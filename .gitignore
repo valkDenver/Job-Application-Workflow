@@ -21,6 +21,9 @@ Resumes/
 **/.claude/settings.local.json
 Candidate Profile*.txt
 !Candidate Profile - TEMPLATE.txt
+profile_state.*
+Profile backups/
+* profile (download).txt
 ~$*
 
 # Dice Auto Apply: test copies of the tracker, test resumes, launcher scratch files
