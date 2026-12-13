@@ -29,6 +29,8 @@ class Portal:
 
     def __init__(self, text, version, error=None, backend="db"):
         self.text, self.version, self.error, self.mode, self.sent = text, version, error, backend, []
+        self.lose_answer = False  # True: a save is applied, then its answer is lost on the way back
+        self.lines = []  # the check lines a save or an upload answers with
 
     def backend(self):
         return self.mode
@@ -49,15 +51,21 @@ class Portal:
                 found = [s for s in parts if s["name"].upper() == change["section"].strip().upper()]
                 if not found:
                     raise PT.platform_client.PlatformError('The profile has no section "%s". Nothing was changed.' % change["section"])
-                found[0]["body"] = change["text"].strip("\n") + "\n\n"
+                if change["text"] == "" and found[0]["name"].startswith("EMPLOYER "):
+                    parts.remove(found[0])  # an EMPLOYER block saved empty is removed
+                else:
+                    found[0]["body"] = change["text"].strip("\n") + "\n\n"
             self.text = PT.normalize(header + "".join(s["heading"] + "\n" + s["body"] for s in parts))
             self.version += 1
-            return {"ok": True, "version": self.version, "lines": []}
+            if self.lose_answer:
+                raise PT.platform_client.PlatformError("The platform did not answer in time; the change may or may not be saved. "
+                                                       "Check with get before repeating it.")
+            return {"ok": True, "version": self.version, "lines": list(self.lines)}
         if path == "/api/profile/upload":
             if self.text is not None:
                 raise PT.platform_client.PlatformError("You already have a profile on the portal. Nothing was changed.")
             self.text, self.version = PT.normalize(body["text"]), 1
-            return {"ok": True, "version": 1, "lines": []}
+            return {"ok": True, "version": 1, "lines": list(self.lines)}
         raise PT.platform_client.PlatformError("Not found. Nothing was changed.")
 
 
@@ -370,6 +378,228 @@ def test_two_profile_files():  # Review Focus 4
             check(f"{args[0]}: nothing sent or changed, both files named", rc == 1 and "more than one" in out and "Other" in out and "Alex" in out
                   and portal.sent == [] and len(out.splitlines()) == 1, out)
         check("the folder is as it was", {n: raw(os.path.join(d, n)) for n in os.listdir(d)} == files, os.listdir(d))
+
+
+LAYOUT = SAMPLE.replace("Resume template: \n", "Resume template: modern\n")
+LAYOUT_AND_OPTIONAL = LAYOUT.replace("Certifications: \n", "Certifications: Example Certificate\n")
+LAYOUT_LOOSE = LAYOUT.replace("RESUME LAYOUT\n", "RESUME LAYOUT\n\n")  # a blank line the save does not send: the portal's text differs
+
+
+def pulled(d, text=SAMPLE, version=3):
+    """(path, portal): a folder whose profile file was just pulled from the portal."""
+    p = write(d, text)
+    portal = Portal(text, version)
+    run(d, portal, "pull")
+    portal.sent = []
+    return p, portal
+
+
+def test_save_sends_only_the_named_sections():  # pull first; then edit RESUME LAYOUT and OPTIONAL in the file
+    with tempfile.TemporaryDirectory() as d:
+        p, portal = pulled(d)
+        portal.lines = ["PERSONAL DETAILS: LinkedIn is missing", "EMPLOYER 4: empty"]
+        write(d, LAYOUT_AND_OPTIONAL.replace("\n", "\r\n"))
+        rc, out = run(d, portal, "save", "--section", "resume layout", "--section", "OPTIONAL")
+        check("a save and then a pull were sent", [x[0] for x in portal.sent] == ["/api/profile/sections", "/api/profile/read"], portal.sent)
+        path, body = portal.sent[-2]  # the save; the last request is the pull after it
+        check("one request, the side file's version, those two sections only", rc == 0 and path == "/api/profile/sections" and body["version"] == 3
+              and [s["section"] for s in body["sections"]] == ["RESUME LAYOUT", "OPTIONAL"] and "Acme" not in json.dumps(body), (rc, out, body))
+        check("each text is the section's body without blank lines at its ends", [s["text"] for s in body["sections"]]
+              == ["Resume template: modern", "Education: \nCertifications: Example Certificate"], body)
+        check("one line, none of the profile", len(out.splitlines()) == 1 and "modern" not in out and "LinkedIn" not in out, out)
+        check("the line has the new version and how many check lines", "version 4" in out and "2 check lines" in out, out)
+        check("its own edit is not a local edit: no backup, the new version kept", backups(d) == [] and state(d)["version"] == 4, backups(d))
+        check("the texts are equal, so the file was not written", raw(p) == LAYOUT_AND_OPTIONAL.replace("\n", "\r\n").encode("utf-8")
+              and portal.text == LAYOUT_AND_OPTIONAL and state(d)["sha256"] == PT.digest(LAYOUT_AND_OPTIONAL))
+        check("the next pull changes nothing", run(d, portal, "pull")[0] == 0 and backups(d) == []
+              and raw(p) == LAYOUT_AND_OPTIONAL.replace("\n", "\r\n").encode("utf-8"))
+    with tempfile.TemporaryDirectory() as d:  # the portal stores the sent section a little differently: the file follows it
+        p, portal = pulled(d)
+        write(d, LAYOUT_LOOSE.replace("\n", "\r\n"))
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("the file is replaced with the portal's text, with LF, and no backup", rc == 0 and raw(p) == LAYOUT.encode("utf-8")
+              and backups(d) == [] and state(d) == {"version": 4, "sha256": PT.digest(LAYOUT), "pulled_at": "2026-12-12 09:30"}
+              and not os.path.exists(os.path.join(d, "profile_state.tmp")), (out, backups(d)))
+        check("one line", len(out.splitlines()) == 1 and "modern" not in out, out)
+    with tempfile.TemporaryDirectory() as d:  # the heading given twice, and as the whole heading line
+        p, portal = pulled(d)
+        write(d, LAYOUT_AND_OPTIONAL)
+        rc, out = run(d, portal, "save", "--section", "OPTIONAL (only if you want them on the resume; Prompt 3 never invents these)",
+                      "--section", "optional")
+        check("a heading given twice is sent once", rc == 0 and [s["section"] for s in portal.sent[0][1]["sections"]] == ["OPTIONAL"], (out, portal.sent))
+        check("the edit that was not sent is kept in a backup", len(backups(d)) == 1, backups(d))
+
+
+def test_lost_answer_after_the_server_saved():  # the stand-in applies the save, then raises PlatformError("...may or may not be saved...")
+    with tempfile.TemporaryDirectory() as d:
+        p, portal = pulled(d)
+        write(d, LAYOUT)
+        portal.lose_answer = True
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("reported, nothing changed locally", rc == 1 and state(d)["version"] == 3 and "may or may not be saved" in out
+              and text_of(p) == LAYOUT and len(out.splitlines()) == 1 and backups(d) == [], out)
+        check("no pull after a save that was not answered", [x[0] for x in portal.sent] == ["/api/profile/sections"], portal.sent)
+        rc, out = run(d, portal, "pull")
+        check("the next pull finds the texts equal: no backup, the version caught up", rc == 0 and backups(d) == [] and state(d)["version"] == 4, out)
+
+
+def test_refused_save_changes_nothing():  # the portal moved to version 4 after the pull
+    with tempfile.TemporaryDirectory() as d:
+        p, portal = pulled(d)
+        write(d, LAYOUT)
+        portal.text, portal.version = NEWER, 4
+        before = open(p, "rb").read(), state(d)
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("the message, and nothing changed locally", rc == 1 and "changed by someone else" in out and (open(p, "rb").read(), state(d)) == before, out)
+        check("one line, no pull, no backup, the portal as it was", len(out.splitlines()) == 1 and len(portal.sent) == 1 and backups(d) == []
+              and portal.text == NEWER, (out, portal.sent))
+
+        class Refusing(Portal):  # the route's own refusal, answered as {"ok": False, "message", "current"}
+            def send(self, path, body, write=False):
+                if path == "/api/profile/sections":
+                    self.sent.append((path, body))
+                    return {"ok": False, "message": "The profile was changed by someone else after you opened it.",
+                            "current": {"text": self.text, "version": self.version}}
+                return Portal.send(self, path, body, write)
+        portal = Refusing(NEWER, 4)
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("ok false: the message only, nothing changed locally", rc == 1 and "changed by someone else" in out and "Boulder" not in out
+              and len(out.splitlines()) == 1 and (open(p, "rb").read(), state(d)) == before and len(portal.sent) == 1, out)
+
+
+def test_unsaved_edit_elsewhere_is_backed_up():  # Review Focus 1: edit RESUME LAYOUT and add "my unsaved line" to 1. BACKGROUND, save only RESUME LAYOUT
+    with tempfile.TemporaryDirectory() as d:
+        p, portal = pulled(d)
+        edited = LAYOUT.replace("\n2. AUTHORIZATION", "my unsaved line\n\n2. AUTHORIZATION")
+        check("the test's edit is in 1. BACKGROUND", edited != LAYOUT and "my unsaved line" in [s for s in PT.sections(edited)[1] if s["name"] == "1. BACKGROUND"][0]["body"])
+        write(d, edited)
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        kept = backups(d)
+        check("the other edit is kept in a backup and named in the line", rc == 0 and len(kept) == 1 and kept[0] in out
+              and "my unsaved line" in open(os.path.join(d, "Profile backups", kept[0]), encoding="utf-8").read(), (out, kept))
+        check("one line, none of the profile; the file is the portal's", len(out.splitlines()) == 1 and "unsaved" not in out
+              and text_of(p) == LAYOUT and portal.text == LAYOUT and state(d)["version"] == 4, out)
+    with tempfile.TemporaryDirectory() as d:  # the same for an edit in the lines above the first heading
+        p, portal = pulled(d)
+        write(d, LAYOUT.replace("Everything here is treated as fact.", "Everything here is treated as fact. My unsaved note."))
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("an edit above the first heading is kept in a backup", rc == 0 and len(backups(d)) == 1 and backups(d)[0] in out, (out, backups(d)))
+    with tempfile.TemporaryDirectory() as d:  # and for a section that was removed from the file without a save
+        p, portal = pulled(d)
+        h, parts = PT.sections(LAYOUT)
+        write(d, h + "".join(s["heading"] + "\n" + s["body"] for s in parts if s["name"] != "6. STANDARD ANSWERS"))
+        rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("a section deleted here without a save: the file is kept in a backup", rc == 0 and len(backups(d)) == 1
+              and "6. STANDARD ANSWERS" in text_of(p), (out, backups(d)))
+    with tempfile.TemporaryDirectory() as d:  # the backup cannot be made: the save is on the portal, the file is not replaced
+        p, portal = pulled(d)
+        edited = LAYOUT.replace("\n2. AUTHORIZATION", "my unsaved line\n\n2. AUTHORIZATION")
+        write(d, edited)
+        with patched(PT.shutil, "copyfile", refuse):
+            rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("no backup, no replace: exit 1, the edit stays in the file", rc == 1 and text_of(p) == edited and backups(d) == []
+              and len(out.splitlines()) == 1 and "version 4" in out and state(d)["version"] == 3, out)
+    with tempfile.TemporaryDirectory() as d:  # the temporary file cannot be written
+        p, portal = pulled(d)
+        write(d, LAYOUT_LOOSE)
+        with no_open("profile_state.tmp", "wb"):
+            rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("a folder that cannot be written: exit 1, one line, the file as it was", rc == 1 and len(out.splitlines()) == 1
+              and "folder could not be written" in out and text_of(p) == LAYOUT_LOOSE and state(d)["version"] == 3 and backups(d) == [], out)
+        with patched(PT.os, "replace", refuse):
+            rc, out = run(d, portal, "pull")
+        check("a file open in another program: not replaced", rc == 1 and text_of(p) == LAYOUT_LOOSE and "close" in out.lower(), out)
+    with tempfile.TemporaryDirectory() as d:  # the side file cannot be written after the save
+        p, portal = pulled(d)
+        write(d, LAYOUT.replace("\n", "\r\n"))
+        with no_open("profile_state.json", "w"):
+            rc, out = run(d, portal, "save", "--section", "RESUME LAYOUT")
+        check("a side file that cannot be written: exit 1, one plain line", rc == 1 and len(out.splitlines()) == 1 and "profile_state.json" in out
+              and PT.normalize(text_of(p)) == LAYOUT and "version 4" in out, out)
+
+
+def test_save_needs_a_pull_and_real_sections():
+    with tempfile.TemporaryDirectory() as d2:
+        p = write(d2, LAYOUT); before = raw(p)
+        portal = Portal(SAMPLE, 3)
+        rc, out = run(d2, portal, "save", "--section", "OPTIONAL")
+        check("no side file: run pull first", rc == 1 and portal.sent == [] and "pull" in out and len(out.splitlines()) == 1 and raw(p) == before, out)
+    with tempfile.TemporaryDirectory() as d2:
+        portal = Portal(SAMPLE, 3)
+        rc, out = run(d2, portal, "save", "--section", "OPTIONAL")
+        check("no profile file: run pull first", rc == 1 and portal.sent == [] and "pull" in out and os.listdir(d2) == [], out)
+    with tempfile.TemporaryDirectory() as d:
+        p, portal = pulled(d)
+        before = raw(p), state(d)
+        rc, out = run(d, portal, "save", "--section", "HOBBIES", "--section", "OPTIONAL")
+        check("an unknown section is named, nothing sent", rc == 2 and "HOBBIES" in out and portal.sent == [] and len(out.splitlines()) == 1
+              and (raw(p), state(d)) == before, out)
+        rc, out = run(d, portal, "save", "--section", "EMPLOYER 5")
+        check("a section that is in the file is sent with its text", rc == 0 and portal.sent[-2][1]["sections"][0]["text"].startswith("Employer / client name:"), portal.sent)
+        portal.mode = "none"
+        portal.sent = []
+        rc, out = run(d, portal, "save", "--section", "OPTIONAL")
+        check("not connected: nothing sent, says to connect", rc == 1 and portal.sent == [] and "/connect" in out and len(out.splitlines()) == 1, out)
+        portal.mode = "db"
+        h, parts = PT.sections(text_of(p))
+        write(d, h + "".join(s["heading"] + "\n" + s["body"] for s in parts if s["name"] != "EMPLOYER 5"))
+        rc, out = run(d, portal, "save", "--section", "employer 5")  # after deleting that block from the file
+        check("a removed EMPLOYER block is sent empty", rc == 0 and portal.sent[-2][1]["sections"] == [{"section": "EMPLOYER 5", "text": ""}], (out, portal.sent))
+        check("and the removal is not a local edit", backups(d) == [] and "EMPLOYER 5" not in text_of(p) and text_of(p) == portal.text, backups(d))
+        write(d, text_of(p) + "\nOPTIONAL\nEducation: twice\n")
+        portal.sent = []
+        rc, out = run(d, portal, "save", "--section", "OPTIONAL")
+        check("a heading that is in the file twice is not sent", rc == 2 and portal.sent == [] and "OPTIONAL" in out and len(out.splitlines()) == 1, out)
+
+
+def test_first_move():
+    with tempfile.TemporaryDirectory() as d:
+        p = write(d, SAMPLE.replace("\n", "\r\n")); before = raw(p)
+        portal = Portal(None, 0)
+        rc, out = run(d, portal, "first-move")
+        check("uploads the local file, then pulls", rc == 0 and portal.text == SAMPLE and state(d)["version"] == 1 and len(out.splitlines()) == 1, out)
+        check("read, upload, read; the file not written; none of the profile in the line", [x[0] for x in portal.sent]
+              == ["/api/profile/read", "/api/profile/upload", "/api/profile/read"] and raw(p) == before and backups(d) == [] and "Acme" not in out, (out, portal.sent))
+        portal = Portal(NEWER, 2)
+        rc, out = run(d, portal, "first-move")
+        check("refuses when the portal has a profile", rc == 1 and "pull" in out and not any(path.endswith("/upload") for path, _ in portal.sent)
+              and raw(p) == before and state(d)["version"] == 1 and len(out.splitlines()) == 1, out)
+        portal = Portal(None, 0, error=PT.platform_client.PlatformError("The platform could not be reached (gaierror)."))
+        rc, out = run(d, portal, "first-move")
+        check("the portal not reached: nothing uploaded", rc == 1 and "could not be reached" in out and not any(path.endswith("/upload") for path, _ in portal.sent), out)
+        portal = Portal({"not": "a text"}, 3)
+        rc, out = run(d, portal, "first-move")
+        check("an answer that cannot be read: nothing uploaded", rc == 1 and len(portal.sent) == 1 and len(out.splitlines()) == 1, out)
+        portal = Portal(None, 0, backend="none")
+        rc, out = run(d, portal, "first-move")
+        check("not connected: nothing sent", rc == 1 and portal.sent == [] and "/connect" in out, out)
+
+        class Refusing(Portal):
+            def send(self, path, body, write=False):
+                if path == "/api/profile/upload":
+                    self.sent.append((path, body))
+                    return {"ok": False, "message": "This text has no section heading, so it was not stored."}
+                return Portal.send(self, path, body, write)
+        portal = Refusing(None, 0)
+        rc, out = run(d, portal, "first-move")
+        check("a refused upload: the message, no pull", rc == 1 and "no section heading" in out and len(portal.sent) == 2 and len(out.splitlines()) == 1, out)
+    with tempfile.TemporaryDirectory() as empty:
+        portal = Portal(None, 0)
+        rc, out = run(empty, portal, "first-move")
+        check("no local file", rc == 2 and "/profile" in out and portal.sent == [] and len(out.splitlines()) == 1, out)
+
+
+def test_first_move_reads_a_notepad_file():  # Review Focus 3: SAMPLE written with encoding="cp1252" (its title line has the long dash)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "Candidate Profile - Alex.txt")
+        with open(p, "w", encoding="cp1252", newline="\r\n") as f:
+            f.write(SAMPLE)
+        check("the file is not UTF-8", b"\x97" in raw(p))
+        portal = Portal(None, 0)
+        rc, out = run(d, portal, "first-move")
+        check("the long dash arrives intact", rc == 0 and portal.text == SAMPLE and portal.text.startswith("CANDIDATE PROFILE \u2014 "), out)
+        check("the file still reads as the portal's text, and the pull is recorded", PT.normalize(PT.read_file(p)) == SAMPLE
+              and state(d)["version"] == 1)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,8 @@ Usage (from the application-workflow folder; python3 on a Mac):
 
 Every command prints exactly one line and never any of the profile's text. With more than one profile file here, nothing is sent
 or changed. When the portal is not reached, or the tools are not connected, the file here is used as it is.
-Exit code 0 = done or nothing to do, 1 = something for you to do first.
+Exit code 0 = done or nothing to do, 1 = something for you to do first, 2 = a section heading that is not in the file (save), or
+no profile file to upload (first-move).
 
 Python's standard library only.
 """
@@ -182,19 +183,24 @@ def _say(code, message):
     return code
 
 
+def _out(code, message):
+    """A step's answer, (exit code, line), for the command to print: a command prints one line, whatever steps it ran."""
+    return code, message
+
+
 NO_FOLDER = ("This folder could not be written to, so the profile file was not %s: check that the disk is not full and that you may "
              "write in this folder, and run pull again. Nothing was changed.")
 
 
 def _record(folder, version, text, now, done):
-    """Writes the side file and says the line `done`; when it cannot be written, one plain line and exit 1 (the profile file is
-    left as it now is, and the next pull finds it equal to the portal's)."""
+    """Writes the side file and answers the line `done`; when it cannot be written, one plain line and exit 1 (the profile file
+    is left as it now is, and the next pull finds it equal to the portal's)."""
     try:
         write_state(folder, version, text, now)
     except OSError:
-        return _say(1, "%s But the record of this pull (%s) could not be written in this folder: close any program using that "
+        return _out(1, "%s But the record of this pull (%s) could not be written in this folder: close any program using that "
                        "file and run pull again." % (done, STATE))
-    return _say(0, done)
+    return _out(0, done)
 
 
 def _last_pulled(folder):
@@ -204,12 +210,29 @@ def _last_pulled(folder):
 
 def _local(folder, path, why):
     if path:
-        return _say(0, "%s The local profile file is used as it is (%s)." % (why, _last_pulled(folder)))
-    return _say(0, "%s There is no profile file in this folder yet; nothing was changed." % why)
+        return _out(0, "%s The local profile file is used as it is (%s)." % (why, _last_pulled(folder)))
+    return _out(0, "%s There is no profile file in this folder yet; nothing was changed." % why)
+
+
+def _rest_equal(local, text, sent):
+    """True when the lines above the first heading and every section not named in `sent` (names in capitals) are the same in the
+    local text and the portal's text: the same sections in the same order, each with the same heading line and the same lines.
+    Blank lines at a section's end are not compared (a section that is last in one text ends without them)."""
+    def rest(t):
+        header, parts = sections(normalize(t))
+        return [header.rstrip()] + [(s["heading"].rstrip(), s["body"].rstrip()) for s in parts if s["name"].upper() not in sent]
+    return rest(local) == rest(text)
 
 
 def pull(client, folder, now, replace=False, path=None):
-    """The file follows the portal; one line; 0, or 1 when the candidate must choose or close the file."""
+    """The file follows the portal; prints one line; 0, or 1 when the candidate must choose or close the file."""
+    return _say(*_pull(client, folder, now, replace=replace, path=path))
+
+
+def _pull(client, folder, now, replace=False, path=None, sent=None):
+    """pull's work, answered as (exit code, line). `sent` (after a save): the names, in capitals, of the sections that save sent;
+    a difference inside them is the save's own edit and not a local edit, so with nothing else changed here the file is replaced
+    without a backup."""
     if client.backend() != "db":
         return _local(folder, path, "Your tools are not connected to your portal (type /connect).")
     try:
@@ -218,7 +241,7 @@ def pull(client, folder, now, replace=False, path=None):
         return _local(folder, path, "The portal's profile was not reached (%s)" % str(e).rstrip("."))
     text = answer.get("text") if isinstance(answer, dict) else ""
     if text is None:
-        return _say(0, "There is no profile on your portal yet: fill in My profile on your portal, or run /check-setup to bring the "
+        return _out(0, "There is no profile on your portal yet: fill in My profile on your portal, or run /check-setup to bring the "
                        "profile file here to it. Nothing was changed.")
     version = answer.get("version") if isinstance(answer, dict) else None
     if not isinstance(text, str) or not text.strip() or not isinstance(version, int) or isinstance(version, bool):
@@ -229,27 +252,27 @@ def pull(client, folder, now, replace=False, path=None):
         try:
             replace_file(folder, target, text)
         except OSError:
-            return _say(1, NO_FOLDER % "created")
+            return _out(1, NO_FOLDER % "created")
         return _record(folder, version, text, now, "Pulled: your profile file was created in this folder from the portal (version %d)." % version)
     try:
         local = read_file(path)
     except OSError:
-        return _say(1, "The profile file could not be read: close it in any other program and run pull again. Nothing was changed.")
+        return _out(1, "The profile file could not be read: close it in any other program and run pull again. Nothing was changed.")
     if normalize(local) == text:
         return _record(folder, version, text, now, "Up to date: the profile file equals the portal's (version %d). The file was not "
                                                    "written." % version)
     st = read_state(folder)
     if st is None and not replace:
-        return _say(1, "Nothing was changed: the profile file here differs from the portal's (version %d) and there is no record of "
+        return _out(1, "Nothing was changed: the profile file here differs from the portal's (version %d) and there is no record of "
                        "an earlier pull. Either send your sections with: profile_tool.py save --section \"<heading>\", or take the "
                        "portal's text with: profile_tool.py pull --replace (the file here is first copied to \"%s\")."
                     % (version, BACKUPS))
     kept = None
-    if st is None or st["sha256"] != digest(local):
+    if (st is None or st["sha256"] != digest(local)) and not (sent and _rest_equal(local, text, sent)):
         try:
             kept = backup(folder, path, now)
         except OSError:
-            return _say(1, "The profile file has changes that were not saved to the portal, and it could not be copied to \"%s\", "
+            return _out(1, "The profile file has changes that were not saved to the portal, and it could not be copied to \"%s\", "
                            "so it was not replaced: close any program using the \"%s\" folder and run pull again. Nothing was "
                            "changed." % (BACKUPS, BACKUPS))
     try:
@@ -258,14 +281,105 @@ def pull(client, folder, now, replace=False, path=None):
         if kept:
             _drop_backup(kept)
         if isinstance(e, NotWritten):
-            return _say(1, NO_FOLDER % "replaced")
-        return _say(1, "The profile file is open in another program: close it and run pull again. Nothing was changed.")
+            return _out(1, NO_FOLDER % "replaced")
+        return _out(1, "The profile file is open in another program: close it and run pull again. Nothing was changed.")
     if kept:
         return _record(folder, version, text, now,
                        "Pulled: the profile file now equals the portal's (version %d). It had changes that were not saved to the "
                        "portal; that file was kept as \"%s/%s\", so those lines can be saved as sections."
                        % (version, BACKUPS, os.path.basename(kept)))
     return _record(folder, version, text, now, "Pulled: the profile file now equals the portal's (version %d)." % version)
+
+
+NOT_CONNECTED = "Your tools are not connected to your portal (type /connect). Nothing was sent or changed."
+EMPLOYER = re.compile(r"^EMPLOYER \d+$")
+
+
+def _name(heading):
+    """A heading as given on the command line, as sections() names it: up to its first "(" or ",", in capitals."""
+    return re.split(r"[(,]", heading, maxsplit=1)[0].strip().upper()
+
+
+def _refused(answer):
+    """The line for an answer that is not {"ok": True, ...}: the portal's message, never the profile text that came with it."""
+    message = answer.get("message") if isinstance(answer, dict) else None
+    return str(message) if message and isinstance(message, str) else "The portal's answer could not be read. Run pull to see what is on the portal."
+
+
+def save(client, folder, now, path, headings):
+    """Sends the named sections of the file as one save, then pulls; (exit code, line). 2 = a heading that cannot be sent."""
+    st = read_state(folder)
+    if not path or st is None:
+        return _out(1, "Run pull first (profile_tool.py pull): there is no %s in this folder, so the version on the portal is not "
+                       "known. Nothing was sent or changed." % ("profile file" if not path else "record of an earlier pull"))
+    if client.backend() != "db":
+        return _out(1, NOT_CONNECTED)
+    try:
+        local = read_file(path)
+    except OSError:
+        return _out(1, "The profile file could not be read: close it in any other program and run save again. Nothing was sent or changed.")
+    parts = sections(normalize(local))[1]
+    wanted, changes = [], []
+    for h in headings:
+        if _name(h) and _name(h) not in wanted:
+            wanted.append(_name(h))
+    for name in wanted:
+        found = [s for s in parts if s["name"].upper() == name]
+        if len(found) > 1:
+            return _out(2, "The profile file has the heading %s %d times, so that section cannot be sent: keep one of them and run "
+                           "save again. Nothing was sent or changed." % (name, len(found)))
+        if found:
+            changes.append({"section": found[0]["name"], "text": re.sub(r"\A(?:[ \t]*\n)+", "", found[0]["body"]).rstrip()})
+        elif EMPLOYER.match(name):
+            changes.append({"section": name, "text": ""})  # a block removed from the file: saved empty, the portal removes it
+        else:
+            return _out(2, "The profile file has no section with the heading %s: give the heading as it is written in the file. "
+                           "Nothing was sent or changed." % name)
+    if not changes:
+        return _out(2, "No section heading was given. Nothing was sent or changed.")
+    try:
+        answer = client.send("/api/profile/sections", {"version": st["version"], "sections": changes}, write=True)
+    except platform_client.PlatformError as e:
+        return _out(1, "Not saved: %s" % e)
+    if not isinstance(answer, dict) or answer.get("ok") is not True:
+        return _out(1, "Not saved: %s The profile file here was not changed." % _refused(answer))
+    version, lines = answer.get("version"), answer.get("lines")
+    done = "Saved %s to the portal%s; %s came back." % (
+        "1 section" if len(changes) == 1 else "%d sections" % len(changes),
+        " (version %d)" % version if isinstance(version, int) and not isinstance(version, bool) else "",
+        "1 check line" if isinstance(lines, list) and len(lines) == 1 else "%d check lines" % (len(lines) if isinstance(lines, list) else 0))
+    code, line = _pull(client, folder, now, path=path, sent=set(c["section"].upper() for c in changes))
+    return _out(code, "%s %s" % (done, line))
+
+
+def first_move(client, folder, now, path):
+    """Uploads the file when the portal has no profile, then pulls; (exit code, line). 2 = no profile file here."""
+    if not path:
+        return _out(2, "There is no profile file in this folder to upload: type /profile to build it. Nothing was sent or changed.")
+    if client.backend() != "db":
+        return _out(1, NOT_CONNECTED)
+    try:
+        answer = client.send("/api/profile/read", {})
+    except platform_client.PlatformError as e:
+        return _out(1, "Nothing was uploaded: %s" % e)
+    if not isinstance(answer, dict) or "text" not in answer:
+        return _out(1, "Nothing was uploaded: the portal's answer could not be read. Try again in a minute.")
+    if answer["text"] is not None:
+        return _out(1, "Nothing was uploaded: there is already a profile on your portal. Run pull (profile_tool.py pull) to bring "
+                       "the file here to it.")
+    try:
+        text = normalize(read_file(path))
+    except OSError:
+        return _out(1, "The profile file could not be read: close it in any other program and run this again. Nothing was uploaded.")
+    try:
+        answer = client.send("/api/profile/upload", {"text": text}, write=True)
+    except platform_client.PlatformError as e:
+        return _out(1, "Not uploaded: %s" % e)
+    if not isinstance(answer, dict) or answer.get("ok") is not True:
+        return _out(1, "Not uploaded: %s" % _refused(answer))
+    # --replace: with no record of a pull yet, a file that is not equal to what the portal stored is copied to the backups first
+    code, line = _pull(client, folder, now, replace=True, path=path)
+    return _out(code, "Uploaded: your profile is now on your portal. %s" % line)
 
 
 def main(argv=None, client=None, folder=None, now=None):
@@ -289,7 +403,9 @@ def main(argv=None, client=None, folder=None, now=None):
                        "yours here, move the others out of this folder, and run this again." % names)
     if a.command == "pull":
         return pull(client, folder, now, replace=a.replace, path=path)
-    return _say(1, "%s is not in this version of the tools yet. Nothing was sent or changed." % a.command)
+    if a.command == "save":
+        return _say(*save(client, folder, now, path, a.section))
+    return _say(*first_move(client, folder, now, path))
 
 
 if __name__ == "__main__":
