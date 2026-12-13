@@ -267,8 +267,8 @@ def _pull(client, folder, now, replace=False, path=None, sent=None):
         return _local(folder, path, "The portal's profile was not reached: %s." % str(e).rstrip("."))
     text = answer.get("text") if isinstance(answer, dict) else ""
     if text is None:
-        return _out(0, "There is no profile on your portal yet: fill in My profile on your portal, or run /check-setup to bring the "
-                       "profile file here to it. Nothing was changed.")
+        return _out(0, "There is no profile on your portal yet: run /check-setup to bring the profile file here to it. "
+                       "Nothing was changed.")
     version = answer.get("version") if isinstance(answer, dict) else None
     if not isinstance(text, str) or not text.strip() or not isinstance(version, int) or isinstance(version, bool):
         return _local(folder, path, "The portal's answer could not be read.")
@@ -318,7 +318,7 @@ def _pull(client, folder, now, replace=False, path=None, sent=None):
 
 
 NOT_CONNECTED = "Your tools are not connected to your portal (type /connect). Nothing was sent or changed."
-EMPLOYER = re.compile(r"^EMPLOYER \d+$")
+EMPLOYER = re.compile(r"^EMPLOYER [0-9]+$")
 
 
 def _name(heading):

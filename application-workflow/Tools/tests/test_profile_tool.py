@@ -111,6 +111,8 @@ def test_the_tool_splits_as_the_portal_does():  # the portal's Task 1 test pins 
     n = [s["name"] for s in parts]
     check("the template's 17 headings", len(n) == 17 and n[:3] == ["NEEDED FOR YOUR FIRST RESUME OR EMAIL", "PERSONAL DETAILS", "EMPLOYER 1"]
           and "4. MY EMPLOYER OF RECORD" in n, n)
+    check("an EMPLOYER heading is counted with the digits 0-9 only, as the portal does (not every character Unicode calls a digit)",
+          PT.EMPLOYER.match("EMPLOYER 12") and not PT.EMPLOYER.match("EMPLOYER \u0663") and not PT.EMPLOYER.match("EMPLOYER \uff11"))
     check("the title line is the header, not a section", header.startswith("CANDIDATE PROFILE") and "PERSONAL DETAILS" not in header, header[:80])
     check("taken apart and put back unchanged", header + "".join(s["heading"] + "\n" + s["body"] for s in parts) == PT.normalize(TP.TEMPLATE))
     check("normalize: no byte-order mark, LF, one line end last", PT.normalize("﻿A\r\nB\rC  \n\n\n") == "A\nB\nC\n")
@@ -375,7 +377,8 @@ def test_no_profile_on_the_portal():
     with tempfile.TemporaryDirectory() as d:
         p = write(d, SAMPLE); before = raw(p)
         rc, out = run(d, Portal(None, 0), "pull")
-        check("says where to go, changes nothing", rc == 0 and "My profile" in out and "/check-setup" in out and raw(p) == before, out)
+        check("says where to go, changes nothing", rc == 0 and "My profile" not in out and raw(p) == before and out.strip() == "There is no profile "
+              "on your portal yet: run /check-setup to bring the profile file here to it. Nothing was changed.", out)
         check("one line, no side file", len(out.splitlines()) == 1 and not os.path.exists(os.path.join(d, "profile_state.json")), out)
 
 
