@@ -3,7 +3,7 @@ temporary folder.
 
   python Tools/tests/test_profile_check.py      prints "all tests passed"
 """
-import datetime as dt, os, re, sys, tempfile
+import contextlib, datetime as dt, io, os, re, sys, tempfile
 os.environ["TRACKER_BACKEND"] = "excel"  # a test run never reaches a real platform (database mode)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -197,6 +197,18 @@ def test_compared_with_the_template():
         with contextlib.redirect_stdout(buf):
             rc = P.main([write(d, old), "--level", "call"])
         check("main prints MISSING lines and exits 1", rc == 1 and "MISSING  2. AUTHORIZATION: Sponsorship needed now or in the future" in buf.getvalue(), buf.getvalue())
+
+def test_lines_are_what_main_prints():
+    for txt in (TEMPLATE, clean_unused(fill(TEMPLATE, three_employers()))):
+        with tempfile.TemporaryDirectory() as d:
+            for level in ("resume", "call"):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = P.main([write(d, txt), "--level", level])
+                printed = buf.getvalue().splitlines()
+                check(f"lines() is main()'s output after the Profile line ({level})", printed[1:] == P.lines(txt, level) and printed[0].startswith("Profile: "))
+                check("the exit code follows the lines", rc == int(any(l.startswith(("FIX", "STALE", "BLANK", "MISSING")) for l in printed)))
+
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
