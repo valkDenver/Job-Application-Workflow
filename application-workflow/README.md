@@ -26,13 +26,13 @@ There is no Module 01 here: the job search is run by the person who onboarded yo
 
 Then use the commands in [How to run](#how-to-run) (for example `/call-prep JOB-1014`, then `/build-resume JOB-1014`) in the Code tab: no pasting prompts or attaching files. Every `Tools/...` command in this guide runs from the `application-workflow` folder, and Claude Code runs them for you.
 
-Never share your profile or a downloaded copy of your tracker; they contain personal data.
+Never share your profile or a downloaded copy of your tracker; they contain personal data. Your profile is stored on your portal; the file in this folder is a download of it.
 
 ### What the setup does (to do it by hand)
 
 1. Packages: `pip install -r requirements.txt` (Mac: `python3 -m pip install --user -r requirements.txt`). For resumes fitted to exactly three pages you also need Microsoft Word (Windows) or LibreOffice (Mac); without it resumes are still saved at the template's normal size.
 2. Tracker: it is on your portal, made for you by the person who onboarded you. Type **`/connect`** to connect your tools to it ([Connecting your tools](#connecting-your-tools-connect)). Your resumes stay on your computer.
-3. Profile: say **"Build my profile"** (it follows `0b - Profile.txt`): it fills the profile from your current resume if you have one, or asks you section by section, drafts each employer's Domain guidance and Seniority notes for you to confirm, and writes the file only after your yes. Later, `/check-setup` brings it up to date when the template changes and asks for anything missing or out of date. By hand: copy `Candidate Profile - TEMPLATE.txt`, rename it `Candidate Profile - <Your_Name>.txt` and fill it in.
+3. Profile: say **"Build my profile"** (it follows `0b - Profile.txt`): it fills the profile from your current resume if you have one, or asks you section by section, drafts each employer's Domain guidance and Seniority notes for you to confirm, and writes the file only after your yes. Later, `/check-setup` brings it up to date when the template changes and asks for anything missing or out of date. By hand: edit it on the **My profile** page of your portal, or ask Claude to change it. Do not edit the file in this folder: it is a download, and the next pull replaces it (an edit made there is kept in `Profile backups`).
    - **For your first resume or email** you need only the top part: personal details, your employers (most recent first, dates like `Jan 2020 - Mar 2023` or `Jan 2025 - Present`, unused employer blocks left empty) and the resume layout. Check it with `python Tools/profile_check.py`.
    - **Before your first vendor call**, fill in the Vendor Call Facts (background and study overlap, authorization, rate, availability, standard answers, references; the employer of record comes filled in). Write N/A for anything that does not apply to you and leave a field blank only if it is truly unknown, then set "Facts last confirmed on". `python Tools/profile_check.py --level call` lists what is still blank or out of date, and Module 02 runs it before each call.
 4. Gmail: connect it in Claude (Customize > Connectors); Module 04 uses it to create drafts and check your sent mail, never to send. Without it, Module 04 shows the email text to paste.
@@ -196,6 +196,7 @@ Use them only when you cannot use Claude Code, and expect to do more by hand.
 | `0b - Profile.txt` | Builds or updates your Candidate Profile ("Build my profile") |
 | `requirements.txt` | The Python packages the tools need (`pip install -r requirements.txt`) |
 | `Tools/profile_check.py` | Checks your Candidate Profile: ready for resumes and emails, or (`--level call`) which Vendor Call Facts are blank or out of date |
+| `Tools/profile_tool.py` | Keeps the profile file in this folder equal to the profile on your portal: `pull` downloads it, `save --section "<heading>"` sends the sections Claude changed with you, `first-move` uploads the file once when your portal has no profile yet |
 | `Tools/setup_check.py` | Checks Python, packages, Word or LibreOffice, your portal connection, your profile and the Resumes folder; `--fix` installs the packages; `--connect` and `--disconnect` are /connect's steps |
 | `2`–`4 - *.txt` | The three prompts |
 | `CLAUDE.md` | Points Claude Code at this README and the prompts when it opens this folder |

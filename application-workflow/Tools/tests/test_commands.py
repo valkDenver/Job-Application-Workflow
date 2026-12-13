@@ -91,10 +91,14 @@ def test_commands():
 # Writes Claude may run without asking (approved 2026-11-25): each tool protects the tracker or file itself
 # (status only forward, first dates kept, no Job ID added twice, no file overwritten except the resume being rendered).
 SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
-               "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"}}
+               "resume_path.py": {"path", "reuse", "list", "evidence set", "sync"},
+               # the profile file follows the portal (pull); save runs only after the candidate's yes in chat, as every skill requires
+               "profile_tool.py": {"pull", "save"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
     + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
+# The one-time upload of the profile file, and replacing a file that differs from the portal's with no record of a pull.
+MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py pull *--replace*"]
 # Never by Claude, even when asked (owner's rule, 2026-12-02): only the candidate marks APPLIED / FOLLOW-UP, in the tracker viewer, after
 # applying; EMAIL DRAFTED and its date come only from a Gmail draft Module 04 created (tracker_tool set checks it). The viewer runs edit
 # itself, not through Claude, so these rules do not touch it.
@@ -141,6 +145,28 @@ def test_settings():
                  for py in ("python", "python3") for r in MUST_DENY}
     check("exactly the candidate-only changes are denied to Claude", set(p.get("deny", [])) == want_deny,
           sorted(set(p.get("deny", [])) ^ want_deny))
+
+
+def test_profile_texts():
+    """The Candidate Profile is changed only on the portal: the skills and prompts pull it before reading it, save every section
+    they change, and send hand edits to the My profile page. The module prompts themselves are unchanged."""
+    doc = lambda *parts: open(os.path.join(FOLDER, *parts), encoding="utf-8").read()
+    for name in ("call-prep", "build-resume", "email-draft", "email-follow-up"):
+        check(f"/{name} pulls the profile first", "Tools/profile_tool.py pull" in read(name))
+    sk = read("check-setup")
+    check("/check-setup pulls and offers first-move before it can stop", 0 <= sk.find("Tools/profile_tool.py pull") < sk.find("2. COMPUTER")
+          and 0 <= sk.find("first-move") < sk.find("2. COMPUTER") and sk.find("Tools/profile_tool.py pull") < sk.find("profile_check.py"))
+    check("/check-setup saves a missing Employer of Record section", 'save --section "4. MY EMPLOYER OF RECORD"' in sk)
+    check("the batch run pulls once, in the main session", "Tools/profile_tool.py pull" in doc("Run Notes", "BATCH_RUN.md"))
+    check("the batch helper never pulls", "profile_tool" not in doc(".claude", "agents", "resume-helper.md"))
+    check("CLAUDE.md: pull before reading, save after any change", "profile_tool.py pull" in doc("CLAUDE.md") and "profile_tool.py save" in doc("CLAUDE.md"))
+    check("0b pulls first and ends with first-move", "profile_tool.py pull" in doc("0b - Profile.txt") and "first-move" in doc("0b - Profile.txt"))
+    check("setup moves the profile after connecting", "first-move" in doc("0 - Setup.txt"))
+    for parts in (("README.md",), ("Resume Templates", "README.md")):
+        check(f"{parts[-1]} sends hand edits to My profile", "My profile" in doc(*parts))
+    check("README.md lists the profile tool", "`Tools/profile_tool.py`" in doc("README.md"))
+    for parts in (("2 - Vendor Call Assistant.txt",), ("3 - Resume Generator.txt",), ("4 - Recruiter Follow-up Email.txt",)):
+        check(f"{parts[0]} is unchanged", "profile_tool" not in doc(*parts))
 
 
 if __name__ == "__main__":
