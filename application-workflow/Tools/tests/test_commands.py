@@ -174,6 +174,18 @@ def test_profile_texts():
     check("0b asks about a profile started on the page before it builds a new one", "Did you start your profile on the My profile page" in b
           and b.find("Did you start your profile") < b.find("you will create"))
     check("0b fills in a profile started on the page and saves its sections", "fill only" in b and b.find("fill only") < b.find("2. RESUME"))
+    # Inside setup the detour connects only: 0b's own pull must be the one that creates the file, and a file created by any
+    # pull of this conversation is filled in; neither branch may end setup.
+    created, before, asked = b.find("If the pull just created it"), b.find("If there was one before"), b.find("Did you start your profile")
+    check("0b: created by a pull, then already here, then the question, then a new file",
+          0 <= created < before < asked < b.find("you will create"))
+    check("0b fills a file that a pull earlier in this conversation created",
+          created < b.find("a pull earlier in this conversation created it") < b.find("fill only") < before)
+    detour = b[asked:b.find("you will create")]
+    check("0b's setup detour connects without setup's pull, then starts step 1 again",
+          "not its pull" in detour and 0 <= detour.find("not its pull") < detour.find("start this step again"))
+    check("0b: an existing profile inside setup returns to setup's next step", "go back to the setup step that comes next"
+          in b[before:asked])
     check("0b sends the upload of a not-connected candidate to /check-setup", "/check-setup after /connect" in b)
     check("/profile does not refuse a profile started on the page", "My profile page" in read("profile"))
     check("setup handles a file that differs after connecting", "CLAUDE.md" in doc("0 - Setup.txt"))
