@@ -185,6 +185,11 @@ def test_profile_texts():
         check(f"/{name} stops on a pull that changed nothing and names something to do",
               "If it says nothing was sent or changed and names something else to do (more than one profile file here, the file "
               "is open or cannot be read, this folder cannot be written to), show me the line and stop" in read(name))
+    check("the batch run stops on the same pull lines, before any helper is launched",
+          "If it says nothing was sent or changed and names something else to do (more than one profile file here, the file is open "
+          "or cannot be read, this folder cannot be written to), show the candidate the line and stop; a line that says the local "
+          "file is used, or that there is no profile on the candidate's portal yet, does not stop the run. Helpers never run it."
+          in doc("Run Notes", "BATCH_RUN.md"))
     b = doc("0b - Profile.txt")
     check("0b asks about a profile started on the page before it builds a new one", "Is your profile already on your portal (started on its My profile page, or uploaded from another computer)?" in b
           and b.find("Is your profile already on your portal") < b.find("you will create") and "Did you start your profile" not in b)
