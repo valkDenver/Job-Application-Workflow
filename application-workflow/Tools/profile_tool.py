@@ -116,9 +116,13 @@ def read_state(folder):
 
 
 def write_state(folder, version, text, now):
-    """Records the version and the text the file now equals."""
+    """Records the version and the text the file now equals. OSError when the side file cannot be written."""
     with open(os.path.join(folder, STATE), "w", encoding="utf-8") as f:
         json.dump({"version": version, "sha256": digest(text), "pulled_at": now().strftime("%Y-%m-%d %H:%M")}, f)
+
+
+class NotWritten(OSError):
+    """The temporary file could not be written (the folder, not the profile file, is the problem)."""
 
 
 def backup(folder, path, now):
@@ -130,8 +134,15 @@ def backup(folder, path, now):
     while os.path.exists(os.path.join(target, name)):
         n += 1
         name = "%s (%d).txt" % (stem, n)
-    shutil.copyfile(path, os.path.join(target, name))
-    return os.path.join(target, name)
+    copy = os.path.join(target, name)
+    try:
+        shutil.copyfile(path, copy)
+        with open(copy, "r+b") as f:  # on the disk before the file it copies is replaced
+            os.fsync(f.fileno())
+    except OSError:
+        _drop_backup(copy)  # never a partial copy that reads as a backup
+        raise
+    return copy
 
 
 def _drop_backup(kept):
@@ -145,11 +156,18 @@ def _drop_backup(kept):
 
 def replace_file(folder, path, text):
     """Writes the normalized text (UTF-8, LF) to a temporary file and moves it over path, so a crash never leaves no profile.
-    An OSError (the file is open in another program) leaves the file as it was and no temporary file."""
+    The temporary file is on the disk (fsync) before the move. Either failure leaves the file as it was and no temporary file:
+    NotWritten when the temporary file could not be written, another OSError when the move failed (the file is open in another
+    program)."""
     temp = os.path.join(folder, TEMP)
     try:
-        with open(temp, "wb") as f:
-            f.write(normalize(text).encode("utf-8"))
+        try:
+            with open(temp, "wb") as f:
+                f.write(normalize(text).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as e:
+            raise NotWritten(*e.args) from None
         os.replace(temp, path)
     except OSError:
         try:
@@ -162,6 +180,21 @@ def replace_file(folder, path, text):
 def _say(code, message):
     print(" ".join(str(message).split()))  # always one line
     return code
+
+
+NO_FOLDER = ("This folder could not be written to, so the profile file was not %s: check that the disk is not full and that you may "
+             "write in this folder, and run pull again. Nothing was changed.")
+
+
+def _record(folder, version, text, now, done):
+    """Writes the side file and says the line `done`; when it cannot be written, one plain line and exit 1 (the profile file is
+    left as it now is, and the next pull finds it equal to the portal's)."""
+    try:
+        write_state(folder, version, text, now)
+    except OSError:
+        return _say(1, "%s But the record of this pull (%s) could not be written in this folder: close any program using that "
+                       "file and run pull again." % (done, STATE))
+    return _say(0, done)
 
 
 def _last_pulled(folder):
@@ -196,16 +229,15 @@ def pull(client, folder, now, replace=False, path=None):
         try:
             replace_file(folder, target, text)
         except OSError:
-            return _say(1, "The profile file could not be written in this folder. Nothing was changed.")
-        write_state(folder, version, text, now)
-        return _say(0, "Pulled: your profile file was created in this folder from the portal (version %d)." % version)
+            return _say(1, NO_FOLDER % "created")
+        return _record(folder, version, text, now, "Pulled: your profile file was created in this folder from the portal (version %d)." % version)
     try:
         local = read_file(path)
     except OSError:
         return _say(1, "The profile file could not be read: close it in any other program and run pull again. Nothing was changed.")
     if normalize(local) == text:
-        write_state(folder, version, text, now)
-        return _say(0, "Up to date: the profile file equals the portal's (version %d). Nothing was written." % version)
+        return _record(folder, version, text, now, "Up to date: the profile file equals the portal's (version %d). The file was not "
+                                                   "written." % version)
     st = read_state(folder)
     if st is None and not replace:
         return _say(1, "Nothing was changed: the profile file here differs from the portal's (version %d) and there is no record of "
@@ -217,19 +249,23 @@ def pull(client, folder, now, replace=False, path=None):
         try:
             kept = backup(folder, path, now)
         except OSError:
-            return _say(1, "The profile file could not be copied to \"%s\", so it was not replaced. Nothing was changed." % BACKUPS)
+            return _say(1, "The profile file has changes that were not saved to the portal, and it could not be copied to \"%s\", "
+                           "so it was not replaced: close any program using the \"%s\" folder and run pull again. Nothing was "
+                           "changed." % (BACKUPS, BACKUPS))
     try:
         replace_file(folder, path, text)
-    except OSError:
+    except OSError as e:
         if kept:
             _drop_backup(kept)
+        if isinstance(e, NotWritten):
+            return _say(1, NO_FOLDER % "replaced")
         return _say(1, "The profile file is open in another program: close it and run pull again. Nothing was changed.")
-    write_state(folder, version, text, now)
     if kept:
-        return _say(0, "Pulled: the profile file now equals the portal's (version %d). It had changes that were not saved to the "
+        return _record(folder, version, text, now,
+                       "Pulled: the profile file now equals the portal's (version %d). It had changes that were not saved to the "
                        "portal; that file was kept as \"%s/%s\", so those lines can be saved as sections."
-                    % (version, BACKUPS, os.path.basename(kept)))
-    return _say(0, "Pulled: the profile file now equals the portal's (version %d)." % version)
+                       % (version, BACKUPS, os.path.basename(kept)))
+    return _record(folder, version, text, now, "Pulled: the profile file now equals the portal's (version %d)." % version)
 
 
 def main(argv=None, client=None, folder=None, now=None):

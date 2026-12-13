@@ -234,6 +234,106 @@ def test_locked_file():  # as the backup test, with PT.os.replace raising Permis
         check("once it is closed the next pull does it", rc == 0 and PT.normalize(text_of(p)) == NEWER and backups(d) == [STAMP], out)
 
 
+@contextlib.contextmanager
+def no_open(name, mode):
+    """Inside, the tool cannot open the file called name in this mode (a full disk, a folder that may not be written)."""
+    def refuse(path, m="r", *a, **k):
+        if os.path.basename(str(path)) == name and m == mode:
+            raise OSError(28, "No space left on device")
+        return open(path, m, *a, **k)
+    PT.open = refuse
+    try:
+        yield
+    finally:
+        del PT.open
+
+
+@contextlib.contextmanager
+def patched(owner, name, fn):
+    real = getattr(owner, name)
+    setattr(owner, name, fn)
+    try:
+        yield
+    finally:
+        setattr(owner, name, real)
+
+
+def refuse(*a, **k):
+    raise OSError(13, "Permission denied")
+
+
+def edited_after_a_pull(d):
+    """(path, the hand-edited text, the portal now at NEWER version 4, the side file): the local-edit case, before the second pull."""
+    p = write(d, SAMPLE)
+    portal = Portal(SAMPLE, 3)
+    run(d, portal, "pull")
+    edited = SAMPLE.replace("Phone: 555-0100", "Phone: 555-0199")
+    write(d, edited)
+    portal.text, portal.version = NEWER, 4
+    return p, edited, portal, state(d)
+
+
+def test_a_backup_that_cannot_be_made_replaces_nothing():
+    with tempfile.TemporaryDirectory() as d:
+        p, edited, portal, before_state = edited_after_a_pull(d)
+        with patched(PT.shutil, "copyfile", refuse):
+            rc, out = run(d, portal, "pull")
+        check("the edit stays in the file", rc == 1 and text_of(p) == edited and state(d) == before_state, out)
+        check("nothing left behind, one line with what to do", not os.path.exists(os.path.join(d, "profile_state.tmp")) and backups(d) == []
+              and len(out.splitlines()) == 1 and "Profile backups" in out and "run pull again" in out and "555-01" not in out, out)
+
+        def half(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"half")
+            raise OSError(28, "No space left on device")
+        with patched(PT.shutil, "copyfile", half):
+            rc, out = run(d, portal, "pull")
+        check("a half-made copy is not kept as a backup", rc == 1 and backups(d) == [] and text_of(p) == edited, (out, backups(d)))
+
+
+def test_a_temporary_file_that_cannot_be_written_replaces_nothing():
+    with tempfile.TemporaryDirectory() as d:
+        p, edited, portal, before_state = edited_after_a_pull(d)
+        with no_open("profile_state.tmp", "wb"):
+            rc, out = run(d, portal, "pull")
+        check("the file and the side file are as they were", rc == 1 and text_of(p) == edited and state(d) == before_state, out)
+        check("no partial file, no backup of a file that was not replaced", not os.path.exists(os.path.join(d, "profile_state.tmp")) and backups(d) == [], os.listdir(d))
+        check("the line names the folder, not another program", len(out.splitlines()) == 1 and "folder could not be written" in out
+              and "another program" not in out, out)
+    with tempfile.TemporaryDirectory() as d:  # the same when the file would be created
+        with no_open("profile_state.tmp", "wb"):
+            rc, out = run(d, Portal(SAMPLE, 3), "pull")
+        check("no file is created, nothing is left", rc == 1 and os.listdir(d) == [] and len(out.splitlines()) == 1
+              and "folder could not be written" in out and "Test" not in out, (out, os.listdir(d)))
+
+
+def test_a_file_that_cannot_be_read_changes_nothing():
+    with tempfile.TemporaryDirectory() as d:
+        p, edited, portal, before_state = edited_after_a_pull(d)
+        with patched(PT, "read_file", refuse):
+            rc, out = run(d, portal, "pull")
+        check("nothing changed, one line", rc == 1 and text_of(p) == edited and state(d) == before_state and backups(d) == []
+              and len(out.splitlines()) == 1 and "close" in out.lower(), out)
+
+
+def test_a_side_file_that_cannot_be_written_is_one_plain_line():
+    with tempfile.TemporaryDirectory() as d:
+        p = write(d, SAMPLE.replace("\n", "\r\n")); before = raw(p)
+        with no_open("profile_state.json", "w"):
+            rc, out = run(d, Portal(SAMPLE, 3), "pull")
+        check("equal texts: exit 1, one line, nothing else changes", rc == 1 and len(out.splitlines()) == 1 and "profile_state.json" in out
+              and raw(p) == before and os.listdir(d) == [os.path.basename(p)], (out, os.listdir(d)))
+    with tempfile.TemporaryDirectory() as d:
+        p, edited, portal, before_state = edited_after_a_pull(d)
+        with no_open("profile_state.json", "w"):
+            rc, out = run(d, portal, "pull")
+        check("after a replace: exit 1, one line naming the backup, the old side file stays", rc == 1 and len(out.splitlines()) == 1
+              and "profile_state.json" in out and STAMP in out and state(d) == before_state, out)
+        check("the file is the portal's and the edit is kept", PT.normalize(text_of(p)) == NEWER and backups(d) == [STAMP])
+        rc, out = run(d, portal, "pull")
+        check("the next pull finds them equal and records it", rc == 0 and state(d)["version"] == 4 and backups(d) == [STAMP], out)
+
+
 def test_portal_not_reached_uses_the_local_file():
     with tempfile.TemporaryDirectory() as d:
         p = write(d, SAMPLE + "Certifications: local\n"); before = raw(p)
