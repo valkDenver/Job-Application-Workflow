@@ -115,6 +115,8 @@ def main():
           "x.id='exclBtn'" in code and "id='profileLink'" in code.replace('"', "'") and "'/portal/profile'" in code
           and code.index("profileLink") > code.index("x.id='exclBtn'"))
     check("the link is made only in portal code", len(re.findall(r"/portal/profile", s)) == 1)
+    check("My profile opens in a new tab, so unsaved edits in an open job are kept (the page has no leave guard)",
+          "p.href='/portal/profile';p.target='_blank';p.rel='noopener';" in code)
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1

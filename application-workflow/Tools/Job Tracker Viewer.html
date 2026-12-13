@@ -291,7 +291,7 @@ async function connectTools(){if(connectBusy)return;connectBusy=true;try{const s
  }catch(e){toast(e.message,true)}finally{connectBusy=false}}
 function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;$('reload').after(b);
  const x=document.createElement('button');x.textContent='Exclusions';x.id='exclBtn';x.className=$('reload').className;x.title='Vendors, recruiters and titles whose new jobs arrive skipped';x.onclick=e=>{e.stopPropagation();$('exclusions').hidden?openExcl():closeExcl()};b.after(x);
- const p=document.createElement('a');p.id='profileLink';p.href='/portal/profile';p.textContent='My profile';p.className=$('reload').className;p.title='See and change your Candidate Profile';x.after(p);
+ const p=document.createElement('a');p.id='profileLink';p.href='/portal/profile';p.target='_blank';p.rel='noopener';p.textContent='My profile';p.className=$('reload').className;p.title='See and change your Candidate Profile';x.after(p);
  $('q').addEventListener('input',portalSearch)}
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
