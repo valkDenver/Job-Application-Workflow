@@ -13,8 +13,8 @@ Checks:
   Python 3.9 or later
   the packages in requirements.txt (openpyxl, python-docx)
   the page-fit engine for three-page resumes: Microsoft Word on Windows, LibreOffice on a Mac or Linux
-  workflow updates (self_update.py's state, without a fetch): on when this copy follows the release branch; a FIX line when it
-    follows main (type /check-setup) or when a file of the workflow was changed; a copy that is not a git clone is OK
+  workflow updates (self_update.py's state, without a fetch): on when this copy follows main; a FIX line when a file of the
+    workflow was changed; a copy on another branch (a development copy) or one that is not a git clone is OK
   the tracker: connected to your portal (it answers as you), and tracker_path.txt says "platform" (the skills and Dice read it);
     not connected: a FIX line, type /connect
   the Candidate Profile (--profile, else the one "Candidate Profile - <name>.txt" in this folder): ready for the first resume or

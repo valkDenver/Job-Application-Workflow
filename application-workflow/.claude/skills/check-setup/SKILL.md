@@ -19,5 +19,3 @@ Run from this folder (python3 on a Mac). Change nothing without my yes, and ask 
    For each section you change, show me only its changed lines; after my yes, write them to my "Candidate Profile - <name>.txt" and run python Tools/profile_tool.py save --section "<heading>" for that section (the heading as it is written in the file). Change nothing else in the file. If save answers "Not saved", or its line names something to do, follow the rule for that line in `CLAUDE.md` (a profile that was changed on the portal is pulled first; the same save is never just run again). When my profile is not on my portal yet (I am not connected, or I said no to the upload in step 1), skip the save: the whole file is uploaded later.
 
 5. RE-CHECK. Run both checks again and tell me in one line what is still open (for example facts I chose to leave blank), or that everything is up to date.
-
-6. UPDATES. If the workflow updates line says this copy follows main: ask for my OK, then run python Tools/self_update.py switch and tell me its line. If it switched, tell me to start a new session (the commands changed). If it did not, tell me its reason and change nothing.

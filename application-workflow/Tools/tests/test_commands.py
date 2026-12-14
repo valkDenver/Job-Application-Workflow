@@ -96,7 +96,7 @@ SAFE_WRITES = {"tracker_tool.py": {"set"}, "resume_render.py": {"render"},
                "profile_tool.py": {"pull", "save"}}
 # Always ask, even in auto mode: the candidate's decisions and one-time changes.
 MUST_ASK = ["tracker_tool.py " + s + " *" for s in ("edit", "call", "skip", "reopen", "prune-excluded", "add-columns", "extend-ranges")] \
-    + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*", "self_update.py switch *"]
+    + ["tracker_tool.py set *--confirmed-closed*", "setup_check.py *--fix*"]
 # The one-time upload of the profile file, and replacing a file that differs from the portal's with no record of a pull.
 # first-move takes no argument: the exact form is listed too, so the bare command asks whatever " *" is taken to match.
 MUST_ASK += ["profile_tool.py first-move *", "profile_tool.py first-move", "profile_tool.py pull *--replace*"]
@@ -234,19 +234,25 @@ def _step(text, n):
 
 
 def test_check_setup_updates():
-    """/check-setup: says when a copy does not update itself, sends a changed file to the person who onboarded the candidate,
-    and switches a copy on main to releases as its last step, only after the candidate's OK."""
+    """/check-setup: says when a copy does not update itself and sends a changed file to the person who onboarded the
+    candidate. A copy follows main and updates itself, so there is no switch step any more."""
     text = read("check-setup")
-    one, two, six = _step(text, 1), _step(text, 2), _step(text, 6)
+    one, two = _step(text, 1), _step(text, 2)
     stop = re.search(r"[^.]*\bstop\b", one)
     check("step 1 says 'not a git clone' before the sentence that stops", stop is not None and "not a git clone" in one[:stop.start()], one)
+    check("step 1 groups an Updates line", "Updates" in one, one)
     for phrase in ("waiting", "person who onboarded"):
         check(f"step 2 holds '{phrase}'", phrase in two, two)
-    for phrase in ("python Tools/self_update.py switch", "follows main", "my OK", "new session"):
-        check(f"step 6 holds '{phrase}'", phrase in six, six)
-    check("step 6 is the last step", six != "" and _step(text, 7) == "", text[-300:])
+    check("/check-setup no longer names self_update.py switch", "self_update.py switch" not in text)
+    check("/check-setup has no step 6", _step(text, 6) == "" and _step(text, 5) != "", text[-300:])
     for bad in ("git reset", "git checkout", "git stash"):
         check(f"/check-setup never names {bad}", bad not in text)
+
+
+def test_no_switch_permission():
+    """The switch command is gone: settings.json allows it nowhere."""
+    with open(os.path.join(FOLDER, ".claude", "settings.json"), encoding="utf-8") as f:
+        check("settings.json names no self_update.py switch", "self_update.py switch" not in f.read())
 
 
 if __name__ == "__main__":

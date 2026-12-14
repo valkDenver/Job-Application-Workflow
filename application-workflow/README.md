@@ -20,7 +20,7 @@ There is no Module 01 here: the job search is run by the person who onboarded yo
 ## Quick path
 
 1. Install the Claude desktop app ([claude.ai/download](https://claude.ai/download)) and sign in; Claude Code needs a Pro or Max plan. You use its **Code** tab for everything below.
-2. Get this folder from GitHub: `git clone -b release https://github.com/valkDenver/Job-Application-Workflow.git` (recommended: updates then arrive by themselves each time you start a session, see [Getting updates](#getting-updates)). Without git, use **Code > Download ZIP** on that page and unzip it; that copy does not update itself: to update, download it again, move your profile and `Resumes` folder across, and type `/connect` again. Use no other copy of the workflow.
+2. Get this folder from GitHub: `git clone https://github.com/valkDenver/Job-Application-Workflow.git` (recommended: updates then arrive by themselves each time you start a session, see [Getting updates](#getting-updates)). Without git, use **Code > Download ZIP** on that page and unzip it; that copy does not update itself: to update, download it again, move your profile and `Resumes` folder across, and type `/connect` again. Use no other copy of the workflow.
 3. Install Python 3 ([python.org](https://www.python.org); on Windows tick "Add to PATH").
 4. Open the `application-workflow` folder in the Code tab and type **`/setup`** (or say "Set up the workflow. Follow 0 - Setup.txt."). It checks your computer (`Tools/setup_check.py`), installs the two packages with your OK, offers to build your Candidate Profile, connects your tools to your portal (`/connect`, see [Connecting your tools](#connecting-your-tools-connect)), checks Gmail, and finishes when the check says "All good." Run `python Tools/setup_check.py` (Mac: `python3`) any time something seems wrong.
 
@@ -40,21 +40,20 @@ Never share your profile or a downloaded copy of your tracker; they contain pers
 
 ## Getting updates
 
-A copy cloned as in [Quick path](#quick-path) step 2 follows the `release` branch and updates itself. Each time you start a new session in Claude Code in this folder, `Tools/self_update.py` looks for the latest release and moves your copy forward to it. It only moves forward: it never changes back or replaces a file you changed, and it never touches your own files (your portal connection, your Candidate Profile, your resumes). The first time you open the folder, Claude Code may ask whether you trust it; say yes (the update check is part of this folder's settings). Continuing an earlier session does not check again.
+A copy cloned as in [Quick path](#quick-path) step 2 follows the `main` branch and updates itself. Each time you start a new session in Claude Code in this folder, `Tools/self_update.py` looks for the latest version and moves your copy forward to it. It only moves forward: it never changes back or replaces a file you changed, and it never touches your own files (your portal connection, your Candidate Profile, your resumes). The first time you open the folder, Claude Code may ask whether you trust it; say yes (the update check is part of this folder's settings). Continuing an earlier session does not check again.
 
 The check gives Claude one line, and Claude tells you when it matters. `python Tools/setup_check.py` (Mac: `python3`) shows the state at any time on its `workflow updates:` line.
 
 | The line | What it means |
 |---|---|
-| `Workflow up to date (<version>).` | You have the latest release. Nothing to do |
-| `Workflow updated from <old> to <new> (N change(s); latest: ...).` | Your copy moved to the latest release. Nothing to do |
+| `Workflow up to date (<version>).` | You have the latest version. Nothing to do |
+| `Workflow updated from <old> to <new> (N change(s); latest: ...).` | Your copy moved to the latest version. Nothing to do |
 | `Workflow updates are off: this copy is not a git clone (README, Getting updates).` | You have a ZIP copy. It works, but it does not update itself: see below |
-| `Workflow updates are off: this copy follows main. Type /check-setup to switch to releases.` | Your copy was cloned before releases existed: see below |
-| `Workflow update waiting: you changed <files>. Type /check-setup.` | A file of the workflow was changed on your computer, so a new release is not installed and your change is kept. Ask the person who onboarded you; updates start again when the file is as released |
-| `Workflow updates paused: this copy and the release have gone different ways. Ask the person who onboarded you.` | Your copy cannot move forward to the release. Nothing was changed; ask the person who onboarded you |
+| `Workflow update waiting: you changed <files>. Type /check-setup.` | A file of the workflow was changed on your computer, so a new version is not installed and your change is kept. Ask the person who onboarded you; updates start again when the file is back as it came |
+| `Workflow updates paused: this copy and the latest version have gone different ways. Ask the person who onboarded you.` | Your copy cannot move forward to the latest version. Nothing was changed; ask the person who onboarded you |
 | `Could not check for workflow updates (<reason>); working on <version>.` | No internet, or no answer in 15 seconds. You go on working with the version you have; the next session checks again |
 
-**A copy you cloned earlier** (it follows `main`): run `git pull` once in the repository folder (the one that holds `application-workflow`), then start a new session and type `/check-setup`. It asks for your OK, switches your copy to releases and asks you to start a new session. If it cannot switch, it says why and changes nothing.
+**A copy you cloned earlier** (it follows `main`): run `git pull` once in the repository folder (the one that holds `application-workflow`). From the next session on, updates arrive by themselves. A copy that was moved to the old `release` branch is left alone (its `workflow updates:` line says `off (branch release: ...)`): ask the person who onboarded you to move it back to `main`.
 
 **A ZIP copy** does not update itself. Download it again, move your profile and `Resumes` folder across and type `/connect` again; or clone the repository as in Quick path step 2 and do the same once, and updates then arrive by themselves.
 
@@ -203,7 +202,7 @@ Use them only when you cannot use Claude Code, and expect to do more by hand.
 | `Tools/profile_check.py` | Checks your Candidate Profile: ready for resumes and emails, or (`--level call`) which Vendor Call Facts are blank or out of date |
 | `Tools/profile_tool.py` | Keeps the profile file in this folder equal to the profile on your portal: `pull` downloads it, `save --section "<heading>"` sends the sections Claude changed with you, `first-move` uploads the file once when your portal has no profile yet |
 | `Tools/setup_check.py` | Checks Python, packages, Word or LibreOffice, workflow updates, your portal connection, your profile and the Resumes folder; `--fix` installs the packages; `--connect` and `--disconnect` are /connect's steps |
-| `Tools/self_update.py` | Brings this copy up to the latest release when a Claude Code session starts (the hook in `.claude/settings.json` runs it; see [Getting updates](#getting-updates)). It only moves forward and never changes your own files; `switch` moves an older copy from `main` to releases (`/check-setup` runs it, after your OK) |
+| `Tools/self_update.py` | Brings this copy up to the latest version of `main` when a Claude Code session starts (the hook in `.claude/settings.json` runs it; see [Getting updates](#getting-updates)). It only moves forward and never changes your own files; a copy on any other branch is left alone |
 | `2`–`4 - *.txt` | The three prompts |
 | `CLAUDE.md` | Points Claude Code at this README and the prompts when it opens this folder |
 | `.claude/skills/<name>/SKILL.md` | The commands (`/setup`, `/connect`, `/build-resume`...), as Claude Code skills; each one follows the prompt or tool it names |
