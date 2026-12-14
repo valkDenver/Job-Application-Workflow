@@ -40,7 +40,8 @@ def parse(txt):
     the employer blocks in use (all-empty blocks are dropped), 'call': [(section, label, value)] for the Vendor Call Facts part,
     'placeholders': [label] left in the resume part}. A blank field stays blank (it never takes the next field's line), but a value
     may continue on the lines right below its label (the template invites "one per line" for Domain guidance and Where each job was
-    worked): those lines, up to a blank line, a heading or the next label, are joined to it with "; "."""
+    worked): those lines, up to a blank line, a heading or the next label, are joined to it with "; ". An indented line is always
+    a continuation, even when it holds a colon ("  Sony, Jan 2025 - Present: US remote")."""
     fields, employers, call, placeholders = {}, [], [], []
     layout = []  # (part "resume" | "call", section heading, label, value as written) for every label, employer blocks' known fields left out
     block, in_call, section, rsection = None, False, "", ""
@@ -77,7 +78,8 @@ def parse(txt):
         if not in_call and re.match(r"^[A-Z][A-Z ,&/-]{5,}\s*\(", line):  # "OPTIONAL (only if ...)": names the section only
             rsection, block, target = line.split("(")[0].strip(), None, None
             continue
-        m = LABEL.match(line) if not line.startswith("-") else None
+        # an indented line under a label continues it, even with a colon in it ("  Sony, Jan 2025 - Present: US")
+        m = LABEL.match(line) if not line.startswith("-") and not (target is not None and raw[:1] in " \t") else None
         if not m:
             if target is not None:  # a continuation line ("Healthcare", "- Sony: US remote, 2025 to now")
                 add_more(line.lstrip("-* ").strip())
