@@ -444,6 +444,8 @@ def test_connect_skill_text():
     check("never asks to paste into the chat", re.search(r"never (ask me to )?paste", t, re.I) is not None
           and "Ctrl+V" not in t and "paste it here" not in t.lower())
     check("runs Dice doctor when ../dice-auto-apply exists", "../dice-auto-apply" in t and "dice_apply.py doctor" in t)
+    check("Dice: one plain line pointing to its own setup, never doctor's details", 'say "set up Dice auto apply"' in t
+          and "Do not list doctor's lines" in t and "do not guess why" in t)
     check("offers to remove PLATFORM_* variables on a yes", "NOTE:" in t and "PLATFORM_URL" in t and "PLATFORM_KEY" in t
           and re.search(r"[^a-z]yes[^a-z]", t, re.I) is not None)
     check("no update step: the session start already updates the copy", "git pull" not in t and "UPDATE." not in t)

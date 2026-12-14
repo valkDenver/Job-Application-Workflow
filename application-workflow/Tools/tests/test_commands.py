@@ -233,6 +233,11 @@ def _step(text, n):
     return m.group(1) if m else ""
 
 
+def test_check_setup_quiet_groups():
+    """/check-setup's list leaves out a group with nothing to do: no "up to date" or "everything is fine" lines."""
+    check("/check-setup leaves out groups with nothing to do", "leave out a group with nothing to do" in _step(read("check-setup"), 1))
+
+
 def test_check_setup_updates():
     """/check-setup: says when a copy does not update itself and sends a changed file to the person who onboarded the
     candidate. A copy follows main and updates itself, so there is no switch step any more."""
