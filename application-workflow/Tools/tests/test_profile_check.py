@@ -173,6 +173,18 @@ def test_multi_line_values_and_date_forms():
     check("a blank field still stays blank", p2["fields"]["LinkedIn"] == "" and p2["fields"]["Total experience"] == "8 years", p2["fields"])
     p3 = P.parse("PERSONAL DETAILS\nName: A B\nEducation: [Only if you want it]\nB.Tech, 2016\n")
     check("a continuation replaces template text", p3["fields"]["Education"] == "B.Tech, 2016" and "Education" not in p3["placeholders"], p3)
+    # One indented line per job, each with a colon (as the TestSample profile writes it): still one answer, not new fields
+    txt4 = re.sub(r"Where each job was worked: \[[^\n]*\]", "Where each job was worked:\n"
+                  "  Acme, Jan 2024 - Present: US (OPT, now STEM OPT)\n  Beta, Mar 2021 - Dec 2023: India, offshore for US clients", 
+                  clean_unused(fill(TEMPLATE, three_employers())))
+    p4 = P.parse(txt4)
+    check("indented lines with a colon continue the fact", any(lbl == "Where each job was worked" and v ==
+          "Acme, Jan 2024 - Present: US (OPT, now STEM OPT); Beta, Mar 2021 - Dec 2023: India, offshore for US clients"
+          for _, lbl, v in p4["call"]), p4["call"][:8])
+    check("indented lines are not new facts", not any(lbl.startswith(("Acme", "Beta")) for _, lbl, _v in p4["call"]))
+    blank4, _ = P.check_call(p4, TODAY)
+    check("the indented fact is not BLANK", not any(x.startswith("Where each job was worked") for x in blank4), blank4)
+    check("nothing is missing from the template", P.check_template(p4) == [], P.check_template(p4))
 
 
 
