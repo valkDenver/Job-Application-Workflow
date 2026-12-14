@@ -480,13 +480,14 @@ def test_updates_line():
         d = os.path.join(cand, "application-workflow")
         before = TU.state(cand)
         rc, out = run(d)
-        check("updates: a clone on release is on", "OK   workflow updates: on (release, version " in out, out)
-        TU.g(cand, "switch", "--quiet", "main")
+        check("updates: a clone on main is on", "OK   workflow updates: on (main, version " in out, out)
+        TU.g(cand, "switch", "--quiet", "-c", "release")
         rc, out = run(d)
         line = [ln for ln in out.splitlines() if "workflow updates" in ln]
-        check("updates: a clone on main is a FIX naming /check-setup", rc == 1 and len(line) == 1
-              and line[0].startswith("FIX  workflow updates: off (this copy follows main") and "/check-setup" in line[0], out)
-        TU.g(cand, "switch", "--quiet", "release")
+        check("updates: a clone on another branch is OK, a development copy", len(line) == 1
+              and line[0] == "OK   workflow updates: off (branch release: a development copy)" and "/check-setup" not in out.split("workflow updates")[1].splitlines()[0], out)
+        TU.g(cand, "switch", "--quiet", "main")
+        TU.g(cand, "branch", "--quiet", "-D", "release")
         check("updates: the check changed nothing in the clone", TU.state(cand) == before)
 
 
