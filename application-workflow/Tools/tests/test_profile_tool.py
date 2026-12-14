@@ -377,7 +377,7 @@ def test_no_profile_on_the_portal():
     with tempfile.TemporaryDirectory() as d:
         p = write(d, SAMPLE); before = raw(p)
         rc, out = run(d, Portal(None, 0), "pull")
-        check("says where to go, changes nothing", rc == 0 and "My profile" not in out and raw(p) == before and out.strip() == "There is no profile "
+        check("says where to go, changes nothing", rc == 0 and "My profile" not in out and "Marketing profile" not in out and raw(p) == before and out.strip() == "There is no profile "
               "on your portal yet: run /check-setup to bring the profile file here to it. Nothing was changed.", out)
         check("one line, no side file", len(out.splitlines()) == 1 and not os.path.exists(os.path.join(d, "profile_state.json")), out)
 

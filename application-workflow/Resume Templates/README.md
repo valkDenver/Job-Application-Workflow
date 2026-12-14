@@ -26,7 +26,7 @@ Module 03 can build your resume in ten layouts. The words are the same in every 
 
 ## How to use one
 
-On the My profile page of your portal (or ask Claude to change it), set the line under RESUME LAYOUT, for example:
+On the Marketing profile page of your portal (or ask Claude to change it), set the line under RESUME LAYOUT, for example:
 
 ```
 Resume template: executive

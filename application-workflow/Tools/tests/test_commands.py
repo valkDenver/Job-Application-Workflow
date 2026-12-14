@@ -150,7 +150,7 @@ def test_settings():
 
 def test_profile_texts():
     """The Candidate Profile is changed only on the portal: the skills and prompts pull it before reading it, save every section
-    they change, and send hand edits to the My profile page. The module prompts themselves are unchanged."""
+    they change, and send hand edits to the Marketing profile page. The module prompts themselves are unchanged."""
     doc = lambda *parts: open(os.path.join(FOLDER, *parts), encoding="utf-8").read()
     for name in ("call-prep", "build-resume", "email-draft", "email-follow-up"):
         check(f"/{name} pulls the profile first", "Tools/profile_tool.py pull" in read(name))
@@ -164,7 +164,7 @@ def test_profile_texts():
     check("0b pulls first and ends with first-move", "profile_tool.py pull" in doc("0b - Profile.txt") and "first-move" in doc("0b - Profile.txt"))
     check("setup moves the profile after connecting", "first-move" in doc("0 - Setup.txt"))
     for parts in (("README.md",), ("Resume Templates", "README.md")):
-        check(f"{parts[-1]} sends hand edits to My profile", "My profile" in doc(*parts))
+        check(f"{parts[-1]} sends hand edits to Marketing profile", "Marketing profile" in doc(*parts))
     rule = doc("CLAUDE.md")
     check("CLAUDE.md: a file that differs is settled with pull --replace and the backup, not with save alone",
           "pull --replace" in rule and "Profile backups" in rule and "show me the difference" not in rule)
@@ -191,7 +191,7 @@ def test_profile_texts():
           "file is used, or that there is no profile on the candidate's portal yet, does not stop the run. Helpers never run it."
           in doc("Run Notes", "BATCH_RUN.md"))
     b = doc("0b - Profile.txt")
-    check("0b asks about a profile started on the page before it builds a new one", "Is your profile already on your portal (started on its My profile page, or uploaded from another computer)?" in b
+    check("0b asks about a profile started on the page before it builds a new one", "Is your profile already on your portal (started on its Marketing profile page, or uploaded from another computer)?" in b
           and b.find("Is your profile already on your portal") < b.find("you will create") and "Did you start your profile" not in b)
     check("0b fills in a profile started on the page and saves its sections", "fill only" in b and b.find("fill only") < b.find("2. RESUME"))
     # Inside setup the detour connects only: 0b's own pull must be the one that creates the file, and a file created by any
@@ -207,7 +207,7 @@ def test_profile_texts():
     check("0b: an existing profile inside setup returns to setup's next step", "go back to the setup step that comes next"
           in b[before:asked])
     check("0b sends the upload of a not-connected candidate to /check-setup", "/check-setup after /connect" in b)
-    check("/profile does not refuse a profile started on the page", "My profile page" in read("profile"))
+    check("/profile does not refuse a profile started on the page", "Marketing profile page" in read("profile"))
     check("setup handles a file that differs after connecting", "CLAUDE.md" in doc("0 - Setup.txt"))
     check("README.md lists the profile tool", "`Tools/profile_tool.py`" in doc("README.md"))
     for parts in (("2 - Vendor Call Assistant.txt",), ("3 - Resume Generator.txt",), ("4 - Recruiter Follow-up Email.txt",)):
