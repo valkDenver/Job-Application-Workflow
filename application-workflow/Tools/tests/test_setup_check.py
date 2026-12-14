@@ -438,14 +438,17 @@ def test_connect_skill_text():
         return
     t = open(skill, encoding="utf-8").read()
     check("skill has a description", re.search(r"^description: \S.{10,}", t, re.M) is not None)
-    check("asks for the portal address from the welcome message", "welcome message" in t and "address" in t)
+    check("sends me to the portal from the welcome message, without asking for the address", "welcome message" in t
+          and "Do not ask me to type the address" in t and "Ask me for the portal address" not in t)
     check("runs setup_check --connect", "python Tools/setup_check.py --connect" in t and "python3" in t)
     check("never asks to paste into the chat", re.search(r"never (ask me to )?paste", t, re.I) is not None
           and "Ctrl+V" not in t and "paste it here" not in t.lower())
     check("runs Dice doctor when ../dice-auto-apply exists", "../dice-auto-apply" in t and "dice_apply.py doctor" in t)
     check("offers to remove PLATFORM_* variables on a yes", "NOTE:" in t and "PLATFORM_URL" in t and "PLATFORM_KEY" in t
           and re.search(r"[^a-z]yes[^a-z]", t, re.I) is not None)
-    check("git clone detected by a command, and a failed pull stops", "rev-parse --is-inside-work-tree" in t and re.search(r"git pull. fails, STOP", t) is not None)
+    check("no update step: the session start already updates the copy", "git pull" not in t and "UPDATE." not in t)
+    check("steps run 1 to 5, and old settings carry on with Dice (step 4)", all(f"{n}. " in t for n in range(1, 6)) and "6. " not in t
+          and "carry on with step 4" in t and "4. DICE." in t)
     check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "could not be found", "Click Connect my tools again, then say done.",
           "does not hold your setup text", "not supported on this system", "Anything else")))
     check("old settings are tidy-up, no restart", "no longer used" in t and "quit Claude Desktop" not in t and "wins" not in t)
