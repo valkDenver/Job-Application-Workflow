@@ -155,7 +155,7 @@ Open the portal address from your welcome message in your browser and sign in wi
 ## Connecting your tools (/connect)
 
 Claude's modules and Dice auto-apply work on your portal: each tracker step is sent there. They need to be connected once on each computer (the person who onboarded you sends the portal address in a welcome message):
-1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks for the portal address, then asks you to sign in to the portal in your browser and click **Connect my tools**; the portal copies the setup for you.
+1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks you to open your portal in your browser and sign in and click **Connect my tools**; the portal copies the setup for you.
 2. Go back to Claude and say **done**. Claude reads the setup from your clipboard itself (never paste it into the chat) and says `CONNECTED: as <you> (<n> jobs, ...)`. On a Mac, `/connect` uses `python3`.
 3. If Dice auto-apply is installed next to this folder, `/connect` also runs its health check.
 

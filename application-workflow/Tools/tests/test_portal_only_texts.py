@@ -23,7 +23,7 @@ REAL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(com|org|net)\b)[A-Za-
 # (file relative to the repository, exact text): the reason it may stay
 ALLOWED = {
     ("application-workflow/Tools/setup_check.py", "google drive"): "connect()'s first-connect refusal 'is Google Drive running?' (decision 3)",
-    ("application-workflow/.claude/skills/connect/SKILL.md", "google drive"): "step 4's first-connect branch: 'start Google Drive' (decision 3)",
+    ("application-workflow/.claude/skills/connect/SKILL.md", "google drive"): "step 3's first-connect branch: 'start Google Drive' (decision 3)",
     ("application-workflow/Tools/tracker_server.py", "open in excel"): "the strings of a file removed in step 3 (it only refuses now)",
     ("application-workflow/Tools/tracker_server.py", "the tracker viewer"): "the strings of a file removed in step 3 (it only refuses now)",
 }
