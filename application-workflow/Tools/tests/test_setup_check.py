@@ -454,7 +454,7 @@ def test_connect_skill_text():
     check("each REFUSED reason has its own handling", all(x in t for x in ("Your Excel tracker changed", "could not be found", "Click Connect my tools again, then say done.",
           "does not hold your setup text", "not supported on this system", "Anything else")))
     check("old settings are tidy-up, no restart", "no longer used" in t and "quit Claude Desktop" not in t and "wins" not in t)
-    check("restart advice dropped; /setup carry-on kept", "say the setup line again" in t)
+    check("restart advice dropped; inside /setup the setup goes on by itself", "the setup goes on by itself" in t and "say the setup line again" not in t)
     check("clipboard-not-setup branch is bounded to twice", re.search(r"does not hold your setup text.{0,300}At most twice", t, re.S) is not None)
     check("could-not-be-found: asks for the path, retries with --tracker, at most twice",
           re.search(r"could not be found.{0,700}--tracker.{0,500}At most twice", t, re.S) is not None and "Google Drive" in t)

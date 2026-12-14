@@ -5,6 +5,9 @@
 Task 3's tests import make_repos from here, so the tests only run under __main__.
 """
 import contextlib, io, os, shutil, socket, stat, subprocess, sys, tempfile, threading, time
+# A run from inside a git hook inherits GIT_DIR and friends, which would point every git command below at the outer repository
+for _k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_PREFIX"):
+    os.environ.pop(_k, None)
 os.environ["TRACKER_BACKEND"] = "excel"  # the rule for every test file (test_db_mode); these tests run no tracker tool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -169,7 +172,7 @@ def test_untracked_file_in_the_way():
         push_main(owner, {name: "the owner's\n"}, "Adds new.txt")
         before = state(cand)
         line = S.update(cand)
-        check("untracked in the way: the line", line == S.OFFLINE.format(reason="git refused the update",
+        check("untracked in the way: the line", line == S.REFUSED.format(
                                                                          version=S.version(cand)), line)
         check("untracked in the way: still X", read(cand, name) == "X")
         check("untracked in the way: nothing moved", state(cand) == before)
@@ -490,6 +493,16 @@ def test_unknown_argument():
         S.repo_root, S.update = saved
     check("arguments: nothing was looked at", asked == [], asked)
 
+
+
+def test_no_tracked_file_is_ignored():
+    """No file git tracks is also matched by .gitignore: an update would change a file the ignore rules say is the candidate's own."""
+    root = S.repo_root(S.TOOLS)
+    if not root:
+        print("  note: not a git clone, skipped")
+        return
+    code, out = S.git(root, "ls-files", "--cached", "--ignored", "--exclude-standard")
+    check("no tracked file is ignored", code == 0 and out == "", out[:500])
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

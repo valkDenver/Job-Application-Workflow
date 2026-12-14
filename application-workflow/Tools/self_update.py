@@ -25,6 +25,8 @@ OFF_NOT_GIT = "Workflow updates are off: this copy is not a git clone (README, G
 WAITING = "Workflow update waiting: you changed {files}. Type /check-setup."
 PAUSED = "Workflow updates paused: this copy and the latest version have gone different ways. Ask the person who onboarded you."
 OFFLINE = "Could not check for workflow updates ({reason}); working on {version}."
+REFUSED = ("Workflow update not applied: git refused it; working on {version}. Close any file open from this folder and start "
+           "a new session; if it happens again, ask the person who onboarded you.")
 
 STATUS_ON = "workflow updates: on (main, version {version})"
 STATUS_WAITING = "workflow updates: waiting (you changed {files})"
@@ -128,13 +130,13 @@ def _update(repo):
     if code == 1:
         return PAUSED
     if code != 0:
-        return OFFLINE.format(reason="git refused the update", version=old)
+        return REFUSED.format(version=old)
     files = changed(repo)
     if files:
         return WAITING.format(files=files_text(files))
     code, _out = git(repo, "merge", "--ff-only", "--quiet", remote_ref, timeout=MERGE_TIMEOUT)
     if code != 0:
-        return OFFLINE.format(reason="git refused the update", version=version(repo))
+        return REFUSED.format(version=version(repo))
     _code, count = git(repo, "rev-list", "--count", "%s..%s" % (head, target))
     _code, subject = git(repo, "log", "-1", "--format=%s")
     return UPDATED.format(old=old, new=version(repo), count=count or "?", subject=subject)

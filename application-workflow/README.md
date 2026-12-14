@@ -52,6 +52,7 @@ The check gives Claude one line, and Claude tells you when it matters. `python T
 | `Workflow update waiting: you changed <files>. Type /check-setup.` | A file of the workflow was changed on your computer, so a new version is not installed and your change is kept. Ask the person who onboarded you; updates start again when the file is back as it came |
 | `Workflow updates paused: this copy and the latest version have gone different ways. Ask the person who onboarded you.` | Your copy cannot move forward to the latest version. Nothing was changed; ask the person who onboarded you |
 | `Could not check for workflow updates (<reason>); working on <version>.` | No internet, or no answer in 15 seconds. You go on working with the version you have; the next session checks again |
+| `Workflow update not applied: git refused it; working on <version>. ...` | Usually a file from this folder is open (close it and start a new session), or one of your own files is where the update adds one. Nothing was changed; if it happens again, ask the person who onboarded you |
 
 **A copy you cloned earlier** (it follows `main`): run `git pull` once in the repository folder (the one that holds `application-workflow`). From the next session on, updates arrive by themselves. A copy that was moved to the old `release` branch is left alone (its `workflow updates:` line says `off (branch release: ...)`): ask the person who onboarded you to move it back to `main`.
 

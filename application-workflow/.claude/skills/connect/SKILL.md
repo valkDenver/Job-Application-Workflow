@@ -28,7 +28,7 @@ If I said "disconnect", go to DISCONNECT at the end instead.
 OLD SETTINGS. Tell me in plain words that my older settings (the `PLATFORM_URL`, `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY` user variables) are no longer used, because this connection replaces them, and offer to remove them as a tidy-up. Only on my yes:
    - Windows: run `[Environment]::SetEnvironmentVariable('PLATFORM_URL',$null,'User')` and the same for `PLATFORM_CLIENT_ID`, `PLATFORM_CLIENT_SECRET` and `PLATFORM_KEY`.
    - Mac: they live in my shell profile (`~/.zshrc` or `~/.bash_profile`). Do not edit it; tell me which lines to remove (the ones that set those four names), and wait for me.
-   No restart is needed for my tools; the connection is already in use. Then carry on with step 4. If I came here from /setup, tell me to say the setup line again to carry on.
+   No restart is needed for my tools; the connection is already in use. Then carry on with step 4. If I came here from /setup, the setup goes on by itself after these steps: never ask me to start it again.
    On my no, leave them; they are harmless.
 
 DISCONNECT. For a computer I stop using. Only on my clear yes: run `python Tools/setup_check.py --disconnect` and tell me its result (DISCONNECTED, or the REFUSED reason in plain words). It removes this computer's stored connection; my tracker stays on my portal, and my tools on this computer stop working until I type /connect again. Delete nothing else.
