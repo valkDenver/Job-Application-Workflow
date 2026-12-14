@@ -6,8 +6,8 @@
 @media (prefers-color-scheme:dark){:root{--bg:#14171c;--panel:#1d2128;--text:#e6e9ee;--mute:#9aa6b5;--line:#313845;--acc:#7aa2f7;--accbg:#242f47;--warn:#ff8a80;--warnbg:#3b2022;--ok:#6fd3a0}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
 header{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-header h1{font-size:16px;margin:0}header .sub{color:var(--mute);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-main{display:flex;flex-direction:column;height:calc(100vh - 49px)}
+header[hidden]{display:none}header h1{font-size:16px;margin:0}header .sub{color:var(--mute);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{display:flex;flex-direction:column;height:calc(100vh - var(--head,49px))}
 .filters{display:flex;flex-wrap:wrap;gap:5px 16px;align-items:flex-start;padding:6px 14px 8px;border-bottom:1px solid var(--line);background:var(--panel);max-height:45vh;overflow:auto}
 .filters.off{display:none}#reset.on{background:var(--acc);color:#fff}.filters .more{display:none}.filters.showmore .more{display:flex}.fg{display:flex;flex-direction:column;min-width:0}.fg.grow{flex:1 1 190px;min-width:160px;max-width:280px}.fg.end{align-self:flex-end}
 .filters label.f{margin:0 0 3px;font-size:11px}.filters select{width:auto;min-width:104px}.filters input[type=date]{width:124px}.filters input[type=number]{width:62px}.filters input,.filters select{padding:3px 6px}
@@ -78,7 +78,7 @@ pre.jd{white-space:pre-wrap;font:inherit;background:var(--panel);border:1px soli
 button.act,a.act{border:1px solid var(--acc);background:var(--accbg);color:var(--acc);border-radius:6px;padding:5px 10px;cursor:pointer;margin-right:6px}
 a.act{display:inline-block;text-decoration:none;font:400 13.33px system-ui,sans-serif;line-height:normal}
 a{color:var(--acc)}.count{color:var(--mute);font-size:12px;margin-bottom:8px}.empty{color:var(--mute);padding:24px;text-align:center}
-#welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:calc(100vh - 49px);text-align:center;padding:24px}
+#welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:calc(100vh - var(--head,49px));text-align:center;padding:24px}
 #welcome.drag{background:var(--accbg)}#welcome p{color:var(--mute);margin:0;max-width:460px}.err{color:var(--warn)}
 .badge.new{background:var(--ok);color:#fff}.nav{margin-bottom:10px}[hidden]{display:none!important}
 .ddb{min-width:170px;text-align:left;display:inline-flex;align-items:center;gap:6px;justify-content:space-between;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;cursor:pointer;max-width:260px}
@@ -154,6 +154,8 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 const $=id=>document.getElementById(id);
 const API=window.TRACKER_API||null;
 const PORTAL=!!(API&&API.mode==='portal');
+const NAV=PORTAL&&API.nav&&$('barTools')&&$('barMenu')?API.nav:null;  // the portal's bar: only when the portal sent nav and put the bar's two slots into the page
+if(NAV)document.documentElement.style.setProperty('--head',(NAV.height||52)+'px');
 const localDay=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 let portalFrom=localDay(),portalOldest='',dateT=null;  // portal mode (Phase 4): the list is loaded from this day on (Date from); today when the page opens
 const fromFor=(p,o)=>o&&(!p||p<o)?o:(p||'');  // the day the platform uses for p, given its oldest day o (183 days back)
@@ -219,7 +221,7 @@ function sheetRows(ws){const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,de
  return a.slice(1).map((r,i)=>[r,i+1]).filter(([r])=>r.some(c=>String(c).trim()!=='')).map(([r,ri])=>{const o={};h.forEach((k,i)=>{if(!k)return;let v=cellText(r[i]);
   if(k==='Resume Path'){const c=ws[XLSX.utils.encode_cell({r:rg.s.r+ri,c:rg.s.c+i})];if(c&&c.l&&c.l.Target){v=String(c.l.Target).trim();if(/^file:\/\/\//i.test(v)){v=v.replace(/^file:\/\/\//i,'');try{v=decodeURI(v)}catch{}}}}
   o[k]=v});return o})}
-const setSrc=t=>{$('src').textContent=t;$('src').title=t};
+const setSrc=t=>{$('src').textContent=t;$('src').title=t;barTip()};
 function showErr(m){$('err').textContent=m;if(!$('app').hidden)setSrc(m);else{$('welcome').hidden=false;$('app').hidden=true}}
 async function loadFile(file,quiet){try{$('err').textContent='';
  const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
@@ -254,22 +256,26 @@ async function apiLoad(quiet){if(PORTAL)return portalLoad(quiet);try{const r=awa
  const mt=+r.headers.get('X-Mtime');try{const sr=await fetch('/api/seen',{headers:apiHead(),cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}const f=new File([await r.blob()],API.name,{lastModified:Math.round(mt*1000)});const ok=await loadFile(f,quiet);
  if(ok){serverMtime=mt;$('autoNote').textContent=''}return ok}catch(e){$('autoNote').textContent='(helper not reachable)';if(!quiet)showErr('Could not reach the viewer helper: '+e.message);return false}}
 async function pollApi(){if(!autoOn||polling||document.hidden)return;if(PORTAL&&Date.now()-lastPoll<30000)return;lastPoll=Date.now();polling=true;try{const s=PORTAL?await portalPost('/api/stat',{}):await (await fetch('/api/stat',{headers:apiHead(),cache:'no-store'})).json();
- if((PORTAL?s.stamp:s.mtime)!==serverMtime)await apiLoad(true);else $('autoNote').textContent=''}catch{$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)'}finally{polling=false}}
-function startApi(){['open','open2'].forEach(i=>$(i).hidden=true);$('reload').hidden=false;$('autoL').hidden=false;setSrc('Loading '+API.name+' …');if(PORTAL)portalExtras();apiLoad(false)}
+ if((PORTAL?s.stamp:s.mtime)!==serverMtime)await apiLoad(true);else{$('autoNote').textContent='';barNote('');barTip()}}catch(e){$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)';barNote(e.status===401||e.status===403?DENIED:UNREACHABLE)}finally{polling=false}}
+function startApi(){['open','open2'].forEach(i=>$(i).hidden=true);$('reload').hidden=false;$('autoL').hidden=!!NAV;setSrc('Loading '+API.name+' …');if(PORTAL)portalExtras();apiLoad(false)}
 async function saveEdit(payload,okText){try{const r=await fetch('/api/edit',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(PORTAL?Object.assign({t:(shownJob===payload.job&&shownT)||jobT(payload.job)},payload):Object.assign({mtime:serverMtime},payload))});
  const o=await r.json();if(!o.ok){if(PORTAL&&o.current){shownT=o.current._t||shownT;toast(conflictText(payload,o.current),true,20000);apiLoad(true);return false}toast(o.message||o.error||'Could not save.',true);if(/saved by someone else/i.test(o.message||'')){toast('The workbook changed while you were editing. Your edits are still here: press Save again.',true);apiLoad(true)}return false}
  toast(okText||(PORTAL?'Saved ✓':'Saved to the workbook ✓'));editDirty=false;await markSeen(payload.job,true);await apiLoad(true);return true}catch(e){toast((PORTAL?'Could not reach the portal (reload the page; you may need to sign in again): ':'Could not reach the viewer helper: ')+e.message,true);return false}}
 
 /* ---------- portal mode: the platform serves this page for the signed-in candidate; rows and changes go to its JSON routes ---------- */
 let lastPoll=0,loadedAt=0,jdHits={q:'',ids:new Set()},searchT=null;const jdCache={};
+/* under the portal's bar (NAV): a failed poll or load is said in the bar's note, and Reload's tooltip is the source text and the last update time */
+const UNREACHABLE="Can't reach the portal. Reload the page",DENIED='Your access changed. Reload the page';
+const barNote=t=>{if(!NAV)return;$('barNote').textContent=t;$('barNote').hidden=!t};
+const barTip=()=>{if(NAV)$('reload').title=$('src').textContent+' \u00b7 checked '+new Date().toLocaleTimeString()};
 async function portalPost(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});
- let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
+ let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o)){const e=new Error((o&&o.error)||('HTTP '+r.status));e.status=r.status;throw e}return o}
 async function portalLoad(quiet){try{const t=await portalPost('/api/tracker',{from:portalFrom});if(staleList(t))return false;
  if(t.oldest){portalOldest=t.oldest;$('dDate').min=t.oldest}if((t.from||'')!==portalFrom){portalFrom=t.from||'';$('dDate').value=portalFrom}
  try{const sr=await fetch('/api/seen',{cache:'no-store'});if(sr.ok){const sj=await sr.json();apiSeen=sj.seen;apiBase=sj.base}}catch{}
  const cols=t.columns||[],ts=t.t||[];const nj=(t.rows||[]).map((r,i)=>{const o={};cols.forEach((c,k)=>{o[c]=r[k]==null?'':String(r[k])});o._t=ts[i]||0;return o}).filter(x=>x['Job ID']);nj.forEach(j=>{if(jdCache[j['Job ID']]!==undefined)j.jd=jdCache[j['Job ID']]});
- if(staleList(t))return false;const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}if(ok)$('q').placeholder=portalFrom?'Searching jobs found from '+portalFrom+'; move Date from back for older ones':'Searching all your jobs';return ok
- }catch(e){$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)';if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
+ if(staleList(t))return false;const ok=loadData(t.name||API.name,nj,'stamp:'+t.stamp,quiet);if(ok){serverMtime=t.stamp;loadedAt=t.loaded_at;$('autoNote').textContent='';if($('q').value.trim())portalSearch()}if(ok){barNote('');barTip()}if(ok)$('q').placeholder=portalFrom?'Searching jobs found from '+portalFrom+'; move Date from back for older ones':'Searching all your jobs';return ok
+ }catch(e){$('autoNote').textContent=PORTAL?'(portal not reachable: reload the page)':'(helper not reachable)';barNote(e.status===401||e.status===403?DENIED:UNREACHABLE);if(!quiet)showErr('Could not load your tracker: '+e.message);return false}}
 const jobT=id=>{const j=jobs.find(x=>x['Job ID']===id);return (j&&j._t)||loadedAt};
 async function loadJd(j,pre){const id=j['Job ID'];try{const o=await portalPost('/api/jd',{job:id});j.jd=jdCache[id]=String(o.description||'')}catch(e){j.jd=undefined;if(shownJob===id)pre.textContent='(could not load the description: '+e.message+')';return}
  if(shownJob===id)pre.textContent=j.jd||'(not available)'}
@@ -279,7 +285,7 @@ function conflictText(payload,cur){const lines=Object.keys(payload.set||{}).map(
  if(cur['Pipeline Status']!==undefined&&!('Pipeline Status' in (payload.set||{})))lines.push('Pipeline Status: now "'+cur['Pipeline Status']+'"');
  return 'Changed since you opened it, so nothing was saved. '+lines.join('; ')+'. Your typed values are still in the form: press Save again to keep them.'}
 async function portalGet(path){const r=await fetch(path,{headers:{'Accept':'application/json'},cache:'no-store'});
- let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o))throw new Error((o&&o.error)||('HTTP '+r.status));return o}
+ let o=null;try{o=await r.json()}catch{}if(!r.ok&&!(o&&'ok' in o)){const e=new Error((o&&o.error)||('HTTP '+r.status));e.status=r.status;throw e}return o}
 let connectBusy=false;
 async function connectTools(){if(connectBusy)return;connectBusy=true;try{const st=await portalGet('/api/connect');
  if(st.has_key&&!confirm('You are already connected on a computer; connecting here stops it working there. Go ahead?'))return;
@@ -289,9 +295,14 @@ async function connectTools(){if(connectBusy)return;connectBusy=true;try{const s
  catch{if(confirm('Could not copy it automatically. Show it?'))prompt('Your setup text. Copy all of it, then go back to Claude and say done:',o.setup);
   else toast('Not copied. Click Connect my tools again when you are ready.',true)}
  }catch(e){toast(e.message,true)}finally{connectBusy=false}}
-function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;$('reload').after(b);
- const x=document.createElement('button');x.textContent='Exclusions';x.id='exclBtn';x.className=$('reload').className;x.title='Vendors, recruiters and titles whose new jobs arrive skipped';x.onclick=e=>{e.stopPropagation();$('exclusions').hidden?openExcl():closeExcl()};b.after(x);
- const p=document.createElement('a');p.id='profileLink';p.href='/portal/profile';p.target='_blank';p.rel='noopener';p.textContent='My profile';p.className=$('reload').className;p.title='See and change your Candidate Profile';x.after(p);
+/* With the portal's bar: Filters and Reload go into its tools slot, then the note; Connect my tools and Exclusions go into its account menu, just
+   before Sign out (the menu's Marketing profile link is the portal's); only then is this page's own header hidden. Without it: all in the header. */
+function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;
+ const x=document.createElement('button');x.textContent='Exclusions';x.id='exclBtn';x.className=$('reload').className;x.title='Vendors, recruiters and titles whose new jobs arrive skipped';x.onclick=e=>{if(!NAV)e.stopPropagation();$('exclusions').hidden?openExcl():closeExcl()};
+ if(NAV){$('barTools').append($('ftoggle'),$('reload'));const n=document.createElement('span');n.id='barNote';n.setAttribute('role','status');n.hidden=true;$('barTools').append(n);
+  $('barSignout').before(b,x);document.querySelector('header').hidden=true}
+ else{$('reload').after(b);b.after(x)}
+ if(!NAV){const p=document.createElement('a');p.id='profileLink';p.href='/portal/profile';p.target='_blank';p.rel='noopener';p.textContent='Marketing profile';p.className=$('reload').className;p.title='See and change your Candidate Profile';x.after(p)}
  $('q').addEventListener('input',portalSearch)}
 
 async function saveCall(payload){try{const r=await fetch('/api/call',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},apiHead()),body:JSON.stringify(payload)});
@@ -304,10 +315,10 @@ const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('jobviewer',1);r.on
 const idbGet=async k=>{try{const d=await idb();return await new Promise(r=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch{return null}};
 const idbSet=async(k,v)=>{try{const d=await idb();d.transaction('k','readwrite').objectStore('k').put(v,k)}catch{}};
 async function pick(){if(API)return apiLoad(false);if(window.showOpenFilePicker){try{const[h]=await showOpenFilePicker({types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx','.xlsm']}}]});
-  handle=h;idbSet('h',h);$('reload').hidden=false;$('autoL').hidden=false;return loadFile(await h.getFile())}catch(e){if(e.name==='AbortError')return}}
+  handle=h;idbSet('h',h);$('reload').hidden=false;$('autoL').hidden=!!NAV;return loadFile(await h.getFile())}catch(e){if(e.name==='AbortError')return}}
  $('file').click()}
 async function reload(){if(API)return apiLoad(false);if(!handle)return pick();try{if(await handle.requestPermission({mode:'read'})!=='granted')return;await loadFile(await handle.getFile())}catch(e){showErr('Could not reload: '+e.message+' (close and reopen the workbook, or press Open workbook).')}}
-try{autoOn=localStorage.getItem('autoRefresh')!=='off'}catch{}
+try{autoOn=!!NAV||localStorage.getItem('autoRefresh')!=='off'}catch{}
 $('auto').checked=autoOn;
 $('auto').onchange=()=>{autoOn=$('auto').checked;$('autoNote').textContent='';try{localStorage.setItem('autoRefresh',autoOn?'on':'off')}catch{}};
 async function poll(){if(API)return pollApi();if(!autoOn||!handle||polling||document.hidden)return;polling=true;try{
@@ -319,7 +330,7 @@ setInterval(poll,5000);document.addEventListener('visibilitychange',poll);
 $('open').onclick=pick;$('open2').onclick=pick;$('reload').onclick=reload;
 $('file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value=''};
 ['dragover','dragleave','drop'].forEach(t=>document.body.addEventListener(t,e=>{e.preventDefault();$('welcome').classList.toggle('drag',t==='dragover');if(t==='drop'&&e.dataTransfer.files[0]&&!PORTAL)loadFile(e.dataTransfer.files[0])}));
-(async()=>{if(API){startApi();return}handle=await idbGet('h');if(handle){$('reload').hidden=false;$('autoL').hidden=false;setSrc('Last workbook: '+handle.name+' — press Reload');try{if(await handle.queryPermission({mode:'read'})==='granted')loadFile(await handle.getFile())}catch{}}})();
+(async()=>{if(API){startApi();return}handle=await idbGet('h');if(handle){$('reload').hidden=false;$('autoL').hidden=!!NAV;setSrc('Last workbook: '+handle.name+' — press Reload');try{if(await handle.queryPermission({mode:'read'})==='granted')loadFile(await handle.getFile())}catch{}}})();
 
 /* ---------- filters, list, detail ---------- */
 function buildFilters(){for(const k in state)state[k].clear();hasInd=fields.includes('Industry');['gInd','gFit','gNeed'].forEach(i=>$(i).hidden=!hasInd);
@@ -364,6 +375,7 @@ const G={'Overview':['Job Title','Company','Staffing Company','Location / Work A
 /* ---------- helpers: select/navigate, copy, contact links, saved filters, new-since-last-visit ---------- */
 const saveSeen=()=>{try{localStorage.setItem(fileKey,JSON.stringify([...seen]))}catch{}};
 let apiBase=null,editDirty=false,shownJob=null,shownT=0;
+window.addEventListener('beforeunload',e=>{if(editDirty){e.preventDefault();e.returnValue=''}});  // every mode: the browser asks before a page with unsaved edits is left (a tab in the portal's bar, a reload)
 function baselineCheck(auto){
  let base=API?(apiBase||{}):(()=>{try{return JSON.parse(localStorage.getItem('base:'+fileKey))||{}}catch{return {}}})();
  const nb={};
@@ -562,7 +574,7 @@ addEventListener('resize',()=>{if(!$('indPanel').hidden)openInd()});
 // Exclusions (portal): the candidate's lists; new feed jobs that match arrive SKIPPED (the portal's exclusions.py)
 const EXCL=[['emails','Vendor emails','name@vendor.com or @vendor.com'],['companies','Vendor companies','Company name'],['titles','Job titles','A word or phrase, e.g. QA'],['recruiters','Recruiter names','Full name']];
 let exclLists=null,exclFocus=null;
-function placeExcl(){const P=$('exclusions'),r=$('exclBtn').getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
+function placeExcl(){const P=$('exclusions');const a=NAV&&$('barMenu').hidden?$('barAccount'):$('exclBtn'),r=a.getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
 async function openExcl(){const P=$('exclusions');placeExcl();
  if(!exclLists){$('exclList').textContent='';$('exclList').appendChild(el('p','sec','Loading…'));P.hidden=false;
   try{const r2=await fetch('/api/exclusions',{cache:'no-store'});const o=await r2.json();if(!r2.ok)throw new Error(o.error||('HTTP '+r2.status));exclLists=o.lists}
