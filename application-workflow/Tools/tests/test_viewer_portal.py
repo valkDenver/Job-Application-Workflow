@@ -165,6 +165,10 @@ def main():
           and "||$('exclBtn'),r=a.getBoundingClientRect();" in code)
     check("when a load leaves no job open, there are no unsaved edits left to ask about (no Leave site? on a bar tab or Sign out)",
           "else{editDirty=false;$('detail').replaceChildren(el('div','empty','Select a job to see its details and full description.'))}" in code)
+    check("a recruiter's email or phone link opens outside this page, so a click with unsaved edits never asks Leave site?"
+          " (and a web mail handler cannot replace the viewer)",
+          "a.href=(isMail?'mailto:':'tel:')+(isMail?m[0]:m[0].replace(/[^\\d+]/g,''));a.target='_blank';a.rel='noopener';" in code
+          and code.count("'mailto:'") == 1 and code.count("'tel:'") == 1)
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1

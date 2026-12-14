@@ -533,7 +533,7 @@ const MODS=[['2','Vendor Call Assistant'],['3','Resume Generator'],['4','Recruit
 function modRow(j){const r=el('div','row');r.style.margin='0 0 2px';MODS.forEach(([n,name])=>{const b=el('button','lnk','Copy Module '+n+' command');b.title=name;
  b.onclick=()=>{markSeen(j['Job ID']);copyText('Run Module '+n+' ('+name+') for '+j['Job ID'],b)};r.appendChild(b)});return r}
 function linkContact(c,k,v){const isMail=k==='Recruiter Email';const m=real(v)&&v.match(isMail?/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/:/\+?\d[\d\s().-]{5,}\d/);
- if(!m){c.textContent=v;return}const a=el('a','',m[0]);a.href=(isMail?'mailto:':'tel:')+(isMail?m[0]:m[0].replace(/[^\d+]/g,''));
+ if(!m){c.textContent=v;return}const a=el('a','',m[0]);a.href=(isMail?'mailto:':'tel:')+(isMail?m[0]:m[0].replace(/[^\d+]/g,''));a.target='_blank';a.rel='noopener';  // not in this page: the leave guard stays quiet, and a web mail handler cannot replace the viewer
  c.append(v.slice(0,m.index),a,v.slice(m.index+m[0].length))}
 const FKEY='filters';
 let filtersOpen=true;try{filtersOpen=localStorage.getItem('filtersOpen')!=='off'}catch{}
