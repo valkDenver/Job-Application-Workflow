@@ -93,7 +93,7 @@ def main():
           "b.textContent='Connect my tools'" in code and "Get a key for my tools" not in code and "/api/tool-key" not in code and "function getKey(" not in code)
     check("connect asks GET /api/connect first, then confirms with the exact text only when a key exists",
           "portalGet('/api/connect')" in code and "if(st.has_key&&!confirm('You are already connected on a computer; connecting here stops it working there. Go ahead?'))return;" in code
-          and code.index("portalGet('/api/connect')") < code.index("portalPost('/api/connect',{})"))
+          and 0 <= code.find("portalGet('/api/connect')") < code.find("portalPost('/api/connect',{})"))
     check("connect copies the setup text and toasts the exact success text",
           "navigator.clipboard.writeText(o.setup)" in code and "toast('Copied. Go back to Claude and say done.')" in code)
     check("cancelling Show it toasts that nothing was copied",
@@ -110,10 +110,10 @@ def main():
           "let connectBusy=false;" in code and "if(connectBusy)return;connectBusy=true;" in code and "finally{connectBusy=false}" in code)
     check("a response without the setup text copies nothing and shows an error",
           "if(typeof o.setup!=='string'||!o.setup.startsWith('candidate-platform-setup:')){toast('The portal did not return the setup text. Try again.',true);return}" in code
-          and code.index("o.setup.startsWith(") < code.index("navigator.clipboard.writeText(o.setup)"))
+          and 0 <= code.find("o.setup.startsWith(") < code.find("navigator.clipboard.writeText(o.setup)"))
     check("without the bar, portal mode links to Marketing profile, built next to the Exclusions button",
           "x.id='exclBtn'" in code and "id='profileLink'" in code.replace('"', "'") and "'/portal/profile'" in code
-          and code.index("profileLink") > code.index("x.id='exclBtn'"))
+          and code.find("profileLink") > code.find("x.id='exclBtn'") >= 0)
     check("the link is made only in portal code", len(re.findall(r"/portal/profile", s)) == 1)
     check("that link opens in a new tab (under the bar the portal's menu has the link, and the page asks before leaving)",
           "p.href='/portal/profile';p.target='_blank';p.rel='noopener';" in code)
@@ -129,7 +129,8 @@ def main():
     check("Connect my tools and Exclusions go just before the portal's Sign out, wherever the tools slot is",
           "$('barSignout').before(b,x)" in code and "lastElementChild" not in code)
     check("the buttons are in the bar before the viewer's header is hidden",
-          code.index("$('barTools').append($('ftoggle'),$('reload'))") < code.index("document.querySelector('header').hidden=true"))
+          0 <= code.find("$('barTools').append($('ftoggle'),$('reload'))") < code.find("document.querySelector('header').hidden=true")
+          and 0 <= code.find("$('barSignout').before(b,x)") < code.find("document.querySelector('header').hidden=true"))
     check("the profile link is made only without the bar, and reads Marketing profile",
           "if(!NAV){const p=document.createElement('a');p.id='profileLink';" in code and "p.textContent='Marketing profile'" in code
           and "My profile" not in s)
@@ -153,11 +154,17 @@ def main():
           and '<main id="app"' in s and s.count('id="app"') == 1 and 'id="main"' not in s)
     check("the note is a status region, hidden until there is something to say, and is the tools slot's last child",
           "n.setAttribute('role','status');n.hidden=true;$('barTools').append(n);" in code
-          and code.index("$('barTools').append($('ftoggle'),$('reload'))") < code.index("$('barTools').append(n);"))
+          and 0 <= code.find("$('barTools').append($('ftoggle'),$('reload'))") < code.find("$('barTools').append(n);"))
     check("without the bar the two buttons stay in the viewer's header, after Reload",
           "else{$('reload').after(b);b.after(x)}" in code)
     check("the Exclusions panel is placed against the portal's account button while its own button sits in the closed menu",
-          "const a=NAV&&$('barMenu').hidden?$('barAccount'):$('exclBtn'),r=a.getBoundingClientRect();" in code)
+          "const a=(NAV&&$('barMenu').hidden&&$('barAccount'))||$('exclBtn'),r=a.getBoundingClientRect();" in code)
+    check("a bar without Sign out or the account button does not stop the page: the two buttons go to the menu's end, the panel to its own button",
+          "if($('barSignout'))$('barSignout').before(b,x);else $('barMenu').append(b,x);" in code
+          and 0 <= code.find("else $('barMenu').append(b,x);") < code.find("document.querySelector('header').hidden=true")
+          and "||$('exclBtn'),r=a.getBoundingClientRect();" in code)
+    check("when a load leaves no job open, there are no unsaved edits left to ask about (no Leave site? on a bar tab or Sign out)",
+          "else{editDirty=false;$('detail').replaceChildren(el('div','empty','Select a job to see its details and full description.'))}" in code)
     if FAIL:
         print("FAILED:\n  " + "\n  ".join(FAIL))
         return 1

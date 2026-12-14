@@ -244,7 +244,7 @@ function loadData(name,nj,sig,quiet){try{
  if(same)[...picked].forEach(i=>{if(!cnt[i])picked.delete(i)});else picked.clear();
  const sj=prevId!==null?jobs.find(j=>j['Job ID']===prevId):null;selected=sj?sj._k:null;
  $('welcome').hidden=true;$('app').hidden=false;$('ftoggle').hidden=false;applyFiltersOpen();buildFilters();restoreFilters();if(moreActive())moreOpen=true;render();
- if(sj){if(!(editDirty&&shownJob===sj['Job ID']))show(sj)}else $('detail').replaceChildren(el('div','empty','Select a job to see its details and full description.'));
+ if(sj){if(!(editDirty&&shownJob===sj['Job ID']))show(sj)}else{editDirty=false;$('detail').replaceChildren(el('div','empty','Select a job to see its details and full description.'))}
  lastSig=sig;$('reload').hidden=false;if(!API&&!window.showOpenFilePicker){$('reload').textContent='Reload (re-select file)';$('reload').title='This browser cannot re-read the file by itself: choose the same workbook again, or drag it onto the page.';const t=$('src').textContent;if(!/re-select/.test(t))setSrc(t+' · after each run: Reload, then pick the file again')}return true
  }catch(e){if(quiet){$('autoNote').textContent='(file busy, retrying)';return false}showErr((PORTAL?'Could not show your tracker: ':'Could not read the workbook: ')+e.message);return false}}
 
@@ -300,7 +300,7 @@ async function connectTools(){if(connectBusy)return;connectBusy=true;try{const s
 function portalExtras(){const b=document.createElement('button');b.textContent='Connect my tools';b.className=$('reload').className;b.onclick=connectTools;
  const x=document.createElement('button');x.textContent='Exclusions';x.id='exclBtn';x.className=$('reload').className;x.title='Vendors, recruiters and titles whose new jobs arrive skipped';x.onclick=e=>{if(!NAV)e.stopPropagation();$('exclusions').hidden?openExcl():closeExcl()};
  if(NAV){$('barTools').append($('ftoggle'),$('reload'));const n=document.createElement('span');n.id='barNote';n.setAttribute('role','status');n.hidden=true;$('barTools').append(n);
-  $('barSignout').before(b,x);document.querySelector('header').hidden=true}
+  if($('barSignout'))$('barSignout').before(b,x);else $('barMenu').append(b,x);document.querySelector('header').hidden=true}
  else{$('reload').after(b);b.after(x)}
  if(!NAV){const p=document.createElement('a');p.id='profileLink';p.href='/portal/profile';p.target='_blank';p.rel='noopener';p.textContent='Marketing profile';p.className=$('reload').className;p.title='See and change your Candidate Profile';x.after(p)}
  $('q').addEventListener('input',portalSearch)}
@@ -574,7 +574,7 @@ addEventListener('resize',()=>{if(!$('indPanel').hidden)openInd()});
 // Exclusions (portal): the candidate's lists; new feed jobs that match arrive SKIPPED (the portal's exclusions.py)
 const EXCL=[['emails','Vendor emails','name@vendor.com or @vendor.com'],['companies','Vendor companies','Company name'],['titles','Job titles','A word or phrase, e.g. QA'],['recruiters','Recruiter names','Full name']];
 let exclLists=null,exclFocus=null;
-function placeExcl(){const P=$('exclusions');const a=NAV&&$('barMenu').hidden?$('barAccount'):$('exclBtn'),r=a.getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
+function placeExcl(){const P=$('exclusions');const a=(NAV&&$('barMenu').hidden&&$('barAccount'))||$('exclBtn'),r=a.getBoundingClientRect();P.style.left=Math.max(4,Math.min(r.left,innerWidth-350))+'px';P.style.top=(r.bottom+4)+'px'}
 async function openExcl(){const P=$('exclusions');placeExcl();
  if(!exclLists){$('exclList').textContent='';$('exclList').appendChild(el('p','sec','Loading…'));P.hidden=false;
   try{const r2=await fetch('/api/exclusions',{cache:'no-store'});const o=await r2.json();if(!r2.ok)throw new Error(o.error||('HTTP '+r2.status));exclLists=o.lists}
