@@ -1,5 +1,5 @@
 CANDIDATE PROFILE — TEMPLATE
-Build it by saying "Build my profile" (or typing /profile) in Claude Code. It is kept on your portal, and the "Candidate Profile - <Your_Name>.txt" file in this folder is a copy of it, so change it on your portal's My profile page or with /check-setup, never by editing the file by hand. Prompt 2 (Vendor Call Assistant), Prompt 3 (Resume Generator) and Prompt 4 (Recruiter Follow-up Email) all use it.
+Build it by saying "Build my profile" (or typing /profile) in Claude Code. It is kept on your portal, and the "Candidate Profile - <Your_Name>.txt" file in this folder is a copy of it, so change it on your portal's Marketing profile page or with /check-setup, never by editing the file by hand. Prompt 2 (Vendor Call Assistant), Prompt 3 (Resume Generator) and Prompt 4 (Recruiter Follow-up Email) all use it.
 Everything here is treated as fact. Prompt 3 never changes your name, contact details, employers, titles, dates, or domains, so enter them exactly as you want them to appear on your resume.
 List employers with the MOST RECENT FIRST. Add or remove employer blocks as needed (the prompt supports any number; five is the usual maximum for a three-page resume). Leave unused employer blocks completely empty, or delete them.
 
