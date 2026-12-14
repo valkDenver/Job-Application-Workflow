@@ -21,7 +21,7 @@ If I said "disconnect", go to DISCONNECT at the end instead.
      - Anything else: repeat the message to me in plain words and stop.
    - If it also prints a line starting `NOTE:` about older settings (`PLATFORM_*` user environment variables), go to OLD SETTINGS below.
 
-4. DICE. Only if the folder `../dice-auto-apply` exists: run `python Tools/dice_apply.py doctor` from that folder (`python3` on a Mac) and tell me in one or two lines whether it is fine or what it needs. If it does not exist, skip this and say nothing about it.
+4. DICE. Only if the folder `../dice-auto-apply` exists: run `python Tools/dice_apply.py doctor` from that folder (`python3` on a Mac). If it lists nothing to fix, say in one line that Dice auto-apply is ready. If it lists anything to fix, say only this, in one line: Dice auto-apply needs its one-time setup on this computer; if I use it, I open the `dice-auto-apply` folder in Claude and say "set up Dice auto apply". Do not list doctor's lines, commands or settings, and do not guess why they appear. If the folder does not exist, skip this and say nothing about it.
 
 5. FINISH. Run `python Tools/setup_check.py` and tell me in one line that my tracker is now on the portal and new jobs arrive there on their own after each search run. Remind me to open the portal address from my welcome message to see and update my jobs.
 
