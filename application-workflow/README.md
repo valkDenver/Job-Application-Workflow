@@ -21,10 +21,10 @@ There is no Module 01 here: the job search is run by the person who onboarded yo
 
 You need the welcome message from the person who onboarded you: it has your portal's address, and your email is already on its sign-in list.
 
-1. **Claude.** Install the Claude desktop app ([claude.ai/download](https://claude.ai/download)) and sign in. Its **Code** tab (Claude Code), which you use for everything below, needs a paid plan that includes Claude Code (Pro or Max for individuals; Team and Enterprise seats include it too).
-2. **Git.** Windows: install Git for Windows from [git-scm.com/download/win](https://git-scm.com/download/win) (the default options are fine), then close any open PowerShell window so the next one finds `git`. Mac: open Terminal, type `git --version` and accept the offer to install the Command Line Tools. Git fetches this folder and keeps it up to date ([Getting updates](#getting-updates)).
-3. **Python 3.9 or later** from [python.org](https://www.python.org). On Windows, tick "Add to PATH" in the installer.
-4. **This folder.** Open a new terminal (Windows: PowerShell; Mac: Terminal). It starts in your home folder. Run:
+1. **Git.** Windows: install Git for Windows from [git-scm.com/download/win](https://git-scm.com/download/win) (the default options are fine). Mac: open Terminal (Cmd+Space, type Terminal), type `git --version` and accept the offer to install the Command Line Tools. Git fetches this folder and keeps it up to date ([Getting updates](#getting-updates)).
+2. **Python 3.9 or later** from [python.org](https://www.python.org). On Windows, if the installer shows an "Add python.exe to PATH" box, tick it.
+3. **Claude.** Install the Claude desktop app ([claude.ai/download](https://claude.ai/download)) and sign in. Its **Code** tab (Claude Code), which you use for everything below, needs a paid plan that includes Claude Code (Pro or Max for individuals; Team and Enterprise seats include it too). If the app was already open while you installed Git or Python, quit it completely (on Windows also from the icons by the clock) and open it again, so it finds them.
+4. **This folder.** Open a new terminal (Windows: Start menu, type PowerShell; Mac: Cmd+Space, type Terminal). It starts in your home folder. Run:
    ```
    git clone https://github.com/valkDenver/Job-Application-Workflow.git
    ```
@@ -37,7 +37,7 @@ You need the welcome message from the person who onboarded you: it has your port
    4. offers to build your Candidate Profile now or later (it is needed before your first resume or email);
    5. connects your tools to your portal (`/connect`, see [Connecting your tools](#connecting-your-tools-connect)): you sign in to the portal, click **Connect my tools** and say "done";
    6. checks Gmail (optional: Module 04 uses it to create drafts);
-   7. runs the check once more. Setup is done when its tracker line says you are on your portal; a Word or LibreOffice line and a profile you chose to build later may still say FIX.
+   7. runs the check once more. Setup is done when its tracker line says you are on your portal; a Word or LibreOffice line and a profile you chose to build later may still say FIX; Claude helps you with anything else that says FIX.
 
    Run `python Tools/setup_check.py` (Mac: `python3`; Windows: `py` if `python` is not found) any time something seems wrong.
 
@@ -57,7 +57,7 @@ Never share your profile or a downloaded copy of your tracker; they contain pers
 
 ## Getting updates
 
-A copy cloned as in [Quick path](#quick-path) step 2 follows the `main` branch and updates itself. Each time you start a new session in Claude Code in this folder, `Tools/self_update.py` looks for the latest version and moves your copy forward to it. It only moves forward: it never changes back or replaces a file you changed, and it never touches your own files (your portal connection, your Candidate Profile, your resumes). The first time you open the folder, Claude Code may ask whether you trust it; say yes (the update check is part of this folder's settings). Continuing an earlier session does not check again.
+A copy cloned as in [Quick path](#quick-path) step 4 follows the `main` branch and updates itself. Each time you start a new session in Claude Code in this folder, `Tools/self_update.py` looks for the latest version and moves your copy forward to it. It only moves forward: it never changes back or replaces a file you changed, and it never touches your own files (your portal connection, your Candidate Profile, your resumes). The first time you open the folder, Claude Code may ask whether you trust it; say yes (the update check is part of this folder's settings). Continuing an earlier session does not check again.
 
 The check gives Claude one line, and Claude tells you when it matters. `python Tools/setup_check.py` (Mac: `python3`) shows the state at any time on its `workflow updates:` line.
 
@@ -73,7 +73,7 @@ The check gives Claude one line, and Claude tells you when it matters. `python T
 
 **A copy you cloned earlier** (it follows `main`): run `git pull` once in the repository folder (the one that holds `application-workflow`). From the next session on, updates arrive by themselves. A copy that was moved to the old `release` branch is left alone (its `workflow updates:` line says `off (branch release: ...)`): ask the person who onboarded you to move it back to `main`.
 
-**A ZIP copy** does not update itself. Download it again, move your profile and `Resumes` folder across and type `/connect` again; or clone the repository as in Quick path step 2 and do the same once, and updates then arrive by themselves.
+**A ZIP copy** does not update itself. Download it again and type `/connect` again (your profile comes from your portal, and your resumes are in `Documents/Job Application Workflow/Resumes`, outside this folder, so nothing needs moving); or clone the repository as in Quick path step 4 and do the same once, and updates then arrive by themselves.
 
 ## Your jobs
 
@@ -162,7 +162,7 @@ Type these starters in Claude Code's Code tab, opened in this folder. The files 
 
 Open the portal address from your welcome message in your browser, press **Sign in to your portal** and sign in with your email: a one-time code arrives by email from Cloudflare, which guards the portal (look in spam if it does not arrive within a minute). It shows your tracker and saves your changes straight away.
 
-- **Where things are:** the tabs at the top are your jobs and, if the person who onboarded you turned it on, **Training**. **Connect my tools** and **Exclusions** are buttons at the top right, beside your name (on a phone, in the menu under your name). The menu under your name has **Marketing profile** and **Sign out**.
+- **Where things are:** the tabs at the top are your jobs and, if the person who onboarded you turned it on, **Training**. **Connect my tools** and **Exclusions** are buttons at the top right, beside your name (on a phone or in a narrow browser window, in the menu under your name). The menu under your name has **Marketing profile** and **Sign out**.
 
 - **Editing:** change your tracker only here or through the modules. Mark a job APPLIED here yourself, right after you apply (Dice auto-apply marks its own); Claude will not do it for you. Open a job and use its **Edit** panel: mark SHORTLIST, mark APPLIED today, skip or reopen a job (with a reason), set the applied and follow-up dates, set the Resume Path, fix the recruiter name, email and phone, and add a dated note. It refreshes itself when a module updates the tracker.
 - **Unseen jobs:** every job starts as unseen. A job counts as seen only when you act on it: change its status, skip it, mark it SHORTLIST or APPLIED, edit its dates, recruiter, resume path or notes, pick it, copy a module command for it, or press "Mark seen". Merely opening a job does not count. The "Only unseen" filter works as your inbox.
@@ -175,7 +175,7 @@ Open the portal address from your welcome message in your browser, press **Sign 
 ## Connecting your tools (/connect)
 
 Claude's modules and Dice auto-apply work on your portal: each tracker step is sent there. They need to be connected once on each computer (the person who onboarded you sends the portal address in a welcome message):
-1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks you to open your portal in your browser and sign in, then click **Connect my tools** (top right, beside your name; on a phone, in the menu under your name). The portal copies the setup for you and says "Copied. Go back to Claude and say done."
+1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks you to open your portal in your browser and sign in, then click **Connect my tools** (top right, beside your name; in a narrow browser window, in the menu under your name). The portal copies the setup for you and says "Copied. Go back to Claude and say done."
 2. Go back to Claude and say **done**. Claude reads the setup from your clipboard itself (never paste it into the chat) and says `CONNECTED: as <you> (<n> jobs, ...)`. On a Mac, `/connect` uses `python3`.
 3. `/connect` also runs Dice auto-apply's health check (the `dice-auto-apply` folder beside this one). If it needs setting up, Claude says so in one line; it is only needed if you use Dice auto-apply.
 
@@ -200,7 +200,7 @@ Use them only when you cannot use Claude Code, and expect to do more by hand.
 
 - The tracker is the candidate's portal: `tracker_path.txt` says `platform`; pass that word where a command takes the tracker (the tools send each command to the portal). When a tool says the tools are not connected, tell the candidate to type /connect.
 - The Master Tracker is the single source of truth. Every job has one permanent Job ID (JOB-0001...; feed jobs are JOB-1001 and up). Never change or reuse an ID.
-- Pipeline Status moves forward only: REVIEW > SHORTLIST (optional) > RESUME NEEDED > RESUME CREATED > EMAIL DRAFTED > APPLIED > CLOSED (SKIPPED = dropped). Modules 03 and 04 never move it backward and ask before working on a SKIPPED or CLOSED job. CALL READY, VENDOR CALLED and FOLLOW-UP are retired; trackers on the portal no longer hold them. Follow-ups are recorded in Notes ("Follow-up #N" drafted, "Follow-up sent: #N" sent); `tracker_tool.py followups` lists the ones due today: the latest email went out in the last 2 working days, no reply, fewer than 2 follow-ups sent.
+- Pipeline Status moves forward only: REVIEW > SHORTLIST (optional) > RESUME NEEDED > RESUME CREATED > EMAIL DRAFTED > APPLIED > CLOSED (SKIPPED = dropped). Modules 03 and 04 never move it backward and ask before working on a SKIPPED or CLOSED job. CALL READY, VENDOR CALLED and FOLLOW-UP are retired; an old row that still holds one counts as the status it moves to (`TRACKER_CONTRACT.md`). Follow-ups are recorded in Notes ("Follow-up #N" drafted, "Follow-up sent: #N" sent); `tracker_tool.py followups` lists the ones due today: the latest email went out in the last 2 working days, no reply, fewer than 2 follow-ups sent.
 - A vendor call is an event, not a status: log it only with `python Tools/tracker_tool.py call platform JOB-#### --by recruiter|me [--date YYYY-MM-DD] --note "<what was discussed>"` (Module 02 after the candidate describes the call; the candidate otherwise uses the portal's "Log a vendor call"). It never changes Pipeline Status. Never record a Vendor Call Date or a call any other way.
 - Resume Path holds the folder of the job's resume, without the file name; the file is `<Resume Path>/<Resume Filename>`. Module 03 fills it when it records the resume (`tracker_tool.py set` checks the file is in that folder, or finds it in the job's folder); the user can change it in their portal. No other module writes to it.
 - Module 02 reads the description and your Vendor Call Facts, runs a fact check before the call, and afterwards logs the call (who started it, the day and what was discussed) and the call notes under labels (Call claims, Rate and terms, Authorization and availability, Right to represent, Owed to vendor). Module 03 reads the description and only the "Call claims" line of those notes and writes the Resume Filename. Module 04 reads the recruiter email and phone, and (for cases 1 and 4 only) the resume filename, asks which of its four situations applies, and creates the draft.
