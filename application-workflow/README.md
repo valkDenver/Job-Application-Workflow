@@ -35,7 +35,7 @@ You need the welcome message from the person who onboarded you: it has your port
    2. installs the two Python packages, after your OK;
    3. tells you whether Microsoft Word (Windows) or LibreOffice (Mac) is there to fit resumes to three pages (optional);
    4. offers to build your Candidate Profile now or later (it is needed before your first resume or email);
-   5. connects your tools to your portal (`/connect`, see [Connecting your tools](#connecting-your-tools-connect)): you sign in to the portal, click **Connect my tools** and say "done";
+   5. connects your tools to your portal (`/connect`, see [Connecting your tools](#connecting-your-tools-connect)): you sign in to the portal, click your name at the top right, choose **Connect my tools** and say "done";
    6. checks Gmail (optional: Module 04 uses it to create drafts);
    7. runs the check once more. Setup is done when its tracker line says you are on your portal; a Word or LibreOffice line and a profile you chose to build later may still say FIX; Claude helps you with anything else that says FIX.
 
@@ -162,7 +162,7 @@ Type these starters in Claude Code's Code tab, opened in this folder. The files 
 
 Open the portal address from your welcome message in your browser, press **Sign in to your portal** and sign in with your email: a one-time code arrives by email from Cloudflare, which guards the portal (look in spam if it does not arrive within a minute). It shows your tracker and saves your changes straight away.
 
-- **Where things are:** the tabs at the top are your jobs and, if the person who onboarded you turned it on, **Training**. **Connect my tools** and **Exclusions** are buttons at the top right, beside your name (on a phone or in a narrow browser window, in the menu under your name). The menu under your name has **Marketing profile** and **Sign out**.
+- **Where things are:** the tabs at the top are your jobs and, if the person who onboarded you turned it on, **Training**. Click your name at the top right to open your menu: **Connect my tools**, **Exclusions**, **Marketing profile** and **Sign out** are there. **Filters** and **Reload** sit in the top bar.
 
 - **Editing:** change your tracker only here or through the modules. Mark a job APPLIED here yourself, right after you apply (Dice auto-apply marks its own); Claude will not do it for you. Open a job and use its **Edit** panel: mark SHORTLIST, mark APPLIED today, skip or reopen a job (with a reason), set the applied and follow-up dates, set the Resume Path, fix the recruiter name, email and phone, and add a dated note. It refreshes itself when a module updates the tracker.
 - **Unseen jobs:** every job starts as unseen. A job counts as seen only when you act on it: change its status, skip it, mark it SHORTLIST or APPLIED, edit its dates, recruiter, resume path or notes, pick it, copy a module command for it, or press "Mark seen". Merely opening a job does not count. The "Only unseen" filter works as your inbox.
@@ -175,7 +175,7 @@ Open the portal address from your welcome message in your browser, press **Sign 
 ## Connecting your tools (/connect)
 
 Claude's modules and Dice auto-apply work on your portal: each tracker step is sent there. They need to be connected once on each computer (the person who onboarded you sends the portal address in a welcome message):
-1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks you to open your portal in your browser and sign in, then click **Connect my tools** (top right, beside your name; in a narrow browser window, in the menu under your name). The portal copies the setup for you and says "Copied. Go back to Claude and say done."
+1. Open Claude Desktop's Code tab in this folder and type **`/connect`**. It asks you to open your portal in your browser and sign in, then click your name at the top right and choose **Connect my tools**. The portal copies the setup for you and says "Copied. Go back to Claude and say done."
 2. Go back to Claude and say **done**. Claude reads the setup from your clipboard itself (never paste it into the chat) and says `CONNECTED: as <you> (<n> jobs, ...)`. On a Mac, `/connect` uses `python3`.
 3. `/connect` also runs Dice auto-apply's health check (the `dice-auto-apply` folder beside this one). If it needs setting up, Claude says so in one line; it is only needed if you use Dice auto-apply.
 
