@@ -1,7 +1,7 @@
 # Tracker contract
 
 The rules every writer of a candidate's Master Job Tracker follows. Today there are two writers: `Tools/tracker_tool.py` (Claude's
-modules, the tracker viewer through `Tools/tracker_server.py`) and Dice auto-apply's `dice-auto-apply/Tools/tracker_io.py`. Any new
+modules; the portal's tracker page writes through the portal) and Dice auto-apply's `dice-auto-apply/Tools/tracker_io.py`. Any new
 writer, including a database-backed one, must follow the same rules.
 
 Every rule here was read from the code, not from memory. The tests that hold the writers to it:
