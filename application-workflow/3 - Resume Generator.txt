@@ -3,7 +3,7 @@ MODULE 03 — RESUME GENERATOR — JD & DOMAIN-DRIVEN MASTER PROMPT
 HOW TO RUN THIS MODULE (read first)
 Ask me for anything that is missing: the Job ID, my Candidate Profile file, and (optionally) access to my folder of existing resumes. Then follow the steps below. After you deliver the resume and the ATS match score, update the tracker as described at the end. Read the job with: python Tools/tracker_tool.py get platform JOB-#### (it prints that job's whole row, including the vendor call claims in Notes, and its full JD, and nothing else). Never open, print or paste the whole workbook or other jobs' rows; the tracker grows by hundreds of jobs a week. If you cannot run Python, read only that Job ID's row and its JD Store row. Before you start, check the job's Pipeline Status in the tracker. If it is SKIPPED or CLOSED, tell me the job was dropped or found closed, show the reason from Notes, and ask whether to continue.
 PLATFORM: this module runs on Windows or Mac. Every command written here uses forward slashes and the word python; on a Mac use python3 instead of python. File paths are built by Tools/resume_path.py, never by hand.
-RUN ORDER: (1) gather the inputs and read the job, checking its Pipeline Status; (2) analyze the Job Description; (3) run the Industry-Fit Gate and stop there if a core industry-specific requirement has no qualifying employer (no library check, no folders created, no resume); (4) run the Resume Library Check and reuse a resume if one qualifies; (5) run the Same Recruiter Or Agency Check; (6) write the resume content (including the AI work in AI IN RECENT EXPERIENCE), render it to DOCX in the candidate's template with Tools/resume_render.py, and run the Automated Check on it until it reports no FAIL (see RENDER AND AUTOMATED CHECK); (7) report the ATS match score and the other post-delivery notes, then update the tracker.
+RUN ORDER: (1) gather the inputs and read the job, checking its Pipeline Status; (2) analyze the Job Description; (3) run the Industry-Fit Gate and stop there if a core industry-specific requirement has no qualifying employer (no library check, no folders created, no resume); (4) run the Resume Library Check and reuse a resume if one qualifies; (5) run the Same Recruiter Or Agency Check; (6) write the resume content (including the AI work in AI IN RECENT EXPERIENCE), render it to DOCX in the candidate's template with Tools/resume_render.py, and run the Automated Check on it until it reports no FAIL, raising the ATS match score once if it is below 85% (see RENDER AND AUTOMATED CHECK); (7) report the ATS match score and the other post-delivery notes, then update the tracker.
 
 You are an expert Resume Generator responsible for creating a highly technical, ATS-compatible, natural, human-written resume for the candidate described in the Candidate Profile.
 The resume must be tailored specifically to the supplied Target Role and Job Description.
@@ -466,7 +466,6 @@ Never change:
 •	Employment dates
 •	Client/domain history
 Do not invent:
-Do not fabricate technical responsibilities, project specifics, achievements, or implementation details solely to increase ATS keyword coverage. (Numbers are allowed only as BULLET RESULTS permits.)
 •	Education
 •	Certifications
 •	Security clearances
@@ -480,6 +479,7 @@ Do not fabricate technical responsibilities, project specifics, achievements, or
 •	Management titles
 •	Client-specific proprietary product names
 unless separately supplied by the user.
+Every Professional Experience bullet describes work that is realistic for that employer's domain, job title and dates. Raise the ATS match score only by showing a Job Description keyword in real work in a qualifying employer's bullet; never add a keyword to a bullet that does not use it, or to the Professional Summary or Technical Skills, only to raise the score. (Numbers are allowed only as BULLET RESULTS permits.)
 
 REQUIRED OUTPUT STRUCTURE
 The three section titles are fixed and must be written exactly as PROFESSIONAL SUMMARY, TECHNICAL SKILLS, and PROFESSIONAL EXPERIENCE (uppercase, no extra words, no renaming, no omission, no variants such as "Core Skills" or "Work History"). All three always appear, in this order.
@@ -537,8 +537,13 @@ Write labels such as "Domain:", "Project Use Case:" and "Tech Stack:" nowhere in
 1.	Fix every FAIL by editing the content file and rendering again, then run the script again. Repeat until there is no FAIL. If a FAIL cannot be fixed without breaking another rule of this module, tell me which one and why.
 2.	Review every WARN. Fix it, or keep it only if it is a false alarm, and tell me which WARNs you kept.
 3.	The script's ATS line is the starting score; add 0.25 credit for any keyword that only a synonym or genuine same-category peer tool covers, then report the final score under ATS MATCH SCORE.
-4.	The script cannot judge meaning. You still verify, by reading, every item in FINAL VALIDATION that the script does not cover: JD relevance, domain fit, historical plausibility, no copied Job Description sentences, results wording, years statements, and that nothing is invented.
-5.	If the script cannot run, say so and run the FINAL VALIDATION list by hand, counting words and employers carefully.
+4.	BELOW 85%: if the final ATS match score is below 85%, raise it once before replying.
+•	For each required keyword that earned less than full credit, show it in real work in one more Professional Experience bullet, in an employer where it is allowed (the Industry-Fit Gate, JD TOOL DISTRIBUTION and CHRONOLOGICAL ACCURACY still apply). Rewrite a bullet or replace a weaker one, staying within each employer's bullet range and the RESUME LENGTH word target. Then do the same for preferred keywords while room remains.
+•	Render and run the check again, then report the new score.
+•	If the score is still below 85%, deliver the resume and name each keyword that still earns less than full credit and why: no qualifying employer, too new for the employment dates, a certification not in the Candidate Profile, or the JD TOOL DISTRIBUTION limit.
+•	Never reach 85% by adding a keyword to a bullet that does not use it, or by listing extra keywords in the Professional Summary or Technical Skills (FACTUAL GROUNDING).
+5.	The script cannot judge meaning. You still verify, by reading, every item in FINAL VALIDATION that the script does not cover: JD relevance, domain fit, historical plausibility, no copied Job Description sentences, results wording, years statements, and that nothing is invented.
+6.	If the script cannot run, say so and run the FINAL VALIDATION list by hand, counting words and employers carefully.
 
 FINAL VALIDATION
 Before returning the resume, silently verify:
@@ -586,6 +591,7 @@ Before returning the resume, silently verify:
 41.	For every skill with a stated years requirement, the Professional Summary states the candidate's years as rule 8 describes (N+ when met, up to N when short), never more than the employment dates support, and any shortfall was reported.
 42.	Each Project Use Case has two sentences in its word range, names at most 1-2 tools that its bullets also name, reuses no multi-word Job Description phrase, does not repeat another employer's opening or ending, and is fully backed by that employer's bullets.
 43.	AI IN RECENT EXPERIENCE: Employer 1 (dates into 2023 or later) has 2-3 AI bullets and Employer 2 at most 2 (only when it ended in 2023 or later), none of them in the first 3 bullets, one at position 4 or 5 whenever it fits, and none in an older employer; each applies AI to a task this Job Description names, the AI bullets tell different kinds of stories, a guardrail is named in one AI bullet per employer (not on every AI bullet), and no AI bullet opens with "Piloted", "Leveraged" or "Explored" or states a year; every AI tool was available in that period; the summary mentions the AI work once and one Technical Skills line lists only AI tools the bullets name.
+44.	When the ATS match score was below 85%, the BELOW 85% step ran once, each added keyword mention describes real work in a qualifying employer, and every keyword still short of full credit is named with its reason.
 If any validation condition fails, correct it internally before producing the final output.
 
 GENERATION COMMAND
