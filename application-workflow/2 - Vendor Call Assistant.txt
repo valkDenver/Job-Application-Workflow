@@ -88,7 +88,7 @@ In every mode:
 Q5, Q23 and Q25 follow this block.
 In every mode:
 - Tool and date check: whenever tools are involved, cross-verify the years. Do not mention a tool or version that did not exist in the period discussed. Check every "years of experience" claim against how long the tool has existed and the dates in my source. If you are not certain it existed then, leave it out and flag it to me.
-- Years: if the JD states a minimum for a tool or area (for example "8+ years of CI/CD"), state that or slightly more, counted from the earliest employer where the tool fits. With no JD minimum, count from the first employer where the tool fits through the employer that carries it. Never exceed my total career years or the date the tool first existed; if the JD asks for more, say "all my years" and tell me.
+- Years: if the JD states a minimum for a tool or area (for example "8+ years of CI/CD"), state that or slightly more, counted from the earliest employer where the tool fits. With no JD minimum, count from the first employer where the tool fits through the employer that carries it. Never exceed my total career years or the date the tool first existed. In Q23 only: if the JD asks for more, say "all my years" and tell me.
 - A tool that is not in the JD and not supported by my source is not claimed: "I haven't used that directly; the closest I've done is X."
 In profile + JD mode only:
 - Assume strong hands-on experience with every JD tool. On a tool question, answer yes first.
