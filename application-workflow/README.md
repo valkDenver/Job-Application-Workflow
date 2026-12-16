@@ -233,7 +233,6 @@ Use them only when you cannot use Claude Code, and expect to do more by hand.
 | `Tools/tracker_store.py`, `Tools/tracker_store_db.py` | The tracker storage layer the portal runs (for developers) |
 | `Tools/tracker_server.py`, `Start Tracker Viewer.bat`, `Start Tracker Viewer.command` | Retired: the old local tracker viewer. The launchers only point you to your portal; they will be removed |
 | `Candidate Profile - TEMPLATE.txt` | Personal details, employers, vendor-call facts |
-| `Tools/Job Tracker Viewer.html` | The tracker page your portal shows |
 | `Run Notes/BATCH_RUN.md` | Instructions for a batch resume run (many Module 03 jobs in one session) |
 | `.claude/agents/resume-helper.md` | The small helper a batch run uses, one per job |
 | `Run Notes/token_usage.py` | Totals the tokens of a session and its helpers from the Claude Code logs, to compare runs |
