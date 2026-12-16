@@ -26,6 +26,8 @@ ALLOWED = {
     ("application-workflow/.claude/skills/connect/SKILL.md", "google drive"): "step 3's first-connect branch: 'start Google Drive' (decision 3)",
     ("application-workflow/Tools/tracker_server.py", "open in excel"): "the strings of a file removed in step 3 (it only refuses now)",
     ("application-workflow/Tools/tracker_server.py", "the tracker viewer"): "the strings of a file removed in step 3 (it only refuses now)",
+    ("application-workflow/README.md", "start tracker viewer"): "the file table names the retired launchers (Start Tracker Viewer.bat "
+                                                              "and .command) as retired, until they are removed",
 }
 
 
