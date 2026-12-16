@@ -485,15 +485,15 @@ function editPanel(j){
  if(has('Email Drafted Date')){const ev=String(j['Email Drafted Date']||''),ed=stageDate(ev),tg=emailTag(ev);const ef=field('Email Drafted Date','Email drafted date',inp('date',ed),ed,false);if(tg)ef.appendChild(el('div','ehint','Tag: '+tg+' (kept when you change the date)'));grid.appendChild(ef)}
  if(has('Email Sent Date')){const sv=isoDate(j['Email Sent Date']);grid.appendChild(field('Email Sent Date','Email sent date',inp('date',sv),sv,false))}
  if(has('Submitted Date')){const bv=isoDate(j['Submitted Date']);grid.appendChild(field('Submitted Date','Submitted to client',inp('date',bv),bv,false))}
- if(has('Resume Path')){const rin=inp('text',j['Resume Path']||'','Paste the RESUME PATH line from Module 03');const rf=field('Resume Path','Resume path',rin,String(j['Resume Path']||''),true);rf.classList.add('hasbtn');
-  const pb=el('button','lnk pastebtn','Paste');pb.type='button';pb.title='Paste the path you copied from Module 03 (the RESUME PATH line)';
+ if(has('Resume Path')){const rin=inp('text',j['Resume Path']||'','Paste the RESUME PATH line from the resume reply');const rf=field('Resume Path','Resume path',rin,String(j['Resume Path']||''),true);rf.classList.add('hasbtn');
+  const pb=el('button','lnk pastebtn','Paste');pb.type='button';pb.title='Paste the path you copied from the resume reply (the RESUME PATH line, Module 03)';
   pb.onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{toast('Your browser did not allow reading the clipboard. Click the field and press Ctrl+V instead.',true);return}
-   const p=cleanResumePath(t);if(!p){toast('The clipboard does not hold a resume path. Copy the RESUME PATH line from Module 03 first.',true);return}
+   const p=cleanResumePath(t);if(!p){toast('The clipboard does not hold a resume path. Copy the RESUME PATH line from the resume reply first.',true);return}
    rin.value=p;rin.dispatchEvent(new Event('input',{bubbles:true}));toast('Path pasted. Press Save to store it.')};
   rin.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');const p=cleanResumePath(t);if(p&&p!==String(t).trim()){e.preventDefault();rin.value=p;rin.dispatchEvent(new Event('input',{bubbles:true}))}});
   const cp=el('button','lnk','Copy');cp.type='button';cp.title='Copy this resume path, then paste it into the portal’s file picker';
   cp.onclick=()=>{const t=rin.value.trim();if(!t){toast('No resume path to copy yet.',true);return}copyText(t,cp)};
-  const bar=el('div','pbar');bar.appendChild(cp);bar.appendChild(pb);rf.appendChild(bar);if(real(j['Resume Filename'])&&!real(j['Resume Path'])){const h=el('div','ehint','Resume file: '+j['Resume Filename']+'. Copy the RESUME PATH line from Module 03, then press Paste.');rf.appendChild(h)}
+  const bar=el('div','pbar');bar.appendChild(cp);bar.appendChild(pb);rf.appendChild(bar);if(real(j['Resume Filename'])&&!real(j['Resume Path'])){const h=el('div','ehint','Resume file: '+j['Resume Filename']+'. Copy the RESUME PATH line from the resume reply, then press Paste.');rf.appendChild(h)}
   grid.appendChild(rf)}
  const was=k=>real(j[k])?String(j[k]):'';
  grid.appendChild(field('Recruiter Name','Recruiter name',inp('text',was('Recruiter Name'),'Name'),was('Recruiter Name'),false));
@@ -529,8 +529,8 @@ function editPanel(j){
  okSkip.onclick=async()=>{if(!why.value.trim()){needReason();return}okSkip.disabled=true;try{await commit('SKIPPED')}finally{okSkip.disabled=false}};
  noSkip.onclick=()=>{skipOpen=false;if(st.value==='SKIPPED'&&cur!=='SKIPPED')st.value=origStatus;why.value='';why.classList.remove('bad');refresh()};
  syncWhy();return box}
-const MODS=[['2','Vendor Call Assistant'],['3','Resume Generator'],['4','Recruiter Follow-up Email']];
-function modRow(j){const r=el('div','row');r.style.margin='0 0 2px';MODS.forEach(([n,name])=>{const b=el('button','lnk','Copy Module '+n+' command');b.title=name;
+const MODS=[['2','Vendor Call Assistant','call-prep'],['3','Resume Generator','resume-generate'],['4','Recruiter Follow-up Email','email-draft']];  // the copied text still names the module: the Claude sessions go by it
+function modRow(j){const r=el('div','row');r.style.margin='0 0 2px';MODS.forEach(([n,name,lab])=>{const b=el('button','lnk','Copy '+lab+' prompt');b.title='Module 0'+n+': '+name;
  b.onclick=()=>{markSeen(j['Job ID']);copyText('Run Module '+n+' ('+name+') for '+j['Job ID'],b)};r.appendChild(b)});return r}
 function linkContact(c,k,v){const isMail=k==='Recruiter Email';const m=real(v)&&v.match(isMail?/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/:/\+?\d[\d\s().-]{5,}\d/);
  if(!m){c.textContent=v;return}const a=el('a','',m[0]);a.href=(isMail?'mailto:':'tel:')+(isMail?m[0]:m[0].replace(/[^\d+]/g,''));a.target='_blank';a.rel='noopener';  // not in this page: the leave guard stays quiet, and a web mail handler cannot replace the viewer
