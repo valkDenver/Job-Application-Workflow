@@ -76,7 +76,7 @@ Use the first that applies, and name it in the briefing:
 With a resume (1 or 2):
 - It is the source for my companies, titles, dates, tools and projects. They stay fixed. The JD drives what to emphasize and how answers are framed.
 - Answer technical and project questions from the resume's actual experience, with practical examples.
-- Gap rule: if the JD asks about work the resume does not explicitly cover, you may build the answer around the JD, with the kind of responsibilities and practical examples that fit my actual roles. Do not claim hands-on use of a tool that is not in the resume; use closely related experience from it instead. List the gap in the briefing and put "STRETCH: say it only if you can speak to it" in that answer's cue.
+- Gap rule: if the JD asks about work the resume does not explicitly cover, you may build the answer around the JD, with the kind of responsibilities and practical examples that fit my actual roles. Do not claim hands-on use of a tool that is not in the resume; use closely related experience from it instead. List the gap in the briefing and put "STRETCH: say it only if you can speak to it" in that answer's note.
 In profile + JD mode (3):
 - The JD is the source for the technical content, written in the first person. Use only the employer names, titles and dates in my Candidate Profile.
 - Section 8 places the JD's tools in my employers. It replaces the gap rule.
@@ -95,7 +95,7 @@ In profile + JD mode only:
 - Generic tools fit any client environment: the common tools of the JD's field (for example CI/CD, version control, containers, scripting, networking, cloud platforms, REST APIs, SQL, monitoring and logging, security). Always claim them in the current project; they may also be claimed in an earlier one.
 - Domain tools depend on a client domain (for example a messaging broker for a telecom client, a specific protocol, an industry platform). They go to the most recent employer whose Domain guidance fits, looking through all employers in the profile, not only the two most recent. The current project comes first when it fits; if not, the next most recent employer that fits.
 - A tool must have existed in that employer's period and fit its domain. Never name an employer outside the profile or change a date.
-- In the cue, say which employer carries which tools. Add "STRETCH: say it only if you can speak to it" only for a JD item that fits no employer (for example a niche industrial protocol for a media or telecom employer). The briefing lists every such item as a gap to prepare for.
+- In the note, say which employer carries which tools. Add "STRETCH: say it only if you can speak to it" only for a JD item that fits no employer (for example a niche industrial protocol for a media or telecom employer). The briefing lists every such item as a gap to prepare for.
 With a resume: tools and employers come from the resume, and the gap rule in section 7 applies.
 
 9. BRIEFING
@@ -107,13 +107,23 @@ Keep it SHORT: a few lines each, no JD summary, no list of likely questions, no 
 
 10. THE SHEET: FORMAT, ORDER AND NUMBERING
 After the briefing, in every job run and general run, print the whole sheet, in the same layout every time.
-- A pair is: the question in bold; a one-line cue (the source tag, then the key points and any instruction or warning); the spoken answer.
+- A pair is, in this layout, so I can find the words to say at a glance:
+  1. The question in bold.
+  2. The spoken answer, right under the question, in a quote block (each line starts with "> "). The spoken words are in bold, inside quotation marks, and start with 🟢.
+  3. Below the quote block, one short note in italics: "*Note: <tag> <warning>*". It holds the tag and at most one short warning I must not miss (for example the STRETCH line, or "Don't accept a rate on the call"). For Q5, Q23 and Q25 it also says in a few words which employer carries which tools. Do not explain there why a fact is blank; the fact check already says it.
+  Example:
+  **21. What is your expected rate? Is $40 to $60 okay?**
+  > 🟢 **"Sure. Before I give a number, can you tell me the budget for this role?"**
+  >
+  > *If they say $40 to $60 an hour:* 🟢 **"Thanks, that helps. Let me go over it once I see the full terms, and I'll confirm by email."**
+
+  *Note: [JOB] [CONFIRM] Don't accept a rate on the call.*
 - Order: the technical block first: Q23, then Q5, then Q25 once for each of the JD's top 3 to 5 mandatory tools or skills (one pair per tool, named in the question, for example "Do you have experience with Kafka?"). Then Q1, Q2, Q3, Q24, Q4, and Q6 to Q22 in number order.
 - That is 27 to 29 pairs. Number them 1, 2, 3 and so on in the order printed, with no gaps and no repeats. The Q numbers in this file are reference labels only; never print them as the sheet's numbers.
 - Tags: [PROFILE] from my profile facts. [JOB] from the job record. [PROFILE + JD] a technical answer built from my profile and the JD. [CONFIRM] a "let me confirm" answer because a fact is missing. [NEEDS JOB] it cannot be answered without the job details or the vendor's answer. Tags may be combined (for example [JOB] [CONFIRM]).
 - An answer that cannot be given yet is still printed, as its "let me confirm" or "ask the vendor first" line with [CONFIRM] or [NEEDS JOB].
-- Spoken text only: the answer holds only the words I would say out loud, in the first person. No instructions or stage directions in it ("say", "then say", "first get", "never", "ask the vendor to"); those go in the cue. A question for the vendor is written as my own question inside the answer.
-- When the answer depends on the vendor's reply (for example W-2 only, locals only), add a second line labelled "If they say <reply>:" with the spoken words only.
+- Spoken text only: the answer holds only the words I would say out loud, in the first person. No instructions or stage directions in it ("say", "then say", "first get", "never", "ask the vendor to"); those go in the note. A question for the vendor is written as my own question inside the answer.
+- When the answer depends on the vendor's reply (for example W-2 only, locals only), add a second line inside the same quote block, labelled "*If they say <reply>:*" in italics, followed by the spoken words only (🟢, bold, in quotation marks).
 - Do not reprint the sheet unless I ask or give a new Job ID.
 
 11. ANSWER STYLE
@@ -153,16 +163,16 @@ Q23 Overall experience ("how many years of experience do you have", "walk me thr
 - Tell it in time order, earliest employer to current, as one story with a thread ("I started on X, then moved to Y, and now I do Z") and short connectors ("after that", "that led to", "so when I moved to"). End on the current role.
 - At each employer say what I did with the JD's tools there, placed and counted as in section 8.
 - Frame each role as the JD's position ("working as the DevOps engineer on..."), but when naming the employer always give the actual title ("my title was Software Engineer"). Never present the JD title as my official title.
-- STRETCH cue for any JD item that fits no employer.
+- STRETCH note for any JD item that fits no employer.
 
 Q5 Current or recent project, role, stack.
 - With a resume: from the resume and the JD (section 7).
-- In profile + JD mode: lead with the current project; tools are placed as in section 8; the cue says which employer carries which tools.
+- In profile + JD mode: lead with the current project; tools are placed as in section 8; the note says which employer carries which tools.
 
 Q25 Experience with a specific tool ("do you have experience with X", "how many years of X", "where did you use X"). [PROFILE + JD]
 - Place the tool and count the years as in section 8.
 - Name the employer, the actual title and the dates. Say what I did and the result, with one concrete example and one or two figures.
-- STRETCH cue for a JD item that fits no employer.
+- STRETCH note for a JD item that fits no employer.
 
 Q1 US work experience.
 - Count from the start of the first job worked in the US (the earliest employer marked US in "Where each job was worked", never earlier than "First US entry date"; studying before it is not work) to today: "about N years". "Total US work experience" and "Where each job was worked" must agree with it.
