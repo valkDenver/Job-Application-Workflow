@@ -71,15 +71,16 @@ PDF copies: <"yes, add --pdf to the render command" only when the candidate aske
 Run Module 03 in full for this job: Industry-Fit Gate, employer tool evidence check, library check, generation (content file, then resume_render.py to the path resume_path.py path prints), its final validation, and resume_check.py until 0 FAIL, then every WARN fixed or, if it is a false alarm, kept and named in your notes (as Module 03 says).
 Batch rules (they override Module 03 where they differ): do not write the tracker (skip TRACKER UPDATE and the tracker step in gate rule 2); skip the SAME RECRUITER OR AGENCY CHECK; you cannot ask anything, so take the default that lets the job continue and note it; skip the RESUME PATH line.
 
+If the resume has estimated figures (Module 03 BULLET RESULTS rule 5), write them to <run folder>/<Job ID>/figures.txt, one per line as "<employer>: <figure words>"; write no file when there are none.
 When done, write your result line to <run folder>/<Job ID>/result.txt, then reply with only that line:
 JOB-#### | BUILT or REUSED or GATE-STOP or ERROR | <file name or -> | <full folder path, exactly as resume_path.py printed it on its FOLDER line, or -> | ATS <n>% | check FAIL <n> / WARN <n> | <notes: gate reason, WARNs kept as false alarms, shortfalls, omitted tools, assumptions; under 300 characters>
 ```
 
 ## 6. Record the results (one call)
 
-When every helper is done, read all the `<run folder>/*/result.txt` files in one call. Check them against the result lines the helpers returned; where a file is missing or differs, use the returned line. Then update the tracker for all jobs in one shell call, one command per job, chained with `;`:
+When every helper is done, read all the `<run folder>/*/result.txt` and `<run folder>/*/figures.txt` files in one call. Check them against the result lines the helpers returned; where a file is missing or differs, use the returned line. Then update the tracker for all jobs in one shell call, one command per job, chained with `;`:
 
-- BUILT: `python Tools/tracker_tool.py set platform JOB-#### --set "Resume Filename=<file>" --set "Resume Path=<folder>" --set "Pipeline Status=RESUME CREATED" --note "Resume generated"`
+- BUILT: `python Tools/tracker_tool.py set platform JOB-#### --set "Resume Filename=<file>" --set "Resume Path=<folder>" --set "Pipeline Status=RESUME CREATED" --note "Resume generated"`. When the job has a figures.txt, the note is `"Resume generated. Figures to review: <its lines joined with "; ">"`.
 - REUSED: the same, with `--note "Resume reused from the library"`
 - GATE-STOP: `python Tools/tracker_tool.py set platform JOB-#### --note "Resume not generated: no employer domain supports <core requirement from the notes>"` (no status change)
 - ERROR: no tracker change.
