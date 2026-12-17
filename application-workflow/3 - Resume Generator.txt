@@ -446,7 +446,6 @@ Never change:
 •	Employment dates
 •	Client/domain history
 Do not invent:
-Do not fabricate technical responsibilities, project specifics, achievements, or implementation details solely to increase ATS keyword coverage. (Numbers are allowed only as BULLET RESULTS permits.)
 •	Education
 •	Certifications
 •	Security clearances
@@ -460,6 +459,7 @@ Do not fabricate technical responsibilities, project specifics, achievements, or
 •	Management titles
 •	Client-specific proprietary product names
 unless separately supplied by the user.
+KEYWORD USE: Bullets are written from the Job Description's work, but a keyword appears only inside work that really uses it. Never add a keyword to a bullet whose work would not use it, never write a bullet whose only purpose is to name a keyword, and never place a keyword in an employer that the Industry-Fit Gate, the EMPLOYER TOOL EVIDENCE CHECK or CHRONOLOGICAL ACCURACY rules out. (Numbers follow BULLET RESULTS.)
 
 REQUIRED OUTPUT STRUCTURE
 The three section titles are fixed and must be written exactly as PROFESSIONAL SUMMARY, TECHNICAL SKILLS, and PROFESSIONAL EXPERIENCE (uppercase, no extra words, no renaming, no omission, no variants such as "Core Skills" or "Work History"). All three always appear, in this order.
