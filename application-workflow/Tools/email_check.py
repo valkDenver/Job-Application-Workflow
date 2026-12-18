@@ -1,16 +1,21 @@
 """Helper for Module 04 (Recruiter Email). Standard library only; works on any machine with Python 3.
 
 Usage:
-  python email_check.py brief --count N [--date YYYY-MM-DD] [--seed TEXT]
-      Hands out a different intro line, sign-off, ask style, email shape, years wording and duty pick
-      to each of N emails, so a batch does not read alike. The model writes the actual wording.
+  python email_check.py brief --count N --jobs JOB-1,JOB-2 [--date YYYY-MM-DD] [--seed TEXT]
+      Hands out a different extra (a wish line, an interest sentence, or neither), sign-off, ask style,
+      email shape, years wording and duty pick to each of N emails, so a batch does not read alike.
+      --jobs makes two runs on the same day get different plans. The model writes the actual wording.
 
   python email_check.py check EMAIL.txt --years "8+ years" --tools "PeopleCode,Application Engine,Integration Broker"
-        [--min 90] [--max 120] [--no-resume]
+        [--min 50] [--max 80] [--no-resume | --resume-offer]
       Checks one email (plain text: greeting, body, sign-off word, first name, email address).
-      Fails when the years wording or the tools are missing, the word count is out of range,
-      a banned phrase or character is used, or the shape is wrong.
+      Fails when the years wording or the tools are missing, the email is over --max words,
+      a banned phrase or character is used, or the shape is wrong. Under --min is only a NOTE:
+      a short email stays short and is never padded.
       --years none     skips the years check (the JD gave no years and no total is used).
+      --no-resume      fails on any resume or attachment wording.
+      --resume-offer   allows one sentence offering the resume (the posting asked for it) but no
+                       attachment wording.
 
   python email_check.py batch EMAIL1.txt EMAIL2.txt ...
       Checks that the emails of one run do not share an intro, sign-off, opening words,
@@ -29,7 +34,7 @@ INTRO_PLAIN = [
     "Hope you're doing well.", "Hope you're having a smooth week.", "Hope all is well on your end.",
     "Hope the week's treating you well.", "Hope you're having a productive week.", "Hope things are going well.",
     "Hope your week's been good so far.", "Hope your day's been a good one.", "Hope the week's been kind so far.",
-    "Hope you're having a steady week.", "Hope your week is off to a good start.",
+    "Hope you're having a steady week.",
     "Hope things are moving along well on your side.", "Hope the day is treating you well.",
     "Hope you've had a good week so far.", "Hope work is going well.", "Hope you're settling into the week well.",
 ]
@@ -37,8 +42,7 @@ INTRO_MONDAY = ["Happy Monday.", "Happy Monday, hope the week is off to a good s
 INTRO_FRIDAY = ["Happy Friday.", "Hope your week's been good."]
 SIGNOFFS = [
     "Thanks", "Best", "Talk soon", "Appreciate it", "Cheers", "Take care", "Thanks a lot", "All the best",
-    "Speak soon", "Much appreciated", "Chat soon", "Have a good one", "Thanks for your time", "Be well",
-    "Catch you soon",
+    "Speak soon", "Chat soon", "Thanks for your time",
 ]
 ASKS = [
     "a plain question: is there a good time this week for a quick call",
@@ -57,14 +61,15 @@ ASKS = [
     "ask whether now is a good moment to talk this week",
 ]
 SHAPES = [
-    "intro, ask first, then fit with years, then interest sentence",
-    "intro, role mention, fit with years and tools, interest sentence, ask",
-    "intro, question opener about the role, fit, ask",
-    "intro, why you are writing, fit, interest sentence, ask as a statement",
-    "years folded into the opening sentence, tools, interest sentence, ask",
-    "intro, interest sentence first, then fit with years, then ask",
-    "intro, short role mention, fit paragraph, one-line ask",
+    "ask first, then fit with years and tools",
+    "role mention, fit with years and tools, ask",
+    "question opener about the role, fit, ask",
+    "why you are writing, fit, ask as a statement",
+    "years folded into the opening sentence, tools, ask",
+    "short role mention, fit paragraph, one-line ask",
 ]
+# Each email gets at most one of these; a wish line and an interest sentence together read as filler.
+EXTRAS = ["wish line", "interest sentence", "neither"]
 YEARS_STYLES = [
     "N+ years on X", "been working in X for N+ years", "N+ years of X behind me", "X has been my focus for N+ years",
     "after N years in X", "fold the years into the opening sentence", "N+ years under my belt in X",
@@ -107,23 +112,29 @@ def sentences(body):
 
 def cmd_brief(a):
     d = datetime.date.fromisoformat(a.date) if a.date else datetime.date.today()
-    rng = random.Random(f"{d.isoformat()}|{a.seed or ''}")
+    jobs = ",".join(sorted(j.strip().upper() for j in (a.jobs or "").split(",") if j.strip()))
+    rng = random.Random(f"{d.isoformat()}|{jobs}|{a.seed or ''}")
     wd = d.weekday()
     special = INTRO_MONDAY if wd == 0 else INTRO_FRIDAY if wd == 4 else []
     plain = INTRO_PLAIN[:]
     rng.shuffle(plain)
     intros = (special[:2] if special else []) + plain
     signs, asks, shapes, ystyles = SIGNOFFS[:], ASKS[:], SHAPES[:], YEARS_STYLES[:]
-    for lst in (signs, asks, shapes, ystyles):
+    extras = EXTRAS[:]
+    for lst in (signs, asks, shapes, ystyles, extras):
         rng.shuffle(lst)
 
     def pick(lst, i):
         return lst[i % len(lst)]
 
     print(f"Date {d.isoformat()} ({d.strftime('%A')}). One line per email. The model writes the wording.")
+    if not jobs:
+        print("NOTE: pass --jobs with this run's Job IDs, or a second run today gets the same plan.")
     for i in range(a.count):
         seed = rng.randint(1, 99)
-        print(f"#{i+1}: intro=\"{pick(intros, i)}\" | sign-off=\"{pick(signs, i)}\" | ask={pick(asks, i)} | "
+        extra = pick(extras, i)
+        intro = f'"{pick(intros, i)}"' if extra == "wish line" else "none"
+        print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{pick(signs, i)}\" | ask={pick(asks, i)} | "
               f"shape={pick(shapes, i)} | years-wording={pick(ystyles, i)} | duty-seed={seed} "
               f"(JD duty number = (seed mod number of duties) + 1)")
     if a.count > len(SIGNOFFS):
@@ -144,11 +155,14 @@ def cmd_check(a):
     if "@" not in email or len(name.split()) != 1 or not signoff.endswith(","):
         fails.append("closing block should be: sign-off word with comma, first name alone, then email address")
     n = len(words(body))
-    if n < a.min or n > a.max:
+    notes = []
+    if n > a.max:
         fails.append(f"body is {n} words; needs {a.min} to {a.max}")
+    elif n < a.min:
+        notes.append(f"body is {n} words, under {a.min}: fine when it is short by design; never pad it")
     paras = [b for b in re.split(r"\n\s*\n", body) if b.strip()]
-    if not 2 <= len(paras) <= 4:
-        fails.append(f"body has {len(paras)} paragraphs; needs 2 to 4")
+    if not 2 <= len(paras) <= 3:
+        fails.append(f"body has {len(paras)} paragraphs; needs 2 to 3")
     if a.years and a.years.lower() != "none":
         m = re.search(r"(\d+)", a.years)
         num = m.group(1) if m else a.years
@@ -181,11 +195,19 @@ def cmd_check(a):
         fails.append("own job title or seniority mentioned")
     if a.no_resume and re.search(r"\b(resume|résumé|cv|attached|attachment)\b", low):
         fails.append("resume or attachment wording in a no-resume email")
+    if a.resume_offer:
+        if re.search(r"\b(attached|attachment|attaching)\b", low):
+            fails.append("attachment wording in an email with no attachment (offer the resume, do not claim it is attached)")
+        offers = [s for s in sentences(body) if re.search(r"\b(resume|résumé|cv)\b", s, re.I)]
+        if len(offers) > 1:
+            fails.append(f"the resume comes up in {len(offers)} sentences; offer it once")
     hits = [s for s in STOCK_REACTION if s in low]
     if len(hits) > 1:
         fails.append(f"more than one stock reaction phrase: {', '.join(hits)}")
     for f in fails:
         print("FAIL:", f)
+    for x in notes:
+        print("NOTE:", x)
     if not fails:
         print(f"OK: {n} words, {len(paras)} paragraphs, years and tools present.")
     return 1 if fails else 0
@@ -245,14 +267,17 @@ def main():
     b = sub.add_parser("brief")
     b.add_argument("--count", type=int, required=True)
     b.add_argument("--date")
+    b.add_argument("--jobs", help="this run's Job IDs, comma-separated")
     b.add_argument("--seed")
     c = sub.add_parser("check")
     c.add_argument("file")
     c.add_argument("--years")
     c.add_argument("--tools")
-    c.add_argument("--min", type=int, default=90)
-    c.add_argument("--max", type=int, default=120)
-    c.add_argument("--no-resume", action="store_true")
+    c.add_argument("--min", type=int, default=50)
+    c.add_argument("--max", type=int, default=80)
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--no-resume", action="store_true")
+    g.add_argument("--resume-offer", action="store_true")
     t = sub.add_parser("batch")
     t.add_argument("files", nargs="+")
     a = ap.parse_args()
