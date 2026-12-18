@@ -44,35 +44,31 @@ SIGNOFFS = [
     "Thanks", "Best", "Talk soon", "Appreciate it", "Cheers", "Take care", "Thanks a lot", "All the best",
     "Speak soon", "Chat soon", "Thanks for your time",
 ]
+# Each ask is ONE short plain question. No promise added after it ("I'll make it fit", "I'll go from there").
 ASKS = [
-    "a plain question: is there a good time this week for a quick call",
-    "ask for the best way to connect",
-    "ask for 15 minutes this week and say you will make it fit",
-    "say you are free for a call whenever suits them",
-    "ask whether the role is still open, then offer a call",
-    "ask what the next step is on their side",
-    "offer to start by email and ask if that is easier",
-    "ask for the best time to call",
-    "ask them to send a time and say you will confirm right away",
-    "ask whether a short conversation fits their schedule this week",
-    "ask whether they prefer a call or email to start",
-    "invite them to say how they like to start",
-    "ask for a short intro call to cover the details",
-    "ask whether now is a good moment to talk this week",
+    "is there a good time this week for a quick call",
+    "what's the best way to connect",
+    "is the role still open, and is a quick call possible",
+    "what's the next step on their side",
+    "when's a good time to call",
+    "does a call or email work better for them",
+    "do they have a few minutes this week to talk",
+    "could we do a short call to go over the details",
+    "are they free for a quick call this week or early next",
 ]
 SHAPES = [
     "ask first, then fit with years and tools",
     "role mention, fit with years and tools, ask",
     "question opener about the role, fit, ask",
-    "why you are writing, fit, ask as a statement",
-    "years folded into the opening sentence, tools, ask",
+    "why you are writing, fit, ask",
+    "role mention with the years in the same opening sentence, tools, ask",
     "short role mention, fit paragraph, one-line ask",
 ]
 # Each email gets at most one of these; a wish line and an interest sentence together read as filler.
 EXTRAS = ["wish line", "interest sentence", "neither"]
 YEARS_STYLES = [
     "N+ years on X", "been working in X for N+ years", "N+ years of X behind me", "X has been my focus for N+ years",
-    "after N years in X", "fold the years into the opening sentence", "N+ years under my belt in X",
+    "after N years in X", "N+ years under my belt in X",
     "I have spent N+ years in X",
 ]
 
@@ -82,6 +78,7 @@ BANNED = [
     "do not hesitate", "please find attached", "at your earliest convenience", "look forward to the opportunity",
     "just following up", "bumping this", "circling back", "per my last email", "touching base", "as per",
     "trust everything", "thank you for reading", "thanks for the introduction", "learn more",
+    "go from there", "make it fit", "fit around your schedule", "confirm right away", "not just",
 ]
 STOCK_REACTION = ["caught my eye", "stood out", "caught my attention", "jumped out", "stuck with me", "resonated",
                   "stands out to me", "got my attention", "feels familiar", "familiar territory", "right up my alley"]
@@ -128,6 +125,7 @@ def cmd_brief(a):
         return lst[i % len(lst)]
 
     print(f"Date {d.isoformat()} ({d.strftime('%A')}). One line per email. The model writes the wording.")
+    print("The ask is one short plain question in your own words, with nothing promised after it.")
     if not jobs:
         print("NOTE: pass --jobs with this run's Job IDs, or a second run today gets the same plan.")
     for i in range(a.count):
@@ -181,7 +179,7 @@ def cmd_check(a):
     else:
         fails.append("pass --tools with the 2 or 3 JD tools the email must name")
     for ph in BANNED:
-        if re.search(r"" + re.escape(ph) + r"", low):
+        if re.search(r"\b" + re.escape(ph) + r"\b", low):
             fails.append(f"banned phrase: '{ph}'")
     if "—" in text or ";" in text:
         fails.append("em dash or semicolon found")
