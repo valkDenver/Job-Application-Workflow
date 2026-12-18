@@ -67,7 +67,8 @@ ASKS = [
     "what time usually works best to reach them",
 ]
 # Each email gets at most one of these; a wish line and an interest sentence together read as filler.
-EXTRAS = ["wish line", "interest sentence", "neither"]
+# An interest line is rare (about 1 email in 5): most emails read better without one.
+EXTRAS = ["wish line", "neither", "interest sentence", "neither", "wish line"]
 
 BANNED = [
     "hope this finds you well", "i am writing to", "i'm writing about", "i am writing about", "i wanted to reach out", "i am excited", "i'm excited",
@@ -76,6 +77,7 @@ BANNED = [
     "just following up", "bumping this", "circling back", "per my last email", "touching base", "as per",
     "trust everything", "thank you for reading", "thanks for the introduction", "learn more",
     "go from there", "make it fit", "fit around your schedule", "confirm right away", "not just",
+    "part i'd enjoy most", "part i would enjoy most", "kind of work i enjoy", "right up my alley",
 ]
 # A claim is a first-person sentence about work done ("I've run ...", "At Optum I built ..."). Not a claim: an
 # interest line ("... is work I enjoy") or the sentence that names the role ("I saw your post for the GCP ... role").
