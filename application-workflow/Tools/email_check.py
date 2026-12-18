@@ -25,6 +25,9 @@ Usage:
       Fails only two emails of one run that are near-copies (most sentences the same). Each recruiter
       gets one email, so repeated phrases across a run are fine.
 
+  python email_check.py bundle EMAIL1.txt EMAIL2.txt ...
+      Prints the finished emails in one block for the recruiter read (Module 04 Section 6B Step 5).
+
 Exit code 0 = all good, 1 = something to fix (the lines starting with FAIL say what).
 """
 import argparse
@@ -290,6 +293,17 @@ def cmd_batch(a):
     return 1 if fails else 0
 
 
+def cmd_bundle(a):
+    """Print the finished emails of a run in one block for the recruiter read (Module 04 Section 6B Step 5).
+    Only the emails, nothing else, so the reader judges each one the way a recruiter would."""
+    for n, f in enumerate(a.files, 1):
+        print(f"===== Email {n} ({f})")
+        print(open(f, encoding="utf-8").read().strip())
+        print()
+    print("For each email: human, borderline or AI-written? Quote the exact sentence that gives it away.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Module 04 helper")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -310,8 +324,10 @@ def main():
     g.add_argument("--resume-offer", action="store_true")
     t = sub.add_parser("batch")
     t.add_argument("files", nargs="+")
+    u = sub.add_parser("bundle")
+    u.add_argument("files", nargs="+")
     a = ap.parse_args()
-    sys.exit({"brief": lambda x: cmd_brief(x) or 0, "check": cmd_check, "batch": cmd_batch}[a.cmd](a))
+    sys.exit({"brief": lambda x: cmd_brief(x) or 0, "check": cmd_check, "batch": cmd_batch, "bundle": cmd_bundle}[a.cmd](a))
 
 
 if __name__ == "__main__":
