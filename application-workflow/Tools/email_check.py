@@ -71,7 +71,7 @@ ASKS = [
 ]
 # Every shape names the role first: an email that opens with a tool or a years figure reads like a resume summary.
 SHAPES = [
-    "ask first, then fit with years and tools",
+    "role mention, fit, then a one-line interest sentence or JD detail, ask",
     "role mention, fit with years and tools, ask",
     "why you are writing, fit, ask",
     "role mention with the years in the same opening sentence, tools, ask",
@@ -86,7 +86,7 @@ EXTRAS = ["wish line", "interest sentence", "neither"]
 # Plain wordings only: twisted ones ("It's been N years now in X for me", "N+ years under my belt") read as forced.
 YEARS_STYLES = [
     "I have N+ years of X", "I've been working in X for N+ years", "I've spent N+ years in X",
-    "I've done X for N+ years", "most of my N+ years have been in X",
+    "I've done X for N+ years", "I've worked in X for N+ years",
 ]
 
 BANNED = [
@@ -102,7 +102,7 @@ BANNED = [
 FIRST_PERSON = re.compile(r"\b(I|I've|I'm|my)\b", re.I)
 INTEREST = re.compile(r"\b(enjoy|I like|I'd like|love|interests? me|appeals? to me)\b", re.I)
 # "the GCP Platform Engineer role", "your post": the role's name is not a claim, so it is cut out before checking.
-ROLE_PHRASE = re.compile(r"\b(the|your|this)\b[^.?!,]*?\b(role|position|opening|posting|post|contract)\b", re.I)
+ROLE_PHRASE = re.compile(r"\b(the|your|this)\b[^?!,]*?\b(role|position|opening|posting|post|contract)\b", re.I)
 
 
 def claim_text(sentence):
@@ -112,8 +112,13 @@ def claim_text(sentence):
     return ROLE_PHRASE.sub(" ", sentence)
 
 
+def has_tool(text, tool):
+    """Whole-word match, so ".NET" does not match "ASP.NET" and "Java" does not match "JavaScript"."""
+    return re.search(r"(?<![\w.])" + re.escape(tool.lower()) + r"(?![\w])", text.lower()) is not None
+
+
 def is_claim(sentence, tool):
-    return tool.lower() in claim_text(sentence).lower()
+    return has_tool(claim_text(sentence), tool)
 
 
 STOCK_REACTION = ["caught my eye", "stood out", "caught my attention", "jumped out", "stuck with me", "resonated",
@@ -181,9 +186,11 @@ def cmd_brief(a):
         # Past 15 emails sign-offs may repeat (Module 04 Section 6B), so they are not marked then.
         sign = pick(signs, i) if a.count <= 15 else signs[i % len(signs)]
         ask = pick(asks, i) if a.count <= 15 else asks[i % len(asks)]
+        if wd in (3, 4):  # Thursday or Friday: "this week" is nearly over
+            ask = ask.replace("this week or early next", "early next week").replace("this week", "early next week")
         print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{sign}\" | ask={ask} | "
               f"shape={pick(shapes, i)} | years-wording={ystyle(i)} | duty-seed={seed} "
-              f"(JD duty number = (seed mod number of duties) + 1)")
+              f"(JD duty number = (seed mod (duties - 1)) + 2: never the first; with one duty, use it)")
     short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("sign-offs", SIGNOFFS)) if a.count > len(lst)
              and not (lst in (SIGNOFFS, ASKS) and a.count > 15)]
     if short:
@@ -223,7 +230,7 @@ def cmd_check(a):
         fails.append("pass --years (use --years none if the JD gives no years and no total is stated)")
     if a.tools:
         tools = [t.strip() for t in a.tools.split(",") if t.strip()]
-        found = [t for t in tools if t.lower() in body.lower()]
+        found = [t for t in tools if has_tool(body, t)]
         need = min(2, len(tools))
         if len(found) < need:
             fails.append(f"only {len(found)} of the JD tools found in the body ({', '.join(found) or 'none'}); needs at least {need}")
@@ -297,7 +304,8 @@ def cmd_batch(a):
         wish = s[0].lower() if s and re.match(r"(hope|happy)\b", s[0], re.I) else ""
         opening = (s[1] if wish and len(s) > 1 else s[0] if s and not wish else "").lower()
         items.append(dict(f=f, wish=wish, opening=opening, first2=" ".join(opening.split()[:2]),
-                          signoff=signoff.lower(), last=s[-1].lower() if s else "", low=body.lower(),
+                          signoff=signoff.lower(), last=next((x for x in reversed(s) if "?" in x), s[-1] if s else "").lower(),
+                          low=body.lower(),
                           years=_years_snippet(body), ysent=_years_sentence(body)))
     fails = 0
     # Past 15 emails the natural choices run out (each recruiter sees only one email): the opening's first
