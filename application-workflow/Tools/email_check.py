@@ -33,11 +33,14 @@ INTRO_PLAIN = [
     "Hope your week is going well.", "Hope you're having a good week.", "Hope your day is going well.",
     "Hope you're doing well.", "Hope you're having a smooth week.", "Hope all is well on your end.",
     "Hope the week's treating you well.", "Hope you're having a productive week.", "Hope things are going well.",
-    "Hope your week's been good so far.", "Hope your day's been a good one.", "Hope the week's been kind so far.",
-    "Hope you're having a steady week.",
+    "Hope your day's been a good one.", "Hope you're having a steady week.",
     "Hope things are moving along well on your side.", "Hope the day is treating you well.",
-    "Hope you've had a good week so far.", "Hope work is going well.", "Hope you're settling into the week well.",
+    "Hope work is going well.",
 ]
+# Lines that name a part of the week, offered only on the days they fit (weekday(): Monday=0 ... Sunday=6).
+INTRO_EARLY_WEEK = ["Hope you're settling into the week well.", "Hope the week's off to a good start."]  # Mon, Tue
+INTRO_LATE_WEEK = ["Hope your week's been good so far.", "Hope the week's been kind so far.",
+                   "Hope you've had a good week so far."]  # Wed, Thu, Fri
 INTRO_MONDAY = ["Happy Monday.", "Happy Monday, hope the week is off to a good start."]
 INTRO_FRIDAY = ["Happy Friday.", "Hope your week's been good."]
 SIGNOFFS = [
@@ -55,6 +58,9 @@ ASKS = [
     "do they have a few minutes this week to talk",
     "could we do a short call to go over the details",
     "are they free for a quick call this week or early next",
+    "would they be open to a quick call",
+    "is a 10-minute call possible sometime soon",
+    "what time usually works best to reach them",
 ]
 SHAPES = [
     "ask first, then fit with years and tools",
@@ -63,13 +69,17 @@ SHAPES = [
     "why you are writing, fit, ask",
     "role mention with the years in the same opening sentence, tools, ask",
     "short role mention, fit paragraph, one-line ask",
+    "fit first with years and tools, then the role, ask",
+    "two-line note: role and fit in one sentence, then the ask",
+    "role mention, one detail from the JD, fit, ask",
+    "role mention, tools, then the years in a short sentence of their own, ask",
 ]
 # Each email gets at most one of these; a wish line and an interest sentence together read as filler.
 EXTRAS = ["wish line", "interest sentence", "neither"]
 YEARS_STYLES = [
     "N+ years on X", "been working in X for N+ years", "N+ years of X behind me", "X has been my focus for N+ years",
     "after N years in X", "N+ years under my belt in X",
-    "I have spent N+ years in X",
+    "I have spent N+ years in X", "N+ years doing X", "X for the past N+ years", "my N+ years in X",
 ]
 
 BANNED = [
@@ -113,7 +123,7 @@ def cmd_brief(a):
     rng = random.Random(f"{d.isoformat()}|{jobs}|{a.seed or ''}")
     wd = d.weekday()
     special = INTRO_MONDAY if wd == 0 else INTRO_FRIDAY if wd == 4 else []
-    plain = INTRO_PLAIN[:]
+    plain = INTRO_PLAIN + (INTRO_EARLY_WEEK if wd in (0, 1) else INTRO_LATE_WEEK if wd in (2, 3, 4) else [])
     rng.shuffle(plain)
     intros = (special[:2] if special else []) + plain
     signs, asks, shapes, ystyles = SIGNOFFS[:], ASKS[:], SHAPES[:], YEARS_STYLES[:]
@@ -122,7 +132,8 @@ def cmd_brief(a):
         rng.shuffle(lst)
 
     def pick(lst, i):
-        return lst[i % len(lst)]
+        # Past the end of a list the brief would hand out a repeat: say so, so the model writes a new one.
+        return lst[i % len(lst)] + (" (REPEAT: write your own, different from the others)" if i >= len(lst) else "")
 
     print(f"Date {d.isoformat()} ({d.strftime('%A')}). One line per email. The model writes the wording.")
     print("The ask is one short plain question in your own words, with nothing promised after it.")
@@ -130,13 +141,17 @@ def cmd_brief(a):
         print("NOTE: pass --jobs with this run's Job IDs, or a second run today gets the same plan.")
     for i in range(a.count):
         seed = rng.randint(1, 99)
-        extra = pick(extras, i)
+        extra = extras[i % len(extras)]  # only 3 choices, meant to cycle
         intro = f'"{pick(intros, i)}"' if extra == "wish line" else "none"
         print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{pick(signs, i)}\" | ask={pick(asks, i)} | "
               f"shape={pick(shapes, i)} | years-wording={pick(ystyles, i)} | duty-seed={seed} "
               f"(JD duty number = (seed mod number of duties) + 1)")
-    if a.count > len(SIGNOFFS):
-        print(f"NOTE: {a.count} emails but only {len(SIGNOFFS)} sign-offs; repeats appear, so keep intros and asks different.")
+    short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("years wordings", YEARS_STYLES),
+                                                     ("sign-offs", SIGNOFFS)) if a.count > len(lst)]
+    if short:
+        print(f"NOTE: {a.count} emails but only {', '.join(short)}: the lines marked REPEAT need your own new "
+              "wording, different from every other email in the run (sign-offs may repeat past 15 emails, "
+              "never together with the same intro or ask).")
 
 
 def cmd_check(a):
