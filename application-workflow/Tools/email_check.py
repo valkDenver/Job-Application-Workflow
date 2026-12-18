@@ -191,7 +191,8 @@ def cmd_check(a):
     if a.years and a.years.lower() != "none":
         m = re.search(r"(\d+(?:\.\d+)?)", a.years)  # "about 2.5 years" keeps its decimal
         num = m.group(1) if m else a.years
-        if not re.search(rf"\b{re.escape(num)}\s*\+?\s*(?:plus\s+)?years?\b", body, re.I):
+        # "6+ years of Kafka" or "around 9 years in data engineering, 6+ of them with Kafka"
+        if not re.search(rf"\b{re.escape(num)}\s*\+?\s*(?:plus\s+)?(?:years?\b|of (?:them|those|that)\b)", body, re.I):
             fails.append(f"years claim '{a.years}' is missing from the body")
     elif not a.years:
         fails.append("pass --years (use --years none if the JD gives no years and no total is stated)")
