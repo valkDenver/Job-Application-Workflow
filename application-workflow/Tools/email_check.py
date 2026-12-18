@@ -20,10 +20,11 @@ Usage:
                        attachment wording.
 
   python email_check.py batch EMAIL1.txt EMAIL2.txt ...
-      Checks that the emails of one run do not share an intro, sign-off, opening words,
-      ask wording, years wording or a stock reaction phrase. With more emails than the brief's
-      years wordings, a years wording may repeat when the rest of its sentence differs. Past 15 emails a sign-off may repeat, unless
-      the two emails also share the intro or the ask.
+      Checks that the emails of one run do not share a wish line, opening, sign-off, ask wording,
+      years wording or a stock reaction phrase. The opening is the sentence that names the role
+      (after any wish line). With more emails than the brief's years wordings, a years wording may
+      repeat when the rest of its sentence differs. Past 15 emails the opening's first two words,
+      the sign-off and the ask may repeat, but never together and never as a near-copy.
 
 Exit code 0 = all good, 1 = something to fix (the lines starting with FAIL say what).
 """
@@ -158,15 +159,16 @@ def cmd_brief(a):
             wishes += 1
         # Past 15 emails sign-offs may repeat (Module 04 Section 6B), so they are not marked then.
         sign = pick(signs, i) if a.count <= 15 else signs[i % len(signs)]
-        print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{sign}\" | ask={pick(asks, i)} | "
+        ask = pick(asks, i) if a.count <= 15 else asks[i % len(asks)]
+        print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{sign}\" | ask={ask} | "
               f"shape={pick(shapes, i)} | years-wording={ystyle(i)} | duty-seed={seed} "
               f"(JD duty number = (seed mod number of duties) + 1)")
     short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("sign-offs", SIGNOFFS)) if a.count > len(lst)
-             and not (lst is SIGNOFFS and a.count > 15)]
+             and not (lst in (SIGNOFFS, ASKS) and a.count > 15)]
     if short:
         print(f"NOTE: {a.count} emails but only {', '.join(short)}: the lines marked REPEAT need your own new "
-              "wording, different from every other email in the run (sign-offs may repeat past 15 emails, "
-              "never together with the same intro or ask).")
+              "wording, different from every other email in the run (past 15 emails, sign-offs and asks may "
+              "repeat, but never together with the same wish line or opening words).")
 
 
 def cmd_check(a):
@@ -262,10 +264,16 @@ def cmd_batch(a):
             return 1
         greeting, body, signoff, name, email = p
         s = sentences(body)
-        items.append(dict(f=f, intro=s[0].lower() if s else "", second=" ".join(s[1].lower().split()[:2]) if len(s) > 1 else "",
+        # The wish line ("Hope...", "Happy Friday") is not the opening: the opening is the sentence that names the role.
+        wish = s[0].lower() if s and re.match(r"(hope|happy)\b", s[0], re.I) else ""
+        opening = (s[1] if wish and len(s) > 1 else s[0] if s and not wish else "").lower()
+        items.append(dict(f=f, wish=wish, opening=opening, first2=" ".join(opening.split()[:2]),
                           signoff=signoff.lower(), last=s[-1].lower() if s else "", low=body.lower(),
                           years=_years_snippet(body), ysent=_years_sentence(body)))
     fails = 0
+    # Past 15 emails the natural choices run out (each recruiter sees only one email): the opening's first
+    # two words, the sign-off and the ask may then repeat, but never together, and never a near-copy.
+    big = len(items) > 15
 
     def jac(x, y):
         a_, b_ = set(re.findall(r"\w+", x)), set(re.findall(r"\w+", y))
@@ -275,16 +283,22 @@ def cmd_batch(a):
         for j in range(i + 1, len(items)):
             A, B = items[i], items[j]
             pair = f"{A['f']} vs {B['f']}"
-            for key, label in (("intro", "same intro line"), ("signoff", "same sign-off"),
-                               ("second", "same first two words in the opening line")):
-                # Past 15 emails a sign-off may repeat, unless the two also share the intro or the ask.
-                if key == "signoff" and len(items) > 15 and A["intro"] != B["intro"] and jac(A["last"], B["last"]) < 0.6:
-                    continue
-                if A[key] and A[key] == B[key]:
-                    print(f"FAIL: {pair}: {label}")
-                    fails += 1
-            if jac(A["last"], B["last"]) >= 0.6:
-                print(f"FAIL: {pair}: ask wording too similar")
+            same_wish = bool(A["wish"]) and A["wish"] == B["wish"]
+            same_first2 = bool(A["first2"]) and A["first2"] == B["first2"]
+            similar_ask = jac(A["last"], B["last"]) >= 0.6
+            found = []
+            if same_wish:
+                found.append("same wish line")
+            if A["opening"] and A["opening"] == B["opening"]:
+                found.append("same opening sentence")
+            elif same_first2 and (not big or jac(A["opening"], B["opening"]) >= 0.6 or similar_ask):
+                found.append("same first two words in the opening line")
+            if A["signoff"] == B["signoff"] and (not big or same_wish or similar_ask):
+                found.append("same sign-off")
+            if similar_ask and (not big or same_wish or same_first2):
+                found.append("ask wording too similar")
+            for label in found:
+                print(f"FAIL: {pair}: {label}")
                 fails += 1
             if A["years"] and A["years"] == B["years"] and (
                     len(items) <= len(YEARS_STYLES) or jac(A["ysent"], B["ysent"]) >= 0.5):
