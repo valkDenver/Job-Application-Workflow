@@ -7,13 +7,15 @@ Usage:
       --jobs makes two runs on the same day get different plans. The model writes the actual wording.
 
   python email_check.py check EMAIL.txt --years "8+ years" --tools "PeopleCode,Application Engine,Integration Broker"
-        [--min 50] [--max 80] [--no-resume | --resume-offer]
+        [--primary "Rancher"] [--min 50] [--max 80] [--no-resume | --resume-offer]
       Checks one email (plain text: greeting, body, sign-off word, first name, email address).
       Fails when the years wording or the tools are missing, the email is over --max words,
       a banned phrase or character is used, the shape is wrong, the body asks more than one
       question, or the opening sentence (after any
       wish line) starts with a tool or a years figure instead of the role. Under --min is only a NOTE:
       a short email stays short and is never padded.
+      --primary TOOL   the JD's main must-have technology: fails when the email does not name it.
+      Tools count only in a sentence where I used them ("I've run ..."), not in an interest sentence.
       --years none     skips the years check (the JD gave no years and no total is used).
       --no-resume      fails on any resume or attachment wording.
       --resume-offer   allows one sentence offering the resume (the posting asked for it) but no
@@ -95,6 +97,25 @@ BANNED = [
     "trust everything", "thank you for reading", "thanks for the introduction", "learn more",
     "go from there", "make it fit", "fit around your schedule", "confirm right away", "not just",
 ]
+# A claim is a first-person sentence about work done ("I've run ...", "At Optum I built ..."). Not a claim: an
+# interest line ("... is work I enjoy") or the sentence that names the role ("I saw your post for the GCP ... role").
+FIRST_PERSON = re.compile(r"\b(I|I've|I'm|my)\b", re.I)
+INTEREST = re.compile(r"\b(enjoy|I like|I'd like|love|interests? me|appeals? to me)\b", re.I)
+# "the GCP Platform Engineer role", "your post": the role's name is not a claim, so it is cut out before checking.
+ROLE_PHRASE = re.compile(r"\b(the|your|this)\b[^.?!,]*?\b(role|position|opening|posting|post|contract)\b", re.I)
+
+
+def claim_text(sentence):
+    """The part of a sentence that claims experience, or '' when it is not a claim."""
+    if not FIRST_PERSON.search(sentence) or INTEREST.search(sentence):
+        return ""
+    return ROLE_PHRASE.sub(" ", sentence)
+
+
+def is_claim(sentence, tool):
+    return tool.lower() in claim_text(sentence).lower()
+
+
 STOCK_REACTION = ["caught my eye", "stood out", "caught my attention", "jumped out", "stuck with me", "resonated",
                   "stands out to me", "got my attention", "feels familiar", "familiar territory", "right up my alley"]
 
@@ -206,10 +227,18 @@ def cmd_check(a):
         need = min(2, len(tools))
         if len(found) < need:
             fails.append(f"only {len(found)} of the JD tools found in the body ({', '.join(found) or 'none'}); needs at least {need}")
+        # A tool counts as claimed only in a sentence where I used it, not in an interest sentence.
+        claimed = [t for t in found if any(is_claim(x, t) for x in sentences(body))]
+        if found and len(claimed) < need:
+            fails.append("the JD tools are named but not claimed: put them in a sentence where you used them "
+                         f"(\"I've run / built / used ...\"); claimed: {', '.join(claimed) or 'none'}")
         if len(tools) > 3:
             fails.append("pass at most 3 tools; the email names at most 3")
     else:
         fails.append("pass --tools with the 2 or 3 JD tools the email must name")
+    if a.primary and not any(is_claim(x, a.primary) for x in sentences(body)):
+        fails.append(f"the JD's main must-have '{a.primary}' is not claimed (naming it in the role title does not "
+                     "count): claim it in a sentence where you used it (technologies come from the JD)")
     if body.count("?") > 1:
         fails.append(f"the body asks {body.count('?')} questions: the ask is the only question in the email")
     # Role first: the opening sentence (after any wish line) says why I am writing, with a person as its subject.
@@ -338,6 +367,7 @@ def main():
     c.add_argument("file")
     c.add_argument("--years")
     c.add_argument("--tools")
+    c.add_argument("--primary", help="the JD's main must-have technology; the email must claim it")
     c.add_argument("--min", type=int, default=50)
     c.add_argument("--max", type=int, default=80)
     g = c.add_mutually_exclusive_group()
