@@ -238,7 +238,7 @@ Use them only when you cannot use Claude Code, and expect to do more by hand.
 | `Run Notes/token_usage.py` | Totals the tokens of a session and its helpers from the Claude Code logs, to compare runs |
 | `Tools/tracker_tool.py` | Reads or changes ONE job on your portal: get, list, summary, related, followups, drafted-notes, skipped, check-contacts, set/edit, skip/reopen, plus commands the portal and the job search use; `report` shows what was done in a period; `unsent` lists drafted emails not yet recorded as sent |
 | `Tools/contact_clean.py` | The one definition of a clean Recruiter Name, Email and Phone cell. `python Tools/contact_clean.py --selftest` checks it |
-| `Tools/email_check.py` | Plans an email batch and checks each email (years claim, JD tools, word count, variety). Without it Module 04 checks by hand |
+| `Tools/email_check.py` | Suggests a wish line, sign-off and ask for each email, checks each email (years claim, JD tools, word count, wording) and flags near-copies in a batch. Without it Module 04 checks by hand |
 | `Tools/resume_path.py` | Chooses the resume folder, saves the resume, finds and copies reusable resumes, lets Module 04 find a job's resume file |
 | `Tools/resume_render.py` | Builds the Word resume from Module 03's content file in the candidate's template, fitted to three pages |
 | `Resume Templates/` | Sample PDFs of every resume template with a made-up candidate, to help you choose. Rebuild them with `python Tools/resume_samples.py` after changing a template |
