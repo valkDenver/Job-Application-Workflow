@@ -10,7 +10,8 @@ Usage:
         [--min 50] [--max 80] [--no-resume | --resume-offer]
       Checks one email (plain text: greeting, body, sign-off word, first name, email address).
       Fails when the years wording or the tools are missing, the email is over --max words,
-      a banned phrase or character is used, the shape is wrong, or the opening sentence (after any
+      a banned phrase or character is used, the shape is wrong, the body asks more than one
+      question, or the opening sentence (after any
       wish line) starts with a tool or a years figure instead of the role. Under --min is only a NOTE:
       a short email stays short and is never padded.
       --years none     skips the years check (the JD gave no years and no total is used).
@@ -20,7 +21,8 @@ Usage:
 
   python email_check.py batch EMAIL1.txt EMAIL2.txt ...
       Checks that the emails of one run do not share an intro, sign-off, opening words,
-      ask wording or a stock reaction phrase. Past 15 emails a sign-off may repeat, unless
+      ask wording, years wording or a stock reaction phrase. With more emails than the brief's
+      years wordings, a years wording may repeat when the rest of its sentence differs. Past 15 emails a sign-off may repeat, unless
       the two emails also share the intro or the ask.
 
 Exit code 0 = all good, 1 = something to fix (the lines starting with FAIL say what).
@@ -68,7 +70,6 @@ ASKS = [
 SHAPES = [
     "ask first, then fit with years and tools",
     "role mention, fit with years and tools, ask",
-    "question opener about the role, fit, ask",
     "why you are writing, fit, ask",
     "role mention with the years in the same opening sentence, tools, ask",
     "short role mention, fit paragraph, one-line ask",
@@ -79,10 +80,10 @@ SHAPES = [
 ]
 # Each email gets at most one of these; a wish line and an interest sentence together read as filler.
 EXTRAS = ["wish line", "interest sentence", "neither"]
+# Plain wordings only: twisted ones ("It's been N years now in X for me", "N+ years under my belt") read as forced.
 YEARS_STYLES = [
-    "N+ years on X", "been working in X for N+ years", "N+ years of X behind me", "X has been my focus for N+ years",
-    "after N years in X", "N+ years under my belt in X",
-    "I have spent N+ years in X", "N+ years doing X", "X for the past N+ years", "my N+ years in X",
+    "I have N+ years of X", "I've been working in X for N+ years", "I've spent N+ years in X",
+    "I've done X for N+ years", "most of my N+ years have been in X",
 ]
 
 BANNED = [
@@ -142,6 +143,11 @@ def cmd_brief(a):
     print("The ask is one short plain question in your own words, with nothing promised after it.")
     if not jobs:
         print("NOTE: pass --jobs with this run's Job IDs, or a second run today gets the same plan.")
+    def ystyle(i):
+        # Only a few plain wordings exist, so they may repeat; the rest of the sentence must then differ.
+        s_ = ystyles[i % len(ystyles)]
+        return s_ + (" (repeat allowed: build the rest of the sentence differently)" if i >= len(ystyles) else "")
+
     wishes = 0
     for i in range(a.count):
         seed = rng.randint(1, 99)
@@ -153,10 +159,9 @@ def cmd_brief(a):
         # Past 15 emails sign-offs may repeat (Module 04 Section 6B), so they are not marked then.
         sign = pick(signs, i) if a.count <= 15 else signs[i % len(signs)]
         print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{sign}\" | ask={pick(asks, i)} | "
-              f"shape={pick(shapes, i)} | years-wording={pick(ystyles, i)} | duty-seed={seed} "
+              f"shape={pick(shapes, i)} | years-wording={ystyle(i)} | duty-seed={seed} "
               f"(JD duty number = (seed mod number of duties) + 1)")
-    short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("years wordings", YEARS_STYLES),
-                                                     ("sign-offs", SIGNOFFS)) if a.count > len(lst)
+    short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("sign-offs", SIGNOFFS)) if a.count > len(lst)
              and not (lst is SIGNOFFS and a.count > 15)]
     if short:
         print(f"NOTE: {a.count} emails but only {', '.join(short)}: the lines marked REPEAT need your own new "
@@ -203,6 +208,8 @@ def cmd_check(a):
             fails.append("pass at most 3 tools; the email names at most 3")
     else:
         fails.append("pass --tools with the 2 or 3 JD tools the email must name")
+    if body.count("?") > 1:
+        fails.append(f"the body asks {body.count('?')} questions: the ask is the only question in the email")
     # Role first: the opening sentence (after any wish line) says why I am writing, with a person as its subject.
     sents = sentences(body)
     if sents and re.match(r"(hope|happy)\b", sents[0], re.I):
@@ -257,7 +264,7 @@ def cmd_batch(a):
         s = sentences(body)
         items.append(dict(f=f, intro=s[0].lower() if s else "", second=" ".join(s[1].lower().split()[:2]) if len(s) > 1 else "",
                           signoff=signoff.lower(), last=s[-1].lower() if s else "", low=body.lower(),
-                          years=_years_snippet(body)))
+                          years=_years_snippet(body), ysent=_years_sentence(body)))
     fails = 0
 
     def jac(x, y):
@@ -279,7 +286,8 @@ def cmd_batch(a):
             if jac(A["last"], B["last"]) >= 0.6:
                 print(f"FAIL: {pair}: ask wording too similar")
                 fails += 1
-            if A["years"] and A["years"] == B["years"]:
+            if A["years"] and A["years"] == B["years"] and (
+                    len(items) <= len(YEARS_STYLES) or jac(A["ysent"], B["ysent"]) >= 0.5):
                 print(f"FAIL: {pair}: same years wording ('{A['years']}')")
                 fails += 1
     for s in STOCK_REACTION:
@@ -290,6 +298,13 @@ def cmd_batch(a):
     if not fails:
         print(f"OK: {len(items)} emails are different enough from each other.")
     return 1 if fails else 0
+
+
+def _years_sentence(body):
+    for s in sentences(body):
+        if re.search(r"\d+\s*\+?\s*years?", s, re.I):
+            return s.lower()
+    return ""
 
 
 def _years_snippet(body):
