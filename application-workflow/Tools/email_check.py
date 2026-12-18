@@ -36,20 +36,12 @@ import random
 import re
 import sys
 
-INTRO_PLAIN = [
-    "Hope your week is going well.", "Hope you're having a good week.", "Hope your day is going well.",
-    "Hope you're doing well.", "Hope you're having a smooth week.", "Hope all is well on your end.",
-    "Hope the week's treating you well.", "Hope you're having a productive week.", "Hope things are going well.",
-    "Hope your day's been a good one.", "Hope you're having a steady week.",
-    "Hope things are moving along well on your side.", "Hope the day is treating you well.",
-    "Hope work is going well.",
-]
-# Lines that name a part of the week, offered only on the days they fit (weekday(): Monday=0 ... Sunday=6).
-INTRO_EARLY_WEEK = ["Hope you're settling into the week well.", "Hope the week's off to a good start."]  # Mon, Tue
-INTRO_LATE_WEEK = ["Hope your week's been good so far.", "Hope the week's been kind so far.",
-                   "Hope you've had a good week so far."]  # Wed, Thu, Fri
-INTRO_MONDAY = ["Happy Monday.", "Happy Monday, hope the week is off to a good start."]
-INTRO_FRIDAY = ["Happy Friday.", "Hope your week's been good."]
+# Owner's pick (2026-12-18): a short set of plain wish lines, handed out round robin to the emails that get one,
+# plus the weekday line on its own day. Template-sounding lines ("Hope things are moving along well on your side")
+# read as AI-written, so they are not offered and the check fails them.
+INTRO_PLAIN = ["Hope you're doing well.", "Hope your week's going well.", "Hope your day's going well.", "Hope all's well."]
+INTRO_MONDAY = ["Happy Monday."]
+INTRO_FRIDAY = ["Happy Friday."]
 SIGNOFFS = [
     "Thanks", "Best", "Talk soon", "Appreciate it", "Cheers", "Take care", "Thanks a lot", "All the best",
     "Speak soon", "Chat soon", "Thanks for your time",
@@ -58,7 +50,7 @@ SIGNOFFS = [
 ASKS = [
     "is there a good time this week for a quick call",
     "what's the best way to connect",
-    "is the role still open, and is a quick call possible",
+    "if the role's still open, would a quick call work",
     "what's the next step on their side",
     "when's a good time to call",
     "does a call or email work better for them",
@@ -76,7 +68,7 @@ EXTRAS = ["wish line", "neither", "interest sentence", "neither", "wish line"]
 BANNED = [
     "hope this finds you well", "i am writing to", "i'm writing about", "i am writing about", "i wanted to reach out", "i am excited", "i'm excited",
     "great fit", "leverage", "utilize", "proven track record", "dynamic", "passionate", "esteemed", "synergy",
-    "do not hesitate", "please find attached", "at your earliest convenience", "look forward to the opportunity",
+    "do not hesitate", "please find attached", "moving along well on your side", "productive week", "at your earliest convenience", "look forward to the opportunity",
     "just following up", "bumping this", "circling back", "per my last email", "touching base", "as per",
     "trust everything", "thank you for reading", "thanks for the introduction", "learn more",
     "go from there", "make it fit", "fit around your schedule", "confirm right away", "not just",
@@ -141,9 +133,7 @@ def cmd_brief(a):
     rng = random.Random(f"{d.isoformat()}|{jobs}|{a.seed or ''}")
     wd = d.weekday()
     special = INTRO_MONDAY if wd == 0 else INTRO_FRIDAY if wd == 4 else []
-    plain = INTRO_PLAIN + (INTRO_EARLY_WEEK if wd in (0, 1) else INTRO_LATE_WEEK if wd in (2, 3, 4) else [])
-    rng.shuffle(plain)
-    intros = (special[:2] if special else []) + plain
+    intros = special + INTRO_PLAIN  # round robin in this order, not shuffled
     signs, asks, extras = SIGNOFFS[:], ASKS[:], EXTRAS[:]
     for lst in (signs, asks, extras):
         rng.shuffle(lst)
