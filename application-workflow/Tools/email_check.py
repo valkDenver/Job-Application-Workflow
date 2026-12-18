@@ -222,7 +222,7 @@ def cmd_check(a):
     if not 2 <= len(paras) <= 3:
         fails.append(f"body has {len(paras)} paragraphs; needs 2 to 3")
     if a.years and a.years.lower() != "none":
-        m = re.search(r"(\d+)", a.years)
+        m = re.search(r"(\d+(?:\.\d+)?)", a.years)  # "about 2.5 years" keeps its decimal
         num = m.group(1) if m else a.years
         if not re.search(rf"\b{re.escape(num)}\s*\+?\s*(?:plus\s+)?years?\b", body, re.I):
             fails.append(f"years claim '{a.years}' is missing from the body")
@@ -269,7 +269,8 @@ def cmd_check(a):
         fails.append("more than one exclamation mark")
     if re.search(r"\b\d{3}[-. ]\d{3}[-. ]\d{4}\b", text) or "linkedin.com" in low:
         fails.append("phone number or LinkedIn link found")
-    if re.search(r"\b(senior )?software engineer\b|\blead engineer\b|\bprincipal\b", low):
+    # A job title in the role's name ("the Senior Full Stack Software Engineer role") is not my own title.
+    if re.search(r"\b(senior )?software engineer\b|\blead engineer\b|\bprincipal\b", ROLE_PHRASE.sub(" ", body).lower()):
         fails.append("own job title or seniority mentioned")
     if a.no_resume and re.search(r"\b(resume|résumé|cv|attached|attachment)\b", low):
         fails.append("resume or attachment wording in a no-resume email")
