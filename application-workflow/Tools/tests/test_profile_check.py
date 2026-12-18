@@ -194,10 +194,10 @@ def test_compared_with_the_template():
     check("a profile made from the template misses nothing", P.check_template(p) == [], P.check_template(p))
     check("the template's instruction sentences are not fields", P.check_template(P.parse(TEMPLATE)) == [])
     old = "\n".join(ln for ln in full.splitlines()
-                    if not ln.startswith(("Resume template:", "Sponsorship needed now or in the future:", "Reference 2 - contact:")))
+                    if not ln.startswith(("Resume template:", "Work authorization:", "Reference 2 - contact:")))
     got = P.check_template(P.parse(old))
     check("fields the template gained later are listed, in the template's order",
-          got == [("RESUME LAYOUT", "Resume template"), ("2. AUTHORIZATION", "Sponsorship needed now or in the future"),
+          got == [("RESUME LAYOUT", "Resume template"), ("2. AUTHORIZATION", "Work authorization"),
                   ("REFERENCES FOR MY TWO MOST RECENT PROJECTS", "Reference 2 - contact")], got)
     check("the resume level leaves out the Vendor Call Facts", P.check_template(P.parse(old), level="resume") == [("RESUME LAYOUT", "Resume template")])
     tpl = P.parse(TEMPLATE.replace("Seniority notes: [How senior", "Team size: [How many]\nSeniority notes: [How senior", 1))
@@ -208,7 +208,7 @@ def test_compared_with_the_template():
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = P.main([write(d, old), "--level", "call"])
-        check("main prints MISSING lines and exits 1", rc == 1 and "MISSING  2. AUTHORIZATION: Sponsorship needed now or in the future" in buf.getvalue(), buf.getvalue())
+        check("main prints MISSING lines and exits 1", rc == 1 and "MISSING  2. AUTHORIZATION: Work authorization" in buf.getvalue(), buf.getvalue())
 
 def test_lines_are_what_main_prints():
     for txt in (TEMPLATE, clean_unused(fill(TEMPLATE, three_employers()))):

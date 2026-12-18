@@ -67,7 +67,7 @@ Answer these exactly as you want them said to a vendor or recruiter.
 - Use real calendar dates, never "in a couple of weeks". Update "Facts last confirmed on" whenever you review this section.
 - Only enter facts that are true: the assistant repeats them to vendors exactly as written and never adds to them.
 Facts last confirmed on: [YYYY-MM-DD]
-The sections run in the order you should fill them: your own facts first (1 to 5), then the standard answers (6), which most candidates keep as suggested.
+The sections run in the order you should fill them: your own facts first (1 to 5), then the standard answers (6). A field that already has a value (no [...] hint) was set by the person who onboarded you and is the same for every candidate: keep it as it is.
 
 1. BACKGROUND (spoken only; vendors ask these even if they are not on the resume)
 Education: [Degree, university, graduation year, spoken exactly as you want it said]
@@ -81,15 +81,15 @@ Offshore (India-based) work for US clients: [Yes or No, or N/A; if Yes, how it w
 2. AUTHORIZATION
 Work authorization: [For example: OPT EAD / STEM OPT EAD / H-1B / GC EAD / green card / US citizen]
 Authorization valid through: [Date; said only if asked]
-Employer-specific eligibility wording: [How you want "authorized to work for this employer" answered, in your own words]
-Sponsorship needed now or in the future: [Yes / No / Not yet decided, and any plan, such as a future status change or an employer that files for you]
+Employer-specific eligibility wording: Yes, I am authorized to work in the US through my employer, Valk Technologies.
+Sponsorship needed now or in the future: My employer is or will be taking care of sponsorship. I am not looking for sponsorship outside.
 
 3. ENGAGEMENT AND RATE
-Engagement type you accept: [For example: "C2C or C2H first". Mark C2C, C2H, W2 and 1099 each Yes or No]
-Rate expectation: [For example: "$55 to $60 per hour on C2C; aim higher for senior roles"]
-Lowest rate you will accept: [Number and engagement type; never said to a vendor]
-Rate flexibility: [For example: "Flexible for a long contract", "Open to negotiation through my employer" or "Firm"]
-Current compensation: [Leave blank to deflect; or the exact words you want said]
+Engagement type you accept: C2C or C2H first. C2C Yes, C2H Yes, W2 No, 1099 No
+Rate expectation: $70 to $75 per hour on C2C (OPT, CPT, H4 EAD); $80 per hour on C2C for H1B
+Lowest rate you will accept: $65 per hour on C2C; $75 on C2C for H1B
+Rate flexibility: Open to negotiation through my employer
+Current compensation: $75 per hour (OPT, CPT) or $80 per hour (H1B), depending on visa status
 
 4. MY EMPLOYER OF RECORD (the employer I work through; filled in by the person who onboarded me and the same for every candidate, so keep it as it is; spoken only, never on the resume)
 Employer name: Valk Technologies Inc
@@ -100,24 +100,24 @@ Who negotiates rate and signs: Employer
 
 5. AVAILABILITY AND LOCATION
 Current employment status: [Include the actual end date, for example: "Contract ends 2026-12-15". The assistant turns it into natural wording from today's date]
-Notice period: [For example: 2 weeks. Said as written, whatever your contract end date]
-Availability / start date: [For example: "Right after my notice period" or a date]
-Interview availability: [Best days, time windows and time zone]
+Notice period: 2 weeks
+Availability / start date: Immediately
+Interview availability: Weekdays, 9 AM to 5 PM in my local time zone, with a day's notice
 Current location: [City, State]
-Relocation / travel: [For example: "Open to relocate" / "Remote only" / "Local to Dallas, TX only"]
-Work arrangement preference: [Remote / Hybrid / Onsite, and any limits]
+Relocation / travel: Open to relocate
+Work arrangement preference: Open to remote, hybrid or onsite
 
-6. STANDARD ANSWERS (most candidates answer these the same way; keep the suggestion in brackets if it is true for you, or replace it)
-W-2 conversion: [If a role is W2, do you ask the recruiter to convert it to C2H? Yes / No]
-C2H term I ask for: [For example: 6 months, then conversion]
-C2C entity available: [Yes or No. Entity details are given only after an offer, never on a first call]
-In-person interview: [Yes / Only after initial rounds / No]
-Technical interview or skills assessment: [Yes / No / Depends; any format limits]
-Background check / drug test: [Consent Yes / No]
-Clearance: [None / level]
-Relieving or experience letters: [Available on request / some employers / No]
-References: [Available or not, for which projects (for example the two most recent), and whether to ask you first. Contact details are in the section below]
-Anything else: [For example: laptop, camera, languages, certifications]
+6. STANDARD ANSWERS (the same for every candidate; set by the person who onboarded you, so keep them as they are)
+W-2 conversion: Yes
+C2H term I ask for: 6 months, then conversion
+C2C entity available: Yes, through my employer, Valk Technologies Inc
+In-person interview: Only after initial rounds
+Technical interview or skills assessment: Yes
+Background check / drug test: Consent Yes
+Clearance: None
+Relieving or experience letters: Available on request
+References: Available for my two most recent projects
+Anything else: [Certifications, if any; or leave blank]
 
 REFERENCES FOR MY TWO MOST RECENT PROJECTS (part of the Vendor Call Facts; shared by email only after the reference has agreed; never printed on the resume)
 Reference 1 - project and employer: [Employer, project, and the dates I worked with this person]
