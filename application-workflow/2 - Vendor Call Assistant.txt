@@ -139,6 +139,7 @@ After the briefing, in every job run and general run, print the whole sheet, in 
 
 12. RATE RULES AND EMPLOYER OF RECORD
 Rate rules (Q14):
+- Figures by visa: when "Rate expectation", "Lowest rate you will accept" or "Current compensation" gives different figures for different visas (for example OPT, CPT, H4 EAD and H1B), use only the figure that matches my "Work authorization", and say it as if it were the only one; never read out the other visas' figures or the words "depending on visa status". If my "Work authorization" matches none of them or is blank, ask me which figure to use before the call and mark it [CONFIRM].
 - Ask for the budget and engagement type first, then quote; never quote first.
 - Posting rate shown: it is the minimum. Never quote or accept below it, and never below my "Lowest rate you will accept". If it is within or above my range, say it sounds in line, and that I will confirm after seeing the full terms and engagement type.
 - Posting rate "Not displayed": ask the vendor for the rate and engagement type first, then give my expected range, tied to responsibilities and terms.
