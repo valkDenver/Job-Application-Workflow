@@ -103,6 +103,8 @@ def is_claim(sentence, tool):
     return has_tool(claim_text(sentence), tool)
 
 
+RESUME_LIST = re.compile(r"\bworked (?:with|on) [^.?!,]{1,40}(?:, [^.?!,]{1,40})+,? and [^.?!,]{1,40}? on (?:the )?[a-z]",
+                         re.I)
 STOCK_REACTION = ["caught my eye", "stood out", "caught my attention", "jumped out", "stuck with me", "resonated",
                   "stands out to me", "got my attention", "feels familiar", "familiar territory", "right up my alley"]
 
@@ -242,6 +244,11 @@ def cmd_check(a):
         offers = [s for s in sentences(body) if re.search(r"\b(resume|résumé|cv)\b", s, re.I)]
         if len(offers) > 1:
             fails.append(f"the resume comes up in {len(offers)} sentences; offer it once")
+    # "worked with A, B and C on <noun phrase>" reads like a resume bullet: say the task with a verb instead.
+    m = RESUME_LIST.search(body)
+    if m:
+        fails.append(f"resume-style tool list ('{m.group(0)[:70]}'): say what you did with them instead, "
+                     "for example 'I used Calypso and SQL to work through trade breaks'")
     hits = [s for s in STOCK_REACTION if s in low]
     if len(hits) > 1:
         fails.append(f"more than one stock reaction phrase: {', '.join(hits)}")
