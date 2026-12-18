@@ -10,7 +10,8 @@ Usage:
         [--min 50] [--max 80] [--no-resume | --resume-offer]
       Checks one email (plain text: greeting, body, sign-off word, first name, email address).
       Fails when the years wording or the tools are missing, the email is over --max words,
-      a banned phrase or character is used, or the shape is wrong. Under --min is only a NOTE:
+      a banned phrase or character is used, the shape is wrong, or the opening sentence (after any
+      wish line) starts with a tool or a years figure instead of the role. Under --min is only a NOTE:
       a short email stays short and is never padded.
       --years none     skips the years check (the JD gave no years and no total is used).
       --no-resume      fails on any resume or attachment wording.
@@ -19,7 +20,8 @@ Usage:
 
   python email_check.py batch EMAIL1.txt EMAIL2.txt ...
       Checks that the emails of one run do not share an intro, sign-off, opening words,
-      ask wording or a stock reaction phrase.
+      ask wording or a stock reaction phrase. Past 15 emails a sign-off may repeat, unless
+      the two emails also share the intro or the ask.
 
 Exit code 0 = all good, 1 = something to fix (the lines starting with FAIL say what).
 """
@@ -62,6 +64,7 @@ ASKS = [
     "is a 10-minute call possible sometime soon",
     "what time usually works best to reach them",
 ]
+# Every shape names the role first: an email that opens with a tool or a years figure reads like a resume summary.
 SHAPES = [
     "ask first, then fit with years and tools",
     "role mention, fit with years and tools, ask",
@@ -69,7 +72,7 @@ SHAPES = [
     "why you are writing, fit, ask",
     "role mention with the years in the same opening sentence, tools, ask",
     "short role mention, fit paragraph, one-line ask",
-    "fit first with years and tools, then the role, ask",
+    "role mention and where you saw it, fit with years and tools, ask",
     "two-line note: role and fit in one sentence, then the ask",
     "role mention, one detail from the JD, fit, ask",
     "role mention, tools, then the years in a short sentence of their own, ask",
@@ -139,15 +142,22 @@ def cmd_brief(a):
     print("The ask is one short plain question in your own words, with nothing promised after it.")
     if not jobs:
         print("NOTE: pass --jobs with this run's Job IDs, or a second run today gets the same plan.")
+    wishes = 0
     for i in range(a.count):
         seed = rng.randint(1, 99)
         extra = extras[i % len(extras)]  # only 3 choices, meant to cycle
-        intro = f'"{pick(intros, i)}"' if extra == "wish line" else "none"
-        print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{pick(signs, i)}\" | ask={pick(asks, i)} | "
+        intro = "none"
+        if extra == "wish line":  # counted among the wish-line emails only
+            intro = f'"{pick(intros, wishes)}"'
+            wishes += 1
+        # Past 15 emails sign-offs may repeat (Module 04 Section 6B), so they are not marked then.
+        sign = pick(signs, i) if a.count <= 15 else signs[i % len(signs)]
+        print(f"#{i+1}: extra={extra} | intro={intro} | sign-off=\"{sign}\" | ask={pick(asks, i)} | "
               f"shape={pick(shapes, i)} | years-wording={pick(ystyles, i)} | duty-seed={seed} "
               f"(JD duty number = (seed mod number of duties) + 1)")
     short = [f"{len(lst)} {name}" for name, lst in (("asks", ASKS), ("shapes", SHAPES), ("years wordings", YEARS_STYLES),
-                                                     ("sign-offs", SIGNOFFS)) if a.count > len(lst)]
+                                                     ("sign-offs", SIGNOFFS)) if a.count > len(lst)
+             and not (lst is SIGNOFFS and a.count > 15)]
     if short:
         print(f"NOTE: {a.count} emails but only {', '.join(short)}: the lines marked REPEAT need your own new "
               "wording, different from every other email in the run (sign-offs may repeat past 15 emails, "
@@ -193,6 +203,16 @@ def cmd_check(a):
             fails.append("pass at most 3 tools; the email names at most 3")
     else:
         fails.append("pass --tools with the 2 or 3 JD tools the email must name")
+    # Role first: the opening sentence (after any wish line) says why I am writing, with a person as its subject.
+    sents = sentences(body)
+    if sents and re.match(r"(hope|happy)\b", sents[0], re.I):
+        sents = sents[1:]
+    if sents:
+        first = sents[0].lower()
+        tools_l = [t.strip().lower() for t in (a.tools or "").split(",") if t.strip()]
+        if re.match(r"[\d(]", first) or any(first.startswith(t) for t in tools_l):
+            fails.append("the email opens with a tool or a years figure: open with the role or why you are writing "
+                         f"('{sents[0][:50]}')")
     for ph in BANNED:
         if re.search(r"\b" + re.escape(ph) + r"\b", low):
             fails.append(f"banned phrase: '{ph}'")
@@ -250,6 +270,9 @@ def cmd_batch(a):
             pair = f"{A['f']} vs {B['f']}"
             for key, label in (("intro", "same intro line"), ("signoff", "same sign-off"),
                                ("second", "same first two words in the opening line")):
+                # Past 15 emails a sign-off may repeat, unless the two also share the intro or the ask.
+                if key == "signoff" and len(items) > 15 and A["intro"] != B["intro"] and jac(A["last"], B["last"]) < 0.6:
+                    continue
                 if A[key] and A[key] == B[key]:
                     print(f"FAIL: {pair}: {label}")
                     fails += 1
